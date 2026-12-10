@@ -9,6 +9,8 @@ export interface TreeNode {
   key?: string
   /** How the renderers draw the node while the screen is dimmed: `hide` or `placeholder`. */
   dimmed?: 'hide' | 'placeholder'
+  /** On a text or a metric: the renderers draw a change of its value with motion. */
+  animate?: 'value'
   [prop: string]: unknown
 }
 

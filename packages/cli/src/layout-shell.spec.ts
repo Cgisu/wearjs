@@ -286,7 +286,9 @@ describe('the lines of a text', () => {
     expect(text).toContain(
       'textAlign = textAlignOf(lineAlign(place.align, layout, own, if (counted) lines else 1))',
     )
-    expect(text).toContain('onTextLayout = { if (counted) lines = it.lineCount }')
+    expect(text).toContain(
+      'onTextLayout = { if (counted && value == node.value) lines = it.lineCount }',
+    )
     const swiftText = between(swiftView, 'private struct AlignedText<', '\n}\n')
     expect(swiftText).toContain('if align != "center", let own = own, own != layout {')
     expect(swiftText).toContain('ParagraphLayout(lines: ')
@@ -382,7 +384,7 @@ describe('the compact forms inside a row', () => {
   it("draw a metric's value and unit as one text on watchOS, ordered by its words", () => {
     const metric = between(
       swiftView,
-      'case let .metric(label, value, unit, color):',
+      'case let .metric(label, value, unit, color, _):',
       '    case let .list(',
     )
     expect(metric).toContain(

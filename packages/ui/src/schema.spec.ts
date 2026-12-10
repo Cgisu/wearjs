@@ -130,8 +130,13 @@ describe('golden fixtures', () => {
             gap: 'small',
             align: 'start',
             body: [
-              text('Grouped', { role: 'caption', color: 'muted' }),
-              metric({ label: 'Pace', value: '5:26', unit: '/km' }),
+              text('Grouped', {
+                role: 'caption',
+                color: 'muted',
+                key: 'grouped',
+                animate: 'value',
+              }),
+              metric({ label: 'Pace', value: '5:26', unit: '/km', key: 'pace', animate: 'value' }),
             ],
           }),
           row({
@@ -595,6 +600,50 @@ describe('validatePayload', () => {
       ).toEqual([
         'screen.body[0].dimmed: placeholder only on text and metric',
         'screen.body[1].dimmed: expected one of hide, placeholder, got "keep"',
+      ])
+    })
+
+    it('takes the motion hint on a keyed text or metric whose containers are keyed', () => {
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'text', key: 'status', value: 'Running', animate: 'value' },
+            {
+              type: 'card',
+              key: 'stats',
+              body: [
+                {
+                  type: 'row',
+                  key: 'figures',
+                  body: [
+                    { type: 'metric', key: 'laps', label: 'Laps', value: '3', animate: 'value' },
+                  ],
+                },
+              ],
+            },
+          ]),
+        ),
+      ).toEqual([])
+    })
+
+    it('reports a motion hint the renderers draw without motion, or of another value', () => {
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'text', value: 'No key', animate: 'value' },
+            {
+              type: 'card',
+              body: [{ type: 'metric', key: 'laps', label: 'L', value: '3', animate: 'value' }],
+            },
+            { type: 'progressRing', key: 'ring', value: 0.5, animate: 'value' },
+            { type: 'text', key: 'status', value: 'S', animate: 'presence' },
+          ]),
+        ),
+      ).toEqual([
+        'screen.body[0].animate: needs a key on the node and on every container above it',
+        'screen.body[1].body[0].animate: needs a key on the node and on every container above it',
+        'screen.body[2].animate: only text and metric take it',
+        'screen.body[3].animate: expected one of value, got "presence"',
       ])
     })
 

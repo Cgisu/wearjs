@@ -94,6 +94,8 @@ interface Walk {
   reported: boolean
   /** True once a broken containment rule was reported: one report per screen. */
   refused: boolean
+  /** True once a misplaced motion hint was reported: one report per screen. */
+  unmoved: boolean
 }
 
 /** One body: the key path of its enclosing bodies, and the keys taken in it. */
@@ -146,6 +148,7 @@ const acceptKey = (node: AuthoredBodyNode, scope: Scope, walk: Walk): string | u
 
 const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): BodyNode => {
   const key = acceptKey(authored, scope, walk)
+  reportMotion(authored, key !== undefined && scope.path !== null, walk)
   let node = authored
   if (key === undefined && 'key' in node) {
     // A rejected (or null) key is left out of the payload.
@@ -278,6 +281,33 @@ const reportContainment = (node: AuthoredContainer, inRow: boolean, walk: Walk):
   }
 }
 
+/**
+ * Reports the first misplaced motion hint of a screen: `animate` on a node
+ * that does not take it, or on a text or a metric that the renderers cannot
+ * follow from one render to the next, because it or a container above it
+ * has no key (`keyed` is false). The node is sent as it is; each renderer
+ * draws it without motion.
+ */
+const reportMotion = (node: AuthoredBodyNode, keyed: boolean, walk: Walk): void => {
+  const hint = (node as { animate?: unknown }).animate
+  if (walk.unmoved || hint === undefined || hint === null) {
+    return
+  }
+  const takes = node.type === 'text' || node.type === 'metric'
+  if (takes && keyed) {
+    return
+  }
+  walk.unmoved = true
+  reportError(
+    new Error(
+      takes
+        ? `in ${walk.which}, a ${node.type} with animate needs a key, and a key on every container above it; it is drawn without motion`
+        : `in ${walk.which}, a ${node.type} does not take animate; only text and metric do`,
+    ),
+    'render',
+  )
+}
+
 const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
   nodes.reduce(
     (count, node) =>
@@ -309,7 +339,7 @@ export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegis
       `${which} has ${primaryActions} buttons with primaryAction; a screen has at most one`,
     )
   }
-  const walk: Walk = { registry, which, reported: false, refused: false }
+  const walk: Walk = { registry, which, reported: false, refused: false, unmoved: false }
   const scope = newScope('')
   return {
     type: 'screen',

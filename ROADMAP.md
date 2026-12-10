@@ -310,7 +310,12 @@ around it. In order:
   calls with data or with one of the plugin's failures, advance time and
   relaunch, and assert on what is rendered. They run on Node without a
   watch, and the same file runs on each engine and on a device session.
-- **Per-node animation hints** in the schema.
+- **Per-node animation hints** — in place: `animate: 'value'` on a keyed
+  text or metric draws a change of its value with the platform's motion,
+  never while dimmed, under reduced motion, on navigation or after a
+  control's change; the progress ring moves to a new value under the same
+  rules. Remaining: motion for a node that appears or leaves, and a run of
+  the motion on a watch.
 - **Submission guides** — in place: the Shipping page of the guide lists,
   for each platform, what to fill in in App Store Connect and in Play
   Console, what the generated project declares for each capability and what

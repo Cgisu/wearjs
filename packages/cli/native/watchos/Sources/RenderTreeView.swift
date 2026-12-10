@@ -388,6 +388,11 @@ private struct LevelView: View {
   @ObservedObject var model: RenderModel
   let level: Int
   @State private var shown: RenderPayload?
+  @WearDimmed private var isLuminanceReduced
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// The dimmed state of the frame drawn before: the frame the state changes
+  /// in reads the earlier one, so it draws at once whichever way it changes.
+  @State private var wasDimmed = false
 
   var body: some View {
     Group {
@@ -397,8 +402,54 @@ private struct LevelView: View {
         ProgressView()
       }
     }
+    .environment(
+      \.wearAnimates,
+      WearAnimationGate.allows(
+        payloadMoves: model.moves, dimmed: isLuminanceReduced, wasDimmed: wasDimmed,
+        reduceMotion: reduceMotion)
+    )
+    .onChange(of: isLuminanceReduced) { wasDimmed = $0 }
     .onReceive(model.$levels) { levels in
       if level < levels.count { shown = levels[level] }
+    }
+  }
+}
+
+private struct WearAnimatesKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+  /// Whether a change drawn in this frame may move (WearAnimationGate.allows), set
+  /// by each level from its payload, the dimmed state and Reduce Motion.
+  var wearAnimates: Bool {
+    get { self[WearAnimatesKey.self] }
+    set { self[WearAnimatesKey.self] = newValue }
+  }
+}
+
+/// The motion hint on a value. A change of the payload's value (`value`; nil
+/// without the hint) is drawn with `transition` inside an animation scoped to
+/// this view and to that value (animation(_:value:), "Applies the given
+/// animation to this view when the specified value changes"), never around
+/// the whole render, whose navigation path must not animate with it. The
+/// content transition takes effect only inside an animation
+/// (developer.apple.com/documentation/swiftui/view/contenttransition(_:)), so
+/// a change the motion gate stops (wearAnimates) is drawn at once. VoiceOver
+/// reads the new value at once.
+private struct ValueMotion: ViewModifier {
+  let value: String?
+  let transition: ContentTransition
+  @Environment(\.wearAnimates) private var motion
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let value = value {
+      content
+        .contentTransition(transition)
+        .animation(motion ? .default : nil, value: value)
+    } else {
+      content
     }
   }
 }
@@ -1054,7 +1105,7 @@ private struct ChipRow: View {
         ForEach(chips, id: \.identity) { chip in
           if case let .chip(label, selected, icon, onTap) = chip.node {
             Button {
-              model.send(handlerId: onTap, renderId: renderId)
+              model.send(handlerId: onTap, renderId: renderId, echoes: true)
             } label: {
               HStack(spacing: 4) {
                 if let name = icon, let symbol = symbolName(for: name) {
@@ -1448,6 +1499,7 @@ private struct NodeView: View {
   /// The node's dimmed hint, applied in the frame the screen dims in.
   var hint: String? = nil
   @Environment(\.wearPlace) private var place
+  @Environment(\.wearAnimates) private var motion
   @WearDimmed private var isLuminanceReduced
 
   var body: some View {
@@ -1455,17 +1507,29 @@ private struct NodeView: View {
       .modifier(DimmedHint(hint: hint))
   }
 
+  /// The value of a text or a metric with the motion hint, as the payload
+  /// has it (not the dimmed placeholder): what a change is measured by.
+  private var movingValue: String? {
+    switch node {
+    case let .text(value, _, _, animate?) where animate == animateValue: return value
+    case let .metric(_, value, _, _, animate?) where animate == animateValue: return value
+    default: return nil
+    }
+  }
+
   @ViewBuilder
   private func content(_ node: BodyNode) -> some View {
     switch node {
-    case let .text(value, role, color):
+    case let .text(value, role, color, _):
       AlignedText(value: value) { alignment in
         Text(value)
           .font(font(for: role))
           .foregroundStyle(style(for: color))
           .multilineTextAlignment(alignment)
       }
-    case let .metric(label, value, unit, color):
+      // With the motion hint, the new text fades in.
+      .modifier(ValueMotion(value: movingValue, transition: .opacity))
+    case let .metric(label, value, unit, color, _):
       VStack(alignment: place.align, spacing: 2) {
         Text(label.uppercased())
           .font(.caption2)
@@ -1482,10 +1546,15 @@ private struct NodeView: View {
         // right. Two texts side by side were mirrored with the layout:
         // "bpm 148". The digits of a number keep their order in any layout
         // (developer.apple.com/design/human-interface-guidelines/right-to-left).
+        // With the motion hint, the value changes as numeric text
+        // (contentTransition(.numericText()), watchOS 9.0); the unit is part
+        // of the same text.
         if let unit = unit {
           Text("\(number) \(Text(unit).font(.caption).foregroundColor(.secondary))")
+            .modifier(ValueMotion(value: movingValue, transition: .numericText()))
         } else {
           number
+            .modifier(ValueMotion(value: movingValue, transition: .numericText()))
         }
       }
       .modifier(FullWidth(enabled: !place.inRow, alignment: place.align))
@@ -1547,6 +1616,10 @@ private struct NodeView: View {
       .tint(style(for: color))
       .scaleEffect(1.15)
       .padding(.vertical, 6)
+      // The ring moves to a new value, as the Wear OS indicator does, when
+      // the motion gate lets it: never while dimmed, under Reduce Motion, on
+      // the first render of a screen, after a navigation or a control's change.
+      .animation(motion ? .default : nil, value: value)
     case .spacer:
       Spacer(minLength: 12)
     case let .card(children):

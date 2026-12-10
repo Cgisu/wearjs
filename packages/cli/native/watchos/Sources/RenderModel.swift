@@ -14,6 +14,11 @@ final class RenderModel: ObservableObject {
   @Published private(set) var levels: [RenderPayload] = []
   /// Stack levels 1...depth, mirrored by the NavigationStack path.
   @Published private(set) var path: [Int] = []
+  /// Whether the payload drawn now may draw its changes with motion
+  /// (WearAnimationGate.payloadMoves), set before each payload is published.
+  @Published private(set) var moves = false
+  /// An action carrying a control's value was sent after the payload drawn now.
+  private var echoPending = false
   /// Back actions sent for user pops whose renders have not arrived yet.
   private var pendingBacks = 0
   private var runtime: WearRuntime?
@@ -75,6 +80,9 @@ final class RenderModel: ObservableObject {
     // Marked before the publish: an observer of `payload` may send an action,
     // which belongs to the next render.
     WearPerf.renderApplied()
+    moves = WearAnimationGate.payloadMoves(
+      previousDepth: payload?.level, depth: depth, echo: echoPending)
+    echoPending = false
     payload = incoming
     scroll.forget(levelsAbove: depth)
     levels = RenderPayload.cacheLevels(levels, incoming)
@@ -160,6 +168,7 @@ final class RenderModel: ObservableObject {
     levels = []
     path = []
     pendingBacks = 0
+    echoPending = false
     scroll.forget(levelsAbove: -1)
     incompatibleProtocol = nil
     incompatibleMessage = nil
@@ -209,7 +218,11 @@ final class RenderModel: ObservableObject {
     incompatibleProtocol = protocolName
   }
 
-  func send(handlerId: String, value: String? = nil, renderId: Int? = nil) {
+  /// Sends an action. `echoes`: the action carries a control's value (every
+  /// action with a value, and a chip's tap), so the render that follows
+  /// shows what the control already shows and draws without motion.
+  func send(handlerId: String, value: String? = nil, renderId: Int? = nil, echoes: Bool? = nil) {
+    if echoes ?? (value != nil) { echoPending = true }
     runtime?.sendAction(handlerId: handlerId, value: value, renderId: renderId)
   }
 }

@@ -35,10 +35,11 @@ struct GoldenTreeTests {
     put("key", keyed.key)
     put("dimmed", keyed.dimmed)
     switch keyed.node {
-    case let .text(value, role, color):
-      put("value", value); put("role", role); put("color", color)
-    case let .metric(label, value, unit, color):
+    case let .text(value, role, color, animate):
+      put("value", value); put("role", role); put("color", color); put("animate", animate)
+    case let .metric(label, value, unit, color, animate):
       put("label", label); put("value", value); put("unit", unit); put("color", color)
+      put("animate", animate)
     case let .list(items, onSelect):
       out["items"] = items.map { item -> [String: Any] in
         var entry: [String: Any] = ["id": item.id, "label": item.label]

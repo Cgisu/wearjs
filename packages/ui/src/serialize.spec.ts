@@ -603,6 +603,105 @@ describe('containment', () => {
   })
 })
 
+describe('motion hint', () => {
+  const noop = (): void => undefined
+  let reported: [unknown, string][]
+
+  beforeEach(() => {
+    reported = []
+    setErrorReporter((error, context) => reported.push([error, context]))
+  })
+  afterEach(() => setErrorReporter())
+
+  const messages = (): string[] => reported.map(([error]) => (error as Error).message)
+
+  it('sends the hint of a keyed text or metric below keyed containers, and reports nothing', () => {
+    const tree = serializeScreen(
+      screen({
+        body: [
+          text('Running', { key: 'status', animate: 'value' }),
+          card({
+            key: 'stats',
+            body: [
+              row({
+                key: 'figures',
+                body: [metric({ key: 'laps', label: 'Laps', value: 3, animate: 'value' })],
+              }),
+            ],
+          }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(reported).toEqual([])
+    expect(tree.body[0]).toEqual({
+      type: 'text',
+      value: 'Running',
+      key: 'status',
+      animate: 'value',
+    })
+    const figures = (tree.body[1] as { body: { body: BodyNode[] }[] }).body[0].body
+    expect(figures[0]).toMatchObject({ key: 'laps', animate: 'value' })
+  })
+
+  it('reports the first hint below a container without a key, once per screen, and sends the node', () => {
+    const tree = serializeScreen(
+      screen({
+        title: 'Run',
+        body: [
+          card({
+            body: [
+              metric({ key: 'laps', label: 'Laps', value: 3, animate: 'value' }),
+              text('Again', { key: 'again', animate: 'value' }),
+            ],
+          }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(messages()).toEqual([
+      'in screen "Run", a metric with animate needs a key, and a key on every container above it; it is drawn without motion',
+    ])
+    expect(reported[0][1]).toBe('render')
+    expect((tree.body[0] as { body: BodyNode[] }).body[0]).toMatchObject({ animate: 'value' })
+  })
+
+  it('reports a hint whose key is taken by an earlier node', () => {
+    serializeScreen(
+      screen({
+        title: 'Run',
+        body: [
+          text('First', { key: 'status' }),
+          text('Second', { key: 'status', animate: 'value' }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(messages()).toContain(
+      'in screen "Run", a text with animate needs a key, and a key on every container above it; it is drawn without motion',
+    )
+  })
+
+  it('reports a hint on a node that does not take it', () => {
+    serializeScreen(
+      screen({
+        title: 'Run',
+        body: [
+          {
+            ...button({ label: 'Go', onTap: noop }),
+            key: 'go',
+            animate: 'value',
+          } as AuthoredBodyNode,
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(messages()).toEqual([
+      'in screen "Run", a button does not take animate; only text and metric do',
+    ])
+  })
+})
+
 describe('picker', () => {
   const sports = [
     { id: 'run', label: 'Run' },

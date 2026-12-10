@@ -8,9 +8,9 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 - Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`inputText`](#inputtext), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WInput`](#winput), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WPickerGroup`](#wpickergroup), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
-- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`INPUT_MAX_LENGTH`](#input_max_length), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
+- Constants: [`ANIMATE_HINTS`](#animate_hints), [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`INPUT_MAX_LENGTH`](#input_max_length), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
 - Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredInput`](#authoredinput), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`InputNode`](#inputnode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextChangeHandler`](#textchangehandler), [`TextRole`](#textrole)
+- Types: [`AnimateHint`](#animatehint), [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`KeyedMotion`](#keyedmotion), [`MetricProps`](#metricprops), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextChangeHandler`](#textchangehandler), [`TextProps`](#textprops), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -263,14 +263,7 @@ Tappable rows; `onSelect` receives the id of the row the user chose.
 ### `WMetric`
 
 ```ts
-function WMetric(props: {
-  label: string
-  value: string | number
-  unit?: string
-  color?: GlanceColor
-  key?: string
-  dimmed?: DimmedHint
-}): MetricNode
+function WMetric(props: MetricProps): MetricNode
 ```
 
 A labelled value with an optional unit; a number `value` is converted to a string.
@@ -412,10 +405,7 @@ Raise or lower a number one step at a time; a bound left out leaves that side op
 ### `WText`
 
 ```ts
-function WText(
-  value: string,
-  props?: { role?: TextRole; color?: GlanceColor; key?: string; dimmed?: DimmedHint },
-): TextNode
+function WText(value: string, props?: TextProps): TextNode
 ```
 
 A line of text: the value first, then an optional `role` and `color`.
@@ -465,6 +455,19 @@ class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
 - `currentScreen`: Current screen id (top of the navigation stack).
 
 ## Constants
+
+### `ANIMATE_HINTS`
+
+```ts
+const ANIMATE_HINTS: readonly ['value']
+```
+
+What motion a node's change may draw. `value`, on text and metric only:
+a change of the value is drawn with the platform's motion for a changing
+value. The renderer applies it only on a node that has a key and whose
+containers have keys too; it draws nothing with motion while the screen
+is dimmed, when the system asks for reduced motion, on the first render
+of a screen and on the render that follows a control's change.
 
 ### `BACK_ACTION`
 
@@ -1003,10 +1006,15 @@ interface MetricNode extends NodeBase {
   value: string
   unit?: string
   color?: GlanceColor
+  animate?: AnimateHint
 }
 ```
 
 A labelled value — the workhorse of glanceable watch UIs.
+
+- `animate`: `value`: a change of the value is drawn with motion (see
+  `ANIMATE_HINTS`). Needs `key` on the node and on every container above
+  it. Optional; without it a new value is drawn at once.
 
 ### `NodeBase`
 
@@ -1341,8 +1349,13 @@ interface TextNode extends NodeBase {
   value: string
   role?: TextRole
   color?: GlanceColor
+  animate?: AnimateHint
 }
 ```
+
+- `animate`: `value`: a change of the text is drawn with motion (see
+  `ANIMATE_HINTS`). Needs `key` on the node and on every container above
+  it. Optional; without it a new value is drawn at once.
 
 ### `ToggleNode`
 
@@ -1387,6 +1400,12 @@ host. A watch never reads the global.
 - `seedLevels`: Hand over the render payloads of the screens below the top one before the first render of a restored stack.
 
 ## Types
+
+### `AnimateHint`
+
+```ts
+type AnimateHint = (typeof ANIMATE_HINTS)[number]
+```
 
 ### `AppPhase`
 
@@ -1520,6 +1539,30 @@ type IconSize = (typeof ICON_SIZES)[number]
 ```ts
 type ImageFit = (typeof IMAGE_FITS)[number]
 ```
+
+### `KeyedMotion`
+
+```ts
+type KeyedMotion = { key?: string; animate?: undefined } | { key: string; animate: AnimateHint }
+```
+
+The key of a text or a metric, and its motion hint: `animate` is taken
+only beside a `key`, since the renderers compare a node with the same
+node of the render before, by its key.
+
+### `MetricProps`
+
+```ts
+type MetricProps = {
+  label: string
+  value: string | number
+  unit?: string
+  color?: GlanceColor
+  dimmed?: DimmedHint
+} & KeyedMotion
+```
+
+The props of a metric (`WMetric(props)`).
 
 ### `NavigateFn`
 
@@ -1661,6 +1704,14 @@ type TextChangeHandler = (text: string) => void
 ```
 
 Receives the text the user confirmed in an input: one line, cut to the input's `maxLength`.
+
+### `TextProps`
+
+```ts
+type TextProps = { role?: TextRole; color?: GlanceColor; dimmed?: DimmedHint } & KeyedMotion
+```
+
+The props of a text (`WText(value, props)`).
 
 ### `TextRole`
 

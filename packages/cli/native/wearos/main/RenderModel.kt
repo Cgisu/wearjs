@@ -18,8 +18,16 @@ data class ListEntry(
 data class PickerOption(val id: String, val label: String)
 
 sealed class BodyNode {
-  data class Text(val value: String, val role: String?, val color: String?) : BodyNode()
-  data class Metric(val label: String, val value: String, val unit: String?, val color: String?) :
+  /** [animate] is the motion hint ([ANIMATE_VALUE]) where the renderer honours it, null elsewhere. */
+  data class Text(val value: String, val role: String?, val color: String?, val animate: String? = null) : BodyNode()
+  /** [animate] as for [Text]. */
+  data class Metric(
+    val label: String,
+    val value: String,
+    val unit: String?,
+    val color: String?,
+    val animate: String? = null,
+  ) :
     BodyNode()
   data class ListView(val items: List<ListEntry>, val onSelect: String?) : BodyNode()
   data class Button(
@@ -154,6 +162,29 @@ fun dimmedNode(node: BodyNode, hint: String?): BodyNode = when {
   node is BodyNode.Text -> node.copy(value = "--")
   node is BodyNode.Metric -> node.copy(value = "--")
   else -> node
+}
+
+/** The motion hint of a text or a metric: a change of its value is drawn with motion. */
+const val ANIMATE_VALUE = "value"
+
+/**
+ * When the renderer draws a change with motion. A payload moves
+ * ([payloadMoves]) unless it is the first one drawn, its depth differs from
+ * the depth of the payload drawn before it (a push, a pop, a return to a
+ * covered screen), or it is the render that follows an action carrying a
+ * control's value, whose control has already shown the change. A frame
+ * moves ([allows]) when its payload moves, the screen is not dimmed and was
+ * not dimmed in the frame before (the frame the dimmed state changes in
+ * draws at once), and the system asks for no reduced motion. Each motion of
+ * the renderer's own passes this gate; the payload's value is what is
+ * compared, never the drawn text.
+ */
+object WearAnimationGate {
+  fun payloadMoves(previousDepth: Int?, depth: Int, echo: Boolean): Boolean =
+    previousDepth != null && previousDepth == depth && !echo
+
+  fun allows(payloadMoves: Boolean, dimmed: Boolean, wasDimmed: Boolean, reduceMotion: Boolean): Boolean =
+    payloadMoves && !dimmed && !wasDimmed && !reduceMotion
 }
 
 /** The longest key the schema allows. */
@@ -879,26 +910,38 @@ data class RenderPayload(
       else -> null
     }
 
-    private fun parseBody(bodyJson: org.json.JSONArray): List<KeyedNode> {
+    /**
+     * The nodes of a body. [keyed] is true when every container above the
+     * body is identified by its key (or there is none): a motion hint is kept
+     * only on a node identified by its key ("k:") below such containers, the
+     * nodes the renderer can follow from one render to the next. Elsewhere
+     * the hint is dropped and the node is drawn without motion.
+     */
+    private fun parseBody(bodyJson: org.json.JSONArray, keyed: Boolean = true): List<KeyedNode> {
+      val nodes = (0 until bodyJson.length()).map { bodyJson.getJSONObject(it) }
+      val identities = rowIdentities(nodes.map { keyOf(it) })
       val body = mutableListOf<KeyedNode>()
-      for (index in 0 until bodyJson.length()) {
-        val json = bodyJson.getJSONObject(index)
-        body.add(KeyedNode(keyOf(json), parseNode(json), dimmedOf(json)))
+      for ((index, json) in nodes.withIndex()) {
+        val own = keyed && identities[index].startsWith("k:")
+        body.add(KeyedNode(keyOf(json), parseNode(json, own), dimmedOf(json)))
       }
       return body
     }
 
-    private fun parseNode(node: JSONObject): BodyNode = when (node.getString("type")) {
+    /** [keyed]: the node and every container above it are identified by their keys ([parseBody]). */
+    private fun parseNode(node: JSONObject, keyed: Boolean): BodyNode = when (node.getString("type")) {
       "text" -> BodyNode.Text(
         node.getString("value"),
         node.optString("role", null),
         node.optString("color", null),
+        ANIMATE_VALUE.takeIf { keyed && node.opt("animate") == ANIMATE_VALUE },
       )
       "metric" -> BodyNode.Metric(
         node.getString("label"),
         node.getString("value"),
         node.optString("unit", null),
         node.optString("color", null),
+        ANIMATE_VALUE.takeIf { keyed && node.opt("animate") == ANIMATE_VALUE },
       )
       "list" -> {
         val itemsJson = node.getJSONArray("items")
@@ -935,14 +978,14 @@ data class RenderPayload(
         node.getBoolean("value"),
         node.getString("onChange"),
       )
-      "card" -> BodyNode.Card(parseBody(node.getJSONArray("body")))
+      "card" -> BodyNode.Card(parseBody(node.getJSONArray("body"), keyed))
       "stack" -> BodyNode.Stack(
-        parseBody(node.getJSONArray("body")),
+        parseBody(node.getJSONArray("body"), keyed),
         node.optString("gap", null),
         node.optString("align", null),
       )
       "row" -> BodyNode.Row(
-        parseBody(node.getJSONArray("body")),
+        parseBody(node.getJSONArray("body"), keyed),
         node.optString("gap", null),
         node.optString("align", null),
         node.optString("arrange", null),
@@ -1005,7 +1048,7 @@ data class RenderPayload(
       "pickerGroup" -> BodyNode.PickerGroup(
         node.getString("label"),
         node.optString("separator", null),
-        parseBody(node.getJSONArray("body")),
+        parseBody(node.getJSONArray("body"), keyed),
       )
       "input" -> BodyNode.Input(
         node.getString("value"),
@@ -1064,6 +1107,15 @@ class RenderModel {
 
   /** The dimmed screen's details while the always-on screen is dimmed, null while it is on. */
   val dimmed = mutableStateOf<WearDimmed?>(null)
+
+  /**
+   * Whether the payload drawn now may draw its changes with motion
+   * ([WearAnimationGate.payloadMoves]), set with each payload drawn.
+   */
+  val moves = mutableStateOf(false)
+
+  /** An action carrying a control's value was sent after the payload drawn now. */
+  private var echoPending = false
 
   /**
    * The latest render that arrived while the screen was dimmed. The dimmed
@@ -1219,6 +1271,8 @@ class RenderModel {
     }
     scroll.forget(next.level)
     levels.value = RenderPayload.cacheLevels(levels.value, next)
+    moves.value = WearAnimationGate.payloadMoves(payload.value?.level, next.level, echoPending)
+    echoPending = false
     payload.value = next
     surface.value = surfaceAfter(surface.value, next)
     waitingInput?.let { (open, text) ->
@@ -1235,7 +1289,13 @@ class RenderModel {
    */
   var onAction: ((handlerId: String, value: String?, renderId: Int?) -> Unit)? = null
 
-  fun send(handlerId: String, value: String? = null, renderId: Int? = null) {
+  /**
+   * Sends an action. [echoes]: the action carries a control's value (every
+   * action with a value, and a chip's tap), so the render that follows
+   * shows what the control already shows and draws without motion.
+   */
+  fun send(handlerId: String, value: String? = null, renderId: Int? = null, echoes: Boolean = value != null) {
+    if (echoes) echoPending = true
     onAction?.invoke(handlerId, value, renderId)
     runtime?.sendAction(handlerId, value, renderId)
   }

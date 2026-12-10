@@ -1,6 +1,7 @@
 import { ICON_NAMES } from './icons'
 import { IMAGE_SRC_PATTERN } from './image'
 import {
+  ANIMATE_HINTS,
   BUTTON_ROLES,
   DIMMED_HINTS,
   GAPS,
@@ -118,6 +119,12 @@ export const NODE_SPECS = {
         values: GLANCE_COLORS,
         doc: 'Semantic color of the text.',
       },
+      animate: {
+        kind: 'enum',
+        required: false,
+        values: ANIMATE_HINTS,
+        doc: "Motion for a change of the value: `value` draws the new value with the platform motion for a changing value (watchOS: a numeric text transition on a metric, a fade on a text; Wear OS: a crossfade). Honoured only when the node and every container above it have a `key`. Never drawn while the screen is dimmed, under reduced motion, on the first render of a screen, after a navigation or on the render that follows a control's change. Without it a new value is drawn at once.",
+      },
     },
   },
   metric: {
@@ -139,6 +146,12 @@ export const NODE_SPECS = {
         required: false,
         values: GLANCE_COLORS,
         doc: 'Semantic color of the value.',
+      },
+      animate: {
+        kind: 'enum',
+        required: false,
+        values: ANIMATE_HINTS,
+        doc: "Motion for a change of the value: `value` draws the new value with the platform motion for a changing value (watchOS: a numeric text transition on a metric, a fade on a text; Wear OS: a crossfade). Honoured only when the node and every container above it have a `key`. Never drawn while the screen is dimmed, under reduced motion, on the first render of a screen, after a navigation or on the render that follows a control's change. Without it a new value is drawn at once.",
       },
     },
   },

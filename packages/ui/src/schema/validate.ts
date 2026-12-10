@@ -12,12 +12,18 @@ const describe = (value: unknown): string =>
 const hasSpec = (type: string): type is keyof typeof NODE_SPECS =>
   Object.prototype.hasOwnProperty.call(NODE_SPECS, type)
 
+/**
+ * `keyed` is true for the props of a node whose containers all have a key
+ * (or that has none above it): a motion hint below it needs only keys from
+ * there on.
+ */
 function checkProp(
   spec: PropSpec | EnvelopeProp,
   value: unknown,
   path: string,
   problems: string[],
   inRow = false,
+  keyed = true,
 ): void {
   switch (spec.kind) {
     case 'string':
@@ -64,7 +70,9 @@ function checkProp(
         problems.push(`${path}: expected array, got ${describe(value)}`)
         return
       }
-      value.forEach((child, index) => checkNode(child, `${path}[${index}]`, false, problems, inRow))
+      value.forEach((child, index) =>
+        checkNode(child, `${path}[${index}]`, false, problems, inRow, keyed),
+      )
       checkUnique(
         value.map(child => (isRecord(child) ? child.key : undefined)),
         index => `${path}[${index}].key`,
@@ -121,13 +129,14 @@ function checkUnique(
   })
 }
 
-/** `inRow` is true for the props of a row and of the nodes below one. */
+/** `inRow` is true for the props of a row and of the nodes below one; `keyed` as for `checkProp`. */
 function checkProps(
   specs: Readonly<Record<string, PropSpec>>,
   source: Record<string, unknown>,
   path: string,
   problems: string[],
   inRow = false,
+  keyed = true,
 ): void {
   for (const [name, spec] of Object.entries(specs)) {
     const value = source[name]
@@ -136,17 +145,24 @@ function checkProps(
       if (spec.required) problems.push(`${at}: required`)
       continue
     }
-    checkProp(spec, value, at, problems, inRow)
+    checkProp(spec, value, at, problems, inRow, keyed)
   }
 }
 
-/** `inRow` is true for a node below a row. */
+/** The node types that take the motion hint `animate`. */
+const ANIMATED_TYPES: readonly string[] = ['text', 'metric']
+
+/**
+ * `inRow` is true for a node below a row; `keyed` is true when every
+ * container above the node has a key.
+ */
 function checkNode(
   node: unknown,
   path: string,
   isRoot: boolean,
   problems: string[],
   inRow = false,
+  keyed = true,
 ): void {
   if (!isRecord(node)) {
     problems.push(`${path}: expected object, got ${describe(node)}`)
@@ -168,8 +184,18 @@ function checkNode(
       problems.push(`${path}.dimmed: placeholder only on text and metric`)
     }
   }
+  // A node is followed from one render to the next by its key and the keys
+  // of the containers above it; the renderers draw a hint without them with no motion.
+  const ownKey = isRoot || typeof node.key === 'string'
+  if (!isRoot && node.animate !== undefined && node.animate !== null) {
+    if (ANIMATED_TYPES.indexOf(type) < 0) {
+      problems.push(`${path}.animate: only text and metric take it`)
+    } else if (!keyed || !ownKey) {
+      problems.push(`${path}.animate: needs a key on the node and on every container above it`)
+    }
+  }
   const before = problems.length
-  checkProps(NODE_SPECS[type].props, node, path, problems, inRow || type === 'row')
+  checkProps(NODE_SPECS[type].props, node, path, problems, inRow || type === 'row', keyed && ownKey)
   // The cross-prop rules need every number to be valid on its own first.
   if (problems.length === before && (type === 'slider' || type === 'stepper')) {
     checkRange(type, node, path, problems)

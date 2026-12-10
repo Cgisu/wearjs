@@ -40,7 +40,7 @@ defineApp({
 
 ### text
 
-`WText(value, { role, color })`. The value is the first argument.
+`WText(value, { role, color })`. The value is the first argument. With a `key`, a text takes the motion hint `animate: 'value'` ([Motion](#motion)).
 
 ```js
 // run
@@ -65,7 +65,7 @@ defineApp({
 
 ### metric
 
-A labelled value. `value` takes a string or a number; the component converts a number to a string.
+A labelled value. `value` takes a string or a number; the component converts a number to a string. With a `key`, a metric takes the motion hint `animate: 'value'` ([Motion](#motion)).
 
 ```js
 // run
@@ -1059,6 +1059,64 @@ defineApp({
 
 ```text message
 <path>.dimmed: placeholder only on text and metric
+```
+
+## Motion
+
+A new value is drawn at once. A text or a metric with `animate: 'value'` draws a change of its value with motion instead:
+
+- **watchOS:** a metric's value changes as numeric text (`contentTransition(.numericText())`), a text fades to the new one. The animation applies to the node alone, when its value changes.
+- **Wear OS:** the old value crossfades to the new one, with the fast effects of the Material 3 motion scheme.
+- **Preview:** the new value fades in.
+
+A metric's value and its unit are one text on each platform, so the unit moves with the value. The progress ring moves to a new value without a hint, on watchOS and on Wear OS.
+
+The hint needs a `key` on the node and on every card, stack and row above it: a renderer follows a node from one render to the next by these keys. Use it for a value that changes now and then, such as laps, a score or a distance. A value that changes every second, such as a pace or a heart rate, is easier to read without it.
+
+```js
+// run
+import { defineApp, WScreen, WMetric, WButton } from '@wearjs/ui'
+
+defineApp({
+  state: { laps: 0 },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Laps',
+        body: [
+          WMetric({ key: 'laps', label: 'Laps', value: state.laps, animate: 'value' }),
+          WButton({ key: 'lap', label: 'Lap', onTap: () => set({ laps: state.laps + 1 }) }),
+        ],
+      }),
+  },
+}).start()
+// expect: Laps
+```
+
+A change is drawn at once, also with the hint:
+
+- while the screen is dimmed, and in the frame where it dims or comes back on;
+- with Reduce Motion on watchOS; on Wear OS with the reduce-motion setting, or with animations off (the animator duration scale at 0, or Battery Saver);
+- on the first render of a screen, on a push, a pop and a return to a covered screen;
+- in the render that follows a change made with a control (a slider, stepper, picker, picker group, input, toggle or chip), which already shows it;
+- for a node of another type under the same key, which replaces the node.
+
+What is compared is the value in the render, not the text drawn: the dimmed screen's `--` changing back to the value is not a change. A screen replaced by another screen at the same depth in one turn, such as a back and a navigate in one handler, is compared with the screen it replaces: a text or a metric there with the same key and type moves to its new value.
+
+The serializer reports a hint without the keys once per screen, and the renderers draw the node without motion:
+
+```text message
+in <screen>, a <type> with animate needs a key, and a key on every container above it; it is drawn without motion
+```
+
+`validatePayload` reports it, and the hint on any other node, as:
+
+```text message
+<path>.animate: needs a key on the node and on every container above it
+```
+
+```text message
+<path>.animate: only text and metric take it
 ```
 
 ## Reusable components with defineGlance

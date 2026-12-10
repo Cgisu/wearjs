@@ -73,6 +73,19 @@ enum WearMismatch {
 struct ScreenNode: Codable {
   let title: String?
   let body: [KeyedNode]
+
+  private enum CodingKeys: String, CodingKey { case title, body }
+
+  init(title: String?, body: [KeyedNode]) {
+    self.title = title
+    self.body = body
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    title = try container.decodeIfPresent(String.self, forKey: .title)
+    body = keepingMotionOnKeyedPaths(try container.decode([KeyedNode].self, forKey: .body))
+  }
 }
 
 /// A body node with the identity the payload gave it, if any. A key that is
@@ -121,10 +134,68 @@ struct KeyedNode: Codable {
 func dimmedNode(_ node: BodyNode, hint: String?) -> BodyNode {
   guard hint == "placeholder" else { return node }
   switch node {
-  case let .text(_, role, color): return .text(value: "--", role: role, color: color)
-  case let .metric(label, _, unit, color):
-    return .metric(label: label, value: "--", unit: unit, color: color)
+  case let .text(_, role, color, animate):
+    return .text(value: "--", role: role, color: color, animate: animate)
+  case let .metric(label, _, unit, color, animate):
+    return .metric(label: label, value: "--", unit: unit, color: color, animate: animate)
   default: return node
+  }
+}
+
+/// The motion hint of a text or a metric: a change of its value is drawn with motion.
+let animateValue = "value"
+
+/// The body with each motion hint kept only where the renderer can follow
+/// the node from one render to the next: on a node identified by its key
+/// ("k:") whose containers are identified by their keys too (`keyed`).
+/// Elsewhere the hint is dropped and the node is drawn without motion.
+func keepingMotionOnKeyedPaths(_ body: [KeyedNode], keyed: Bool = true) -> [KeyedNode] {
+  zip(rowIdentities(body.map { $0.key }), body).map { identity, child in
+    KeyedNode(
+      key: child.key, node: child.node.keepingMotion(keyed: keyed && identity.hasPrefix("k:")),
+      dimmed: child.dimmed)
+  }
+}
+
+extension BodyNode {
+  /// The node with its motion hint kept only when `keyed`, and its
+  /// children's hints kept only on their keyed paths.
+  func keepingMotion(keyed: Bool) -> BodyNode {
+    switch self {
+    case let .text(value, role, color, animate):
+      return .text(value: value, role: role, color: color, animate: keyed ? animate : nil)
+    case let .metric(label, value, unit, color, animate):
+      return .metric(label: label, value: value, unit: unit, color: color, animate: keyed ? animate : nil)
+    case let .card(body):
+      return .card(body: keepingMotionOnKeyedPaths(body, keyed: keyed))
+    case let .stack(body, gap, align):
+      return .stack(body: keepingMotionOnKeyedPaths(body, keyed: keyed), gap: gap, align: align)
+    case let .row(body, gap, align, arrange):
+      return .row(
+        body: keepingMotionOnKeyedPaths(body, keyed: keyed), gap: gap, align: align, arrange: arrange)
+    default:
+      return self
+    }
+  }
+}
+
+/// When the renderer draws a change with motion. A payload moves
+/// (`payloadMoves`) unless it is the first one drawn, its depth differs from
+/// the depth of the payload drawn before it (a push, a pop, a return to a
+/// covered screen), or it is the render that follows an action carrying a
+/// control's value, whose control has already shown the change. A frame
+/// moves (`allows`) when its payload moves, the screen is not dimmed and was
+/// not dimmed in the frame before (the frame the dimmed state changes in
+/// draws at once), and Reduce Motion is off. Each motion of the renderer's
+/// own passes this gate; the payload's value is what is compared, never the
+/// drawn text.
+enum WearAnimationGate {
+  static func payloadMoves(previousDepth: Int?, depth: Int, echo: Bool) -> Bool {
+    previousDepth != nil && previousDepth == depth && !echo
+  }
+
+  static func allows(payloadMoves: Bool, dimmed: Bool, wasDimmed: Bool, reduceMotion: Bool) -> Bool {
+    payloadMoves && !dimmed && !wasDimmed && !reduceMotion
   }
 }
 
@@ -187,8 +258,9 @@ struct PickerOption: Codable, Equatable {
 }
 
 enum BodyNode: Codable {
-  case text(value: String, role: String?, color: String?)
-  case metric(label: String, value: String, unit: String?, color: String?)
+  /// `animate` is the motion hint ("value") where the renderer honours it, nil elsewhere.
+  case text(value: String, role: String?, color: String?, animate: String?)
+  case metric(label: String, value: String, unit: String?, color: String?, animate: String?)
   case list(items: [ListItem], onSelect: String?)
   case button(
     label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool, iconOnly: Bool)
@@ -224,6 +296,7 @@ enum BodyNode: Codable {
     case gap, align, arrange, iconOnly
     case options, minDigits, separator
     case placeholder, maxLength
+    case animate
   }
 
   init(from decoder: Decoder) throws {
@@ -234,14 +307,21 @@ enum BodyNode: Codable {
       self = .text(
         value: try container.decode(String.self, forKey: .value),
         role: try container.decodeIfPresent(String.self, forKey: .role),
-        color: try container.decodeIfPresent(String.self, forKey: .color)
+        color: try container.decodeIfPresent(String.self, forKey: .color),
+        // Any other value is ignored: the node is drawn without motion.
+        animate: (try? container.decodeIfPresent(String.self, forKey: .animate)).flatMap {
+          $0 == animateValue ? $0 : nil
+        }
       )
     case "metric":
       self = .metric(
         label: try container.decode(String.self, forKey: .label),
         value: try container.decode(String.self, forKey: .value),
         unit: try container.decodeIfPresent(String.self, forKey: .unit),
-        color: try container.decodeIfPresent(String.self, forKey: .color)
+        color: try container.decodeIfPresent(String.self, forKey: .color),
+        animate: (try? container.decodeIfPresent(String.self, forKey: .animate)).flatMap {
+          $0 == animateValue ? $0 : nil
+        }
       )
     case "list":
       self = .list(

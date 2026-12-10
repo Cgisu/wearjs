@@ -16,11 +16,11 @@ final class RenderTreeDecodeTests: XCTestCase {
     let body = payload.screen.body.map { $0.node }
     XCTAssertEqual(body.count, 15)
 
-    guard case let .text(value, _, color) = body[0] else { return XCTFail("text") }
+    guard case let .text(value, _, color, _) = body[0] else { return XCTFail("text") }
     XCTAssertEqual(value, "hi")
     XCTAssertEqual(color, "muted")
 
-    guard case let .metric(label, metricValue, unit, metricColor) = body[1] else { return XCTFail("metric") }
+    guard case let .metric(label, metricValue, unit, metricColor, _) = body[1] else { return XCTFail("metric") }
     XCTAssertEqual(label, "HR")
     XCTAssertEqual(metricValue, "72")
     XCTAssertEqual(unit, "bpm")
@@ -393,7 +393,7 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(
       body.map { $0.key },
       ["start", nil, "start", nil, nil, nil, "runs", "settings", longest, runners, nil])
-    guard case let .text(value, _, _) = body[5].node else { return XCTFail("text with a numeric key") }
+    guard case let .text(value, _, _, _) = body[5].node else { return XCTFail("text with a numeric key") }
     XCTAssertEqual(value, "wrong type")
     XCTAssertEqual(
       rowIdentities(body.map { $0.key }),
@@ -429,18 +429,77 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(laid.map { $0.dimmed }, ["hide", "hide"])
     guard case let .card(cardBody) = body[7].node else { return XCTFail("card") }
     XCTAssertEqual(identified(cardBody).map { $0.dimmed }, ["hide"])
-    guard case let .text(value, _, _) = dimmedNode(body[0].node, hint: "placeholder") else {
+    guard case let .text(value, _, _, _) = dimmedNode(body[0].node, hint: "placeholder") else {
       return XCTFail("text")
     }
     XCTAssertEqual(value, "--")
-    guard case let .metric(label, metricValue, unit, _) = dimmedNode(body[1].node, hint: "placeholder")
+    guard case let .metric(label, metricValue, unit, _, _) = dimmedNode(body[1].node, hint: "placeholder")
     else { return XCTFail("metric") }
     XCTAssertEqual([label, metricValue, unit], ["HR", "--", "bpm"])
-    guard case let .text(kept, _, _) = dimmedNode(body[0].node, hint: "hide") else {
+    guard case let .text(kept, _, _, _) = dimmedNode(body[0].node, hint: "hide") else {
       return XCTFail("text")
     }
     XCTAssertEqual(kept, "5:12")
     guard case .button = dimmedNode(body[2].node, hint: "placeholder") else { return XCTFail("button") }
+  }
+
+  /// Motion hints as the payload gives them: "value" on a text or a metric is
+  /// kept only where the node and every container above it are identified by
+  /// their keys. Any other value, another node, a node without a key, a
+  /// repeated key, or a container without a key drops the hint without
+  /// failing the node. The dimmed placeholder keeps the hint: a change is
+  /// measured by the payload's value.
+  func testKeepsMotionHintsOnKeyedPathsOnly() throws {
+    let body = try decode(RenderTreeCases.animatedNodes).screen.body
+    func hint(_ node: BodyNode) -> String? {
+      switch node {
+      case let .text(_, _, _, animate): return animate
+      case let .metric(_, _, _, _, animate): return animate
+      default: return nil
+      }
+    }
+    XCTAssertEqual(body.map { hint($0.node) }, ["value", "value", nil, nil, nil, nil, nil, nil, nil])
+    guard case let .metric(label, value, _, _, _) = body[0].node else { return XCTFail("metric") }
+    XCTAssertEqual([label, value], ["Laps", "3"])
+    guard case .progressRing = body[5].node else { return XCTFail("progress ring") }
+    guard case let .card(stats) = body[6].node else { return XCTFail("card") }
+    XCTAssertEqual(hint(stats[0].node), "value")
+    guard case let .row(rowBody, _, _, _) = stats[1].node else { return XCTFail("row") }
+    XCTAssertNil(hint(rowBody[0].node))
+    guard case let .card(unkeyed) = body[7].node else { return XCTFail("card") }
+    XCTAssertNil(hint(unkeyed[0].node))
+    guard case let .text(dimmed, _, _, animate) = dimmedNode(body[1].node, hint: "placeholder") else {
+      return XCTFail("text")
+    }
+    XCTAssertEqual([dimmed, animate], ["--", "value"])
+  }
+
+  private struct MotionCase: Decodable {
+    let name: String
+    let previousDepth: Int?
+    let depth: Int
+    let echo: Bool
+    let dimmed: Bool
+    let wasDimmed: Bool
+    let reduceMotion: Bool
+    let payloadMoves: Bool
+    let moves: Bool
+  }
+
+  /// When a change is drawn with motion (WearAnimationGate), from the shared table.
+  func testMotionFollowsTheSharedTable() throws {
+    let cases = try JSONDecoder().decode([MotionCase].self, from: Data(RenderTreeCases.motionGates.utf8))
+    XCTAssertGreaterThanOrEqual(cases.count, 10)
+    for entry in cases {
+      let moves = WearAnimationGate.payloadMoves(
+        previousDepth: entry.previousDepth, depth: entry.depth, echo: entry.echo)
+      XCTAssertEqual(moves, entry.payloadMoves, entry.name)
+      XCTAssertEqual(
+        WearAnimationGate.allows(
+          payloadMoves: moves, dimmed: entry.dimmed, wasDimmed: entry.wasDimmed,
+          reduceMotion: entry.reduceMotion),
+        entry.moves, entry.name)
+    }
   }
 
   func testIdentitiesAreUniqueAcrossAScreen() {

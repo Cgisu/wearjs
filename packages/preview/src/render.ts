@@ -2,6 +2,7 @@ import { SCHEMA_VERSION, type BodyNode, type ListItem, type RenderPayload } from
 import { resolveSize, type PreviewOptions, type Skin } from './devices'
 import { ICON_DRAWINGS } from './icons'
 import { layoutChildren } from './layout'
+import { MOTION_ATTR, motionValue } from './motion'
 import {
   formatNumber,
   indexOfValue,
@@ -333,6 +334,11 @@ const renderChildren = (
         : node('div', ['wear-unsupported'], childPath, { text: `unsupported: ${refused}` })
     if (key !== undefined) {
       rendered.attrs['data-wear-key'] = key
+    }
+    // The payload's value, not the dimmed placeholder: what a change is measured by.
+    const moving = refused === undefined ? motionValue(child, childPath) : undefined
+    if (moving !== undefined) {
+      rendered.attrs[MOTION_ATTR] = moving
     }
     const hint = (child as { dimmed?: unknown } | null)?.dimmed
     if (hint === 'hide' || hint === 'placeholder') {

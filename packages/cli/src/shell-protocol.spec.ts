@@ -27,7 +27,7 @@ describe('watchOS shell protocol', () => {
     expect(renderTreeSwift).toContain('  let renderId: Int\n')
     expect(renderTreeSwift).not.toContain('let renderId: Int?')
     expect(renderModelSwift).toContain(
-      'func send(handlerId: String, value: String? = nil, renderId: Int? = nil)',
+      'func send(handlerId: String, value: String? = nil, renderId: Int? = nil, echoes: Bool? = nil)',
     )
     expect(wearRuntimeSwift()).toContain('action["renderId"] = renderId')
     // Every action site passes the renderId the view was drawn with.
@@ -127,7 +127,7 @@ describe('Wear OS shell protocol', () => {
     expect(model).toContain('root.getInt("renderId"),')
     expect(model).not.toContain('root.has("renderId")')
     expect(model).toContain(
-      'fun send(handlerId: String, value: String? = null, renderId: Int? = null)',
+      'fun send(handlerId: String, value: String? = null, renderId: Int? = null, echoes: Boolean = value != null)',
     )
     expect(wearRuntimeKt(PKG)).toContain('action.put("renderId", renderId)')
     expect(screen).toContain('model.send(node.onTap, null, renderId)')

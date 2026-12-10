@@ -224,4 +224,27 @@ describe('builders', () => {
       expect(divider({ dimmed: 'hide' })).toEqual({ type: 'divider', dimmed: 'hide' })
     })
   })
+
+  describe('animate', () => {
+    it('is passed through beside the key of a text or a metric', () => {
+      expect(text('Running', { key: 'status', animate: 'value' })).toEqual({
+        type: 'text',
+        value: 'Running',
+        key: 'status',
+        animate: 'value',
+      })
+      expect(metric({ key: 'laps', label: 'Laps', value: 3, animate: 'value' })).toEqual({
+        type: 'metric',
+        label: 'Laps',
+        value: '3',
+        key: 'laps',
+        animate: 'value',
+      })
+    })
+
+    it('is left out when not given', () => {
+      expect('animate' in text('T', { key: 'k' })).toBe(false)
+      expect('animate' in metric({ label: 'L', value: 1 })).toBe(false)
+    })
+  })
 })

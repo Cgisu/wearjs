@@ -6,7 +6,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The always-on display on the JVM: the renders the model draws while dimmed, and what a resume tells the script. */
+/**
+ * The always-on display on the JVM: the renders the model draws while
+ * dimmed, what a resume tells the script, and which renders may draw their
+ * changes with motion.
+ */
 class WearDisplayTest {
   // Payloads that differ in their render id: the model's state keeps a value equal to the one it holds.
   private fun payload(renderId: Int): RenderPayload =
@@ -16,6 +20,44 @@ class WearDisplayTest {
   private val second = payload(2)
   private val third = payload(3)
   private val dimmed = WearDimmed(burnIn = false, lowBit = false)
+
+  private fun at(depth: Int, renderId: Int): RenderPayload = RenderPayload.parse(
+    """{"version": 1, "canGoBack": ${depth > 0}, "renderId": $renderId, "depth": $depth, "screen": {"body": []}}""",
+  )!!
+
+  /**
+   * A render moves ([RenderModel.moves]) when it redraws the screen drawn
+   * before it, at the same depth; the first render, a push, a pop, and the
+   * render after an action that carries a control's value draw at once.
+   */
+  @Test
+  fun aRenderMovesOnlyWhenItRedrawsTheSameScreenWithoutAControlsChange() {
+    val model = RenderModel()
+    model.update(at(0, 1))
+    assertFalse(model.moves.value)
+    model.update(at(0, 2))
+    assertTrue(model.moves.value)
+    model.update(at(1, 3))
+    assertFalse(model.moves.value)
+    model.update(at(1, 4))
+    assertTrue(model.moves.value)
+    model.send("__back")
+    model.update(at(0, 5))
+    assertFalse(model.moves.value)
+    // A control's value, then a tap without one.
+    model.send("k:volume#onChange", "4", 5)
+    model.update(at(0, 6))
+    assertFalse(model.moves.value)
+    model.send("k:start#onTap", null, 6)
+    model.update(at(0, 7))
+    assertTrue(model.moves.value)
+    // A chip's tap is a control's change.
+    model.send("k:chip#onTap", null, 7, echoes = true)
+    model.update(at(0, 8))
+    assertFalse(model.moves.value)
+    model.update(at(0, 9))
+    assertTrue(model.moves.value)
+  }
 
   @Test
   fun drawsTheFirstRenderAtOnceOnADimmedScreen() {

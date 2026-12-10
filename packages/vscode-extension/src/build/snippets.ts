@@ -106,10 +106,13 @@ const NUMBER_STARTS: Readonly<Record<string, string>> = { max: '1', step: '0.1',
 
 /**
  * Props a snippet leaves out, by builder: a picker takes either options or a
- * range, and its snippet is the options form.
+ * range, and its snippet is the options form; the motion hint of a text or a
+ * metric is taken only beside a key, which a snippet does not write.
  */
 const LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
   picker: ['min', 'max', 'step', 'minDigits', 'unit'],
+  text: ['animate'],
+  metric: ['animate'],
 }
 
 const placeholder = (stops: Stops, text: string): string =>

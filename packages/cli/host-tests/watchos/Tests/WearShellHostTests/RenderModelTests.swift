@@ -41,6 +41,44 @@ struct RenderModelTests {
     #expect(runtime.calls.filter { $0.hasPrefix("action") } == [])
   }
 
+  /// A render moves (`moves`) when it redraws the screen drawn before it, at
+  /// the same depth; the first render, a push, a pop, a reload and the render
+  /// after an action that carries a control's value draw at once.
+  @Test func aRenderMovesOnlyWhenItRedrawsTheSameScreenWithoutAControlsChange() throws {
+    let (model, _) = try started()
+    model.apply(try payload("root", depth: 0))
+    #expect(!model.moves)
+    model.apply(try payload("root", depth: 0, renderId: 2))
+    #expect(model.moves)
+    model.apply(try payload("detail", depth: 1, renderId: 3))
+    #expect(!model.moves)
+    model.apply(try payload("detail", depth: 1, renderId: 4))
+    #expect(model.moves)
+    model.userSetPath([])
+    model.apply(try payload("root", depth: 0, renderId: 5))
+    #expect(!model.moves)
+    // A control's value, then a tap without one.
+    model.send(handlerId: "k:volume#onChange", value: "4", renderId: 5)
+    model.apply(try payload("root", depth: 0, renderId: 6))
+    #expect(!model.moves)
+    model.send(handlerId: "k:start#onTap", renderId: 6)
+    model.apply(try payload("root", depth: 0, renderId: 7))
+    #expect(model.moves)
+    // A chip's tap is a control's change.
+    model.send(handlerId: "k:chip#onTap", renderId: 7, echoes: true)
+    model.apply(try payload("root", depth: 0, renderId: 8))
+    #expect(!model.moves)
+    model.apply(try payload("root", depth: 0, renderId: 9))
+    #expect(model.moves)
+    // A reload starts again: its first render draws at once.
+    model.send(handlerId: "k:volume#onChange", value: "5", renderId: 9)
+    model.resetForReload()
+    model.apply(try payload("root", depth: 0, renderId: 1))
+    #expect(!model.moves)
+    model.apply(try payload("root", depth: 0, renderId: 2))
+    #expect(model.moves)
+  }
+
   @Test func aUserPopSendsOneBackPerLevelAndSkipsTheRendersOfTheLevelsItLeft() throws {
     let (model, runtime) = try started()
     model.apply(try payload("root", depth: 0))

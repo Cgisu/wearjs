@@ -43,6 +43,17 @@ export type TextRole = (typeof TEXT_ROLES)[number]
 export const DIMMED_HINTS = ['hide', 'placeholder'] as const
 export type DimmedHint = (typeof DIMMED_HINTS)[number]
 
+/**
+ * What motion a node's change may draw. `value`, on text and metric only:
+ * a change of the value is drawn with the platform's motion for a changing
+ * value. The renderer applies it only on a node that has a key and whose
+ * containers have keys too; it draws nothing with motion while the screen
+ * is dimmed, when the system asks for reduced motion, on the first render
+ * of a screen and on the render that follows a control's change.
+ */
+export const ANIMATE_HINTS = ['value'] as const
+export type AnimateHint = (typeof ANIMATE_HINTS)[number]
+
 /** Button roles — mapped to platform button styles. */
 export const BUTTON_ROLES = ['primary', 'destructive'] as const
 export type ButtonRole = (typeof BUTTON_ROLES)[number]
@@ -106,6 +117,12 @@ export interface TextNode extends NodeBase {
   value: string
   role?: TextRole
   color?: GlanceColor
+  /**
+   * `value`: a change of the text is drawn with motion (see
+   * `ANIMATE_HINTS`). Needs `key` on the node and on every container above
+   * it. Optional; without it a new value is drawn at once.
+   */
+  animate?: AnimateHint
 }
 
 /** A labelled value — the workhorse of glanceable watch UIs. */
@@ -115,6 +132,12 @@ export interface MetricNode extends NodeBase {
   value: string
   unit?: string
   color?: GlanceColor
+  /**
+   * `value`: a change of the value is drawn with motion (see
+   * `ANIMATE_HINTS`). Needs `key` on the node and on every container above
+   * it. Optional; without it a new value is drawn at once.
+   */
+  animate?: AnimateHint
 }
 
 export interface ListItem {

@@ -177,7 +177,7 @@ describe('renderer parity of the props every body node takes', () => {
     expect(props.length).toBeGreaterThan(0)
     expect(swiftKeyedNode).toContain('node = try BodyNode(from: decoder)')
     expect(kotlinKeyOf).toContain(
-      'body.add(KeyedNode(keyOf(json), parseNode(json), dimmedOf(json)))',
+      'body.add(KeyedNode(keyOf(json), parseNode(json, own), dimmedOf(json)))',
     )
   })
 

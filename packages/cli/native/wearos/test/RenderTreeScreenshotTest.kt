@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -206,23 +207,30 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   fun dimmedCard() =
     capture("dimmed-card", CARD) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
 
-  /** The view the screen is drawn in, once [showRing] has drawn it. */
+  /** The view the screen is drawn in, once [show] has drawn it. */
   private var screenView: View? = null
 
-  /** Where the ring is in [screenView], in pixels. */
-  private var ringBounds: android.graphics.Rect? = null
+  /** Where the node under test is in [screenView], in pixels. */
+  private var nodeBounds: android.graphics.Rect? = null
 
-  /** The ring before a change, a few frames after it, and at rest. */
-  private class RingFrames(val before: Bitmap, val soon: Bitmap, val rest: Bitmap)
+  /** A node before a change, a few frames after it, and at rest. */
+  private class Frames(val before: Bitmap, val soon: Bitmap, val rest: Bitmap)
 
   /**
-   * Draws a progress ring at 0.1 with the reduce-motion setting read from
-   * [reduceMotion], and holds the test clock: from here it advances only
-   * when the test says so.
+   * Draws [json] with the reduce-motion setting read from [reduceMotion],
+   * notes the bounds of the node [target] finds, away from the side edges
+   * of the screen (the scroll indicator, which fades on its own, is drawn
+   * there), and holds the test clock: from here it advances only when the
+   * test says so.
    */
-  private fun showRing(reduceMotion: MutableState<Boolean>, prepare: (RenderModel) -> Unit): RenderModel {
+  private fun show(
+    json: String,
+    target: SemanticsMatcher,
+    reduceMotion: MutableState<Boolean>,
+    prepare: (RenderModel) -> Unit,
+  ): RenderModel {
     val model = RenderModel()
-    model.update(RenderPayload.parse(ring(0.1))!!)
+    model.update(RenderPayload.parse(json)!!)
     prepare(model)
     compose.setContent {
       screenView = LocalView.current
@@ -231,10 +239,14 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
       }
     }
     compose.waitForIdle()
-    val bounds = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-      .fetchSemanticsNode().boundsInRoot
-    ringBounds = android.graphics.Rect(
-      bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt(),
+    val bounds = compose.onNode(target).fetchSemanticsNode().boundsInRoot
+    val edge = with(compose.density) { 16.dp.toPx() }.toInt()
+    val width = screenView!!.width
+    nodeBounds = android.graphics.Rect(
+      maxOf(bounds.left.toInt(), edge),
+      bounds.top.toInt(),
+      minOf(bounds.right.toInt(), width - edge),
+      bounds.bottom.toInt(),
     )
     compose.mainClock.autoAdvance = false
     return model
@@ -247,80 +259,154 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   }
 
   /**
-   * Draws a ring at 0.1 ([showRing]), changes it to 0.9 with [change] on the
-   * main thread, and returns the ring before the change, three frames after
-   * it and once it has come to rest.
+   * Draws [from] ([show]), changes it to [to] with [change] on the main
+   * thread, and returns the node before the change, a tenth of a second
+   * after it (a crossfade is under way by then) and once it has come to
+   * rest.
    */
+  private fun change(
+    from: String,
+    to: String,
+    target: SemanticsMatcher,
+    reduceMotion: MutableState<Boolean>,
+    prepare: (RenderModel) -> Unit,
+    change: (RenderModel, RenderPayload) -> Unit,
+  ): Frames {
+    val model = show(from, target, reduceMotion, prepare)
+    val before = nodeImage()
+    onMainThread { change(model, RenderPayload.parse(to)!!) }
+    compose.mainClock.advanceTimeByFrame()
+    compose.mainClock.advanceTimeBy(100)
+    val soon = nodeImage()
+    compose.mainClock.advanceTimeBy(5_000)
+    return Frames(before, soon, nodeImage())
+  }
+
+  /** A progress ring changed from 0.1 to 0.9 ([change]). */
   private fun ringChange(
     reduceMotion: MutableState<Boolean> = mutableStateOf(false),
     prepare: (RenderModel) -> Unit = {},
     change: (RenderModel, RenderPayload) -> Unit = { model, next -> model.update(next) },
-  ): RingFrames {
-    val model = showRing(reduceMotion, prepare)
-    val before = ringImage()
-    onMainThread { change(model, RenderPayload.parse(ring(0.9))!!) }
-    compose.mainClock.advanceTimeByFrame()
-    compose.mainClock.advanceTimeBy(32)
-    val soon = ringImage()
-    compose.mainClock.advanceTimeBy(5_000)
-    return RingFrames(before, soon, ringImage())
-  }
+  ): Frames = change(ring(0.1), ring(0.9), RING, reduceMotion, prepare, change)
+
+  /** A metric with the motion hint changed from 3 to 4 ([change]); [key] false leaves its key out. */
+  private fun metricChange(
+    key: Boolean = true,
+    reduceMotion: MutableState<Boolean> = mutableStateOf(false),
+    prepare: (RenderModel) -> Unit = {},
+    change: (RenderModel, RenderPayload) -> Unit = { model, next -> model.update(next) },
+  ): Frames = change(laps("3", key), laps("4", key), LAPS, reduceMotion, prepare, change)
 
   /**
-   * The ring as it is drawn at this moment of the test clock: the view drawn
+   * The node as it is drawn at this moment of the test clock: the view drawn
    * into a bitmap, which runs each node's drawing with the values it has
-   * now, cut to the ring's bounds. (captureToImage waits for a frame of its
+   * now, cut to the node's bounds. (captureToImage waits for a frame of its
    * own, which a held clock does not give.)
    */
-  private fun ringImage(): Bitmap = compose.runOnUiThread {
+  private fun nodeImage(): Bitmap = compose.runOnUiThread {
     val view = screenView!!
     val screen = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
     view.draw(Canvas(screen))
-    val ring = ringBounds!!
-    Bitmap.createBitmap(screen, ring.left, ring.top, ring.width(), ring.height())
+    val node = nodeBounds!!
+    Bitmap.createBitmap(screen, node.left, node.top, node.width(), node.height())
+  }
+
+  /** The node drew the new value (it is not as it was) and drew it at once (no frame in between). */
+  private fun assertDrawnAtOnce(frames: Frames) {
+    assertFalse(frames.rest.sameAs(frames.before))
+    assertTrue(frames.soon.sameAs(frames.rest))
   }
 
   // While the screen is on, the ring is the Material 3 indicator, whose
   // animation these tests do not run: under Robolectric its frames keep the
-  // first value it drew. Each test below checks that the ring drew the new
-  // value at all (the ring at rest is not the ring before the change), so
-  // the indicator, which would keep the old one here, cannot pass it.
+  // first value it drew. Each ring test below checks that the ring drew the
+  // new value at all (the ring at rest is not the ring before the change),
+  // so the indicator, which would keep the old one here, cannot pass it.
 
   /** While dimmed, the ring draws a new value at once, at the ambient update that draws the held render. */
   @Test
-  fun theRingDrawsANewValueAtOnceWhileDimmed() {
-    val ring = ringChange(
+  fun theRingDrawsANewValueAtOnceWhileDimmed() = assertDrawnAtOnce(
+    ringChange(
       prepare = { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) },
       change = { model, next ->
         model.update(next)
         model.drawHeld()
       },
-    )
-    assertFalse(ring.rest.sameAs(ring.before))
-    assertTrue(ring.soon.sameAs(ring.rest))
-  }
+    ),
+  )
 
   /** With the reduce-motion setting on, the ring draws a new value at once. */
   @Test
-  fun theRingDrawsANewValueAtOnceWithReduceMotion() {
-    val ring = ringChange(reduceMotion = mutableStateOf(true))
-    assertFalse(ring.rest.sameAs(ring.before))
-    assertTrue(ring.soon.sameAs(ring.rest))
-  }
+  fun theRingDrawsANewValueAtOnceWithReduceMotion() =
+    assertDrawnAtOnce(ringChange(reduceMotion = mutableStateOf(true)))
 
   /** The still ring is the indicator's own drawing: at the same value, the two images are the same. */
   @Test
   fun theStillRingLooksLikeTheIndicator() {
     val reduceMotion = mutableStateOf(false)
-    showRing(reduceMotion) {}
-    val indicator = ringImage()
+    show(ring(0.1), RING, reduceMotion) {}
+    val indicator = nodeImage()
     onMainThread { reduceMotion.value = true }
     compose.mainClock.advanceTimeByFrame()
-    val still = ringImage()
+    val still = nodeImage()
     assertTrue(still.sameAs(indicator))
     // The ring drew something: not every pixel is the same.
     assertFalse(still.sameAs(Bitmap.createBitmap(still.width, still.height, still.config!!)))
   }
+
+  /** While the screen is on, a value with the motion hint crossfades to a new one. */
+  @Test
+  fun aHintedValueCrossfadesWhileTheScreenIsOn() {
+    val metric = metricChange()
+    assertFalse(metric.rest.sameAs(metric.before))
+    assertFalse(metric.soon.sameAs(metric.rest))
+    assertFalse(metric.soon.sameAs(metric.before))
+  }
+
+  /** While dimmed, a value with the motion hint is drawn at once, at the ambient update. */
+  @Test
+  fun aHintedValueDrawsAtOnceWhileDimmed() = assertDrawnAtOnce(
+    metricChange(
+      prepare = { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) },
+      change = { model, next ->
+        model.update(next)
+        model.drawHeld()
+      },
+    ),
+  )
+
+  /** In the frame the screen comes back on, a value with the motion hint is drawn at once. */
+  @Test
+  fun aHintedValueDrawsAtOnceInTheFrameTheScreenComesOn() = assertDrawnAtOnce(
+    metricChange(
+      prepare = { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) },
+      change = { model, next ->
+        model.update(next)
+        model.dimmed.value = null
+        model.drawHeld()
+      },
+    ),
+  )
+
+  /** With the reduce-motion setting on, a value with the motion hint is drawn at once. */
+  @Test
+  fun aHintedValueDrawsAtOnceWithReduceMotion() =
+    assertDrawnAtOnce(metricChange(reduceMotion = mutableStateOf(true)))
+
+  /** The render after a control's change is drawn at once: the control already shows it. */
+  @Test
+  fun aHintedValueDrawsAtOnceAfterAControlsChange() = assertDrawnAtOnce(
+    metricChange(
+      change = { model, next ->
+        model.send("k:volume#onChange", "4", 1)
+        model.update(next)
+      },
+    ),
+  )
+
+  /** A value with the motion hint and no key is drawn at once. */
+  @Test
+  fun aHintedValueWithoutAKeyDrawsAtOnce() = assertDrawnAtOnce(metricChange(key = false))
 
   /** The time scrolls away as the list's first item goes under it. */
   @Test
@@ -483,6 +569,18 @@ private fun screen(title: String?, body: String): String =
 /** A screen with a progress ring at [value] and nothing else. */
 private fun ring(value: Double): String =
   screen(null, """{"type": "progressRing", "value": $value, "color": "positive"}""")
+
+/** The progress ring of [ring]. */
+private val RING = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
+/** A screen with a metric of laps at [value] with the motion hint, keyed when [key]. */
+private fun laps(value: String, key: Boolean): String = screen(
+  null,
+  """{"type": "metric", ${if (key) "\"key\": \"laps\", " else ""}"label": "Laps", "value": "$value", "animate": "value"}""",
+)
+
+/** The metric of [laps], its label, value and unit read as one item. */
+private val LAPS = hasText("LAPS", substring = true)
 
 /** The screen's title and texts in each role. */
 private val TEXT = screen(

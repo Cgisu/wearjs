@@ -1,6 +1,7 @@
 import { inputText, type ActionPayload, type RenderPayload } from '@wearjs/ui'
 import { PREVIEW_CSS } from './css'
 import { BACK_HANDLER, renderPreview } from './render'
+import { MOTION_ATTR, MOVED_CLASS, movedPaths, type MotionFrame, type MovingValue } from './motion'
 import { rowPlan } from './layout'
 import type { PreviewOptions } from './devices'
 import type { PreviewAction, PreviewEntry, PreviewNode, PreviewWheel } from './vnode'
@@ -52,7 +53,12 @@ const SVG_TAGS = new Set(['svg', 'circle', 'path'])
 
 /** What the elements of a frame call back into the mount. */
 interface Hooks {
-  activate(action: PreviewAction): void
+  /**
+   * Sends an element's action. `echoes`: the element is a control that
+   * shows the change itself (a chip), as a control whose action carries a
+   * value does, so the render that follows draws without motion.
+   */
+  activate(action: PreviewAction, echoes: boolean): void
   /** Makes an element with three children a turnable wheel. */
   wheel(el: HTMLElement, wheel: PreviewWheel): void
   /** Makes a text field send its confirmed text. */
@@ -66,7 +72,8 @@ interface Hooks {
 }
 
 const build = (doc: Document, node: PreviewNode, hooks: Hooks): Element => {
-  const onActivate = (action: PreviewAction): void => hooks.activate(action)
+  const onActivate = (action: PreviewAction): void =>
+    hooks.activate(action, node.classes.includes('wear-chip'))
   const el = SVG_TAGS.has(node.tag)
     ? doc.createElementNS(SVG_NS, node.tag)
     : doc.createElement(node.tag)
@@ -185,13 +192,20 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
   let highlighted: string | null = null
   const scrollByDepth = new Map<number, number>()
   const listeners = new Set<(action: ActionPayload) => void>()
+  /** The last draw as the motion gates see it ([movedPaths]). */
+  let motion: MotionFrame | undefined
+  /** An action carrying a control's value was sent after the payload drawn last. */
+  let echo = false
 
   const screenEl = (): Element | null => root.querySelector('.wear-screen')
 
-  const emit = (handlerId: string, value?: string): void => {
+  const emit = (handlerId: string, value?: string, echoes = value !== undefined): void => {
     const action: ActionPayload = { handlerId }
     if (value !== undefined) {
       action.value = value
+    }
+    if (echoes) {
+      echo = true
     }
     if (last?.renderId !== undefined) {
       action.renderId = last.renderId
@@ -333,7 +347,8 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
   }
 
   const hooks: Hooks = {
-    activate: action => emit(action.handlerId, action.value),
+    activate: (action, echoes) =>
+      emit(action.handlerId, action.value, action.value !== undefined || echoes),
     wheel: attachWheel,
     entry: attachEntry,
     open: path => {
@@ -359,7 +374,33 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     },
   }
 
-  const draw = (): void => {
+  /**
+   * Marks the hinted values of `frame` that changed since the last draw and
+   * may move ([movedPaths]); `fromPayload` is true for the draw of a new
+   * payload, which takes the pending echo.
+   */
+  const markMotion = (frame: Element, fromPayload: boolean): void => {
+    const values = new Map<string, MovingValue>()
+    const hinted = frame.querySelectorAll(`[${MOTION_ATTR}]`)
+    for (let i = 0; i < hinted.length; i++) {
+      values.set(hinted[i].getAttribute('data-wear-path') ?? '', {
+        type: hinted[i].classList.contains('wear-metric') ? 'metric' : 'text',
+        value: hinted[i].getAttribute(MOTION_ATTR) ?? '',
+      })
+    }
+    const next: MotionFrame = { depth: shownDepth, dimmed: current.dimmed === true, values }
+    const moved = new Set(movedPaths(motion, next, fromPayload && echo))
+    if (fromPayload) echo = false
+    motion = next
+    for (let i = 0; i < hinted.length; i++) {
+      if (moved.has(hinted[i].getAttribute('data-wear-path') ?? '')) {
+        // A metric's value and unit move together; a text moves whole.
+        ;(hinted[i].querySelector('.wear-metric-row') ?? hinted[i]).classList.add(MOVED_CLASS)
+      }
+    }
+  }
+
+  const draw = (fromPayload = false): void => {
     if (!last) {
       return
     }
@@ -378,6 +419,7 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     // A redraw replaces every element; keep the keyboard on the control that had it.
     const active = doc.activeElement
     const focused = active && root.contains(active) ? active.getAttribute('data-wear-focus') : null
+    markMotion(frame, fromPayload)
     root.textContent = ''
     root.appendChild(frame)
     planRows(frame)
@@ -462,7 +504,7 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
   return {
     render(payload) {
       last = payload
-      draw()
+      draw(true)
     },
     onAction(listener) {
       listeners.add(listener)

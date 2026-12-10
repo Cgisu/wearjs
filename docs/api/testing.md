@@ -358,6 +358,7 @@ interface TreeNode {
   type: string
   key?: string
   dimmed?: 'hide' | 'placeholder'
+  animate?: 'value'
   [prop: string]: unknown
 }
 ```
@@ -365,6 +366,7 @@ interface TreeNode {
 A node of the render tree, as the app's payload carries it.
 
 - `dimmed`: How the renderers draw the node while the screen is dimmed: `hide` or `placeholder`.
+- `animate`: On a text or a metric: the renderers draw a change of its value with motion.
 
 ## Types
 

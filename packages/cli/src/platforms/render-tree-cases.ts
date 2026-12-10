@@ -45,6 +45,12 @@
  * whether the entry is restored as written (false: unknown), or is null when
  * the field gives no positions at all. A bad entry is unknown on its own and
  * leaves the other levels as they are.
+ * `motionGates` is not a payload either: it is the table of when a renderer
+ * draws a change with motion (`WearAnimationGate` in each shell): whether a payload
+ * moves, from the depth of the payload drawn before it (null: none), its own
+ * depth and whether it follows an action carrying a control's value
+ * (`echo`); and whether a frame moves, from that, the dimmed state of the
+ * frame and of the frame before, and the system's reduced motion.
  */
 /**
  * U+1F3C3 as a JSON escape: one character, two UTF-16 units. A key of 32 of
@@ -202,6 +208,26 @@ export const RENDER_TREE_CASES = {
       {"type": "text", "value": "in row", "dimmed": "hide"},
       {"type": "list", "items": [{"id": "y", "label": "Y"}], "onSelect": "h5", "dimmed": "hide"}
     ]}
+  ]}
+}`,
+  animatedNodes: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"body": [
+    {"type": "metric", "key": "laps", "label": "Laps", "value": "3", "animate": "value"},
+    {"type": "text", "key": "status", "value": "Running", "animate": "value", "dimmed": "placeholder"},
+    {"type": "metric", "label": "Pace", "value": "5:12", "animate": "value"},
+    {"type": "text", "key": "other", "value": "x", "animate": "presence"},
+    {"type": "text", "key": "number", "value": "y", "animate": 1},
+    {"type": "progressRing", "key": "ring", "value": 0.5, "animate": "value"},
+    {"type": "card", "key": "stats", "body": [
+      {"type": "metric", "key": "distance", "label": "km", "value": "4.2", "animate": "value"},
+      {"type": "row", "body": [{"type": "text", "key": "inner", "value": "z", "animate": "value"}]}
+    ]},
+    {"type": "card", "body": [{"type": "text", "key": "unkeyedCard", "value": "w", "animate": "value"}]},
+    {"type": "text", "key": "laps", "value": "repeated key", "animate": "value"}
   ]}
 }`,
   stackNodes: `{
@@ -447,6 +473,18 @@ export const RENDER_TREE_CASES = {
   {"name": "a text instead of a list", "watchos": "x", "wearos": "x", "known": null},
   {"name": "a number instead of a list", "watchos": 7, "wearos": 7, "known": null},
   {"name": "an object instead of a list", "watchos": {}, "wearos": {}, "known": null}
+]`,
+  motionGates: `[
+  {"name": "a change of the screen drawn before moves", "previousDepth": 0, "depth": 0, "echo": false, "dimmed": false, "wasDimmed": false, "reduceMotion": false, "payloadMoves": true, "moves": true},
+  {"name": "a change on a pushed screen moves", "previousDepth": 2, "depth": 2, "echo": false, "dimmed": false, "wasDimmed": false, "reduceMotion": false, "payloadMoves": true, "moves": true},
+  {"name": "the first render draws at once", "previousDepth": null, "depth": 0, "echo": false, "dimmed": false, "wasDimmed": false, "reduceMotion": false, "payloadMoves": false, "moves": false},
+  {"name": "a push draws at once", "previousDepth": 0, "depth": 1, "echo": false, "dimmed": false, "wasDimmed": false, "reduceMotion": false, "payloadMoves": false, "moves": false},
+  {"name": "a pop draws at once", "previousDepth": 2, "depth": 1, "echo": false, "dimmed": false, "wasDimmed": false, "reduceMotion": false, "payloadMoves": false, "moves": false},
+  {"name": "the render after a control's change draws at once", "previousDepth": 0, "depth": 0, "echo": true, "dimmed": false, "wasDimmed": false, "reduceMotion": false, "payloadMoves": false, "moves": false},
+  {"name": "nothing moves while dimmed", "previousDepth": 0, "depth": 0, "echo": false, "dimmed": true, "wasDimmed": true, "reduceMotion": false, "payloadMoves": true, "moves": false},
+  {"name": "the frame the screen dims in draws at once", "previousDepth": 0, "depth": 0, "echo": false, "dimmed": true, "wasDimmed": false, "reduceMotion": false, "payloadMoves": true, "moves": false},
+  {"name": "the frame the screen comes back on in draws at once", "previousDepth": 0, "depth": 0, "echo": false, "dimmed": false, "wasDimmed": true, "reduceMotion": false, "payloadMoves": true, "moves": false},
+  {"name": "nothing moves under reduced motion", "previousDepth": 0, "depth": 0, "echo": false, "dimmed": false, "wasDimmed": false, "reduceMotion": true, "payloadMoves": true, "moves": false}
 ]`,
   minimal: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}`,
   withRenderIdAndDepth: `{"version": 1, "canGoBack": true, "renderId": 3, "depth": 1, "screen": {"body": []}}`,

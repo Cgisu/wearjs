@@ -1,4 +1,5 @@
 import type {
+  AnimateHint,
   BodyNode,
   ButtonNode,
   DimmedHint,
@@ -195,10 +196,27 @@ const finiteOr = (value: unknown, fallback: number): number => {
 export const screen = (props: { title?: string; body: AuthoredBodyNode[] }): AuthoredScreen =>
   withText<AuthoredScreen>({ type: 'screen', ...props }, ['title'])
 
-export const text = (
-  value: string,
-  props: { role?: TextRole; color?: GlanceColor; key?: string; dimmed?: DimmedHint } = {},
-): TextNode =>
+/**
+ * The key of a text or a metric, and its motion hint: `animate` is taken
+ * only beside a `key`, since the renderers compare a node with the same
+ * node of the render before, by its key.
+ */
+export type KeyedMotion =
+  { key?: string; animate?: undefined } | { key: string; animate: AnimateHint }
+
+/** The props of a text (`WText(value, props)`). */
+export type TextProps = { role?: TextRole; color?: GlanceColor; dimmed?: DimmedHint } & KeyedMotion
+
+/** The props of a metric (`WMetric(props)`). */
+export type MetricProps = {
+  label: string
+  value: string | number
+  unit?: string
+  color?: GlanceColor
+  dimmed?: DimmedHint
+} & KeyedMotion
+
+export const text = (value: string, props: TextProps = {}): TextNode =>
   withText<TextNode>(
     {
       type: 'text',
@@ -208,14 +226,7 @@ export const text = (
     ['key'],
   )
 
-export const metric = (props: {
-  label: string
-  value: string | number
-  unit?: string
-  color?: GlanceColor
-  key?: string
-  dimmed?: DimmedHint
-}): MetricNode =>
+export const metric = (props: MetricProps): MetricNode =>
   withText<MetricNode>(
     {
       type: 'metric',

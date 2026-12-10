@@ -598,6 +598,51 @@ class RenderTreeParseTest {
     )
   }
 
+  /**
+   * Motion hints as the payload gives them: "value" on a text or a metric is
+   * kept only where the node and every container above it are identified by
+   * their keys. Any other value, another node, a node without a key, a
+   * repeated key, or a container without a key drops the hint without
+   * failing the node. The dimmed placeholder keeps the hint: a change is
+   * measured by the payload's value.
+   */
+  @Test
+  fun keepsMotionHintsOnKeyedPathsOnly() {
+    val nodes = parse(RenderTreeCases.animatedNodes).nodes
+    fun hint(node: BodyNode): String? = when (node) {
+      is BodyNode.Text -> node.animate
+      is BodyNode.Metric -> node.animate
+      else -> null
+    }
+    assertEquals(listOf("value", "value", null, null, null, null, null, null, null), nodes.map(::hint))
+    assertEquals(BodyNode.Metric("Laps", "3", null, null, "value"), nodes[0])
+    assertTrue(nodes[5] is BodyNode.ProgressRing)
+    val stats = (nodes[6] as BodyNode.Card).body
+    assertEquals("value", hint(stats[0].node))
+    assertNull(hint((stats[1].node as BodyNode.Row).body[0].node))
+    assertNull(hint((nodes[7] as BodyNode.Card).body[0].node))
+    assertEquals(BodyNode.Text("--", null, null, "value"), dimmedNode(nodes[1], "placeholder"))
+  }
+
+  /** When a change is drawn with motion ([WearAnimationGate]), from the shared table. */
+  @Test
+  fun motionFollowsTheSharedTable() {
+    val cases = org.json.JSONArray(RenderTreeCases.motionGates)
+    assertTrue(cases.length() >= 10)
+    for (index in 0 until cases.length()) {
+      val entry = cases.getJSONObject(index)
+      val name = entry.getString("name")
+      val previous = if (entry.isNull("previousDepth")) null else entry.getInt("previousDepth")
+      val moves = WearAnimationGate.payloadMoves(previous, entry.getInt("depth"), entry.getBoolean("echo"))
+      assertEquals(name, entry.getBoolean("payloadMoves"), moves)
+      assertEquals(
+        name,
+        entry.getBoolean("moves"),
+        WearAnimationGate.allows(moves, entry.getBoolean("dimmed"), entry.getBoolean("wasDimmed"), entry.getBoolean("reduceMotion")),
+      )
+    }
+  }
+
   @Test
   fun identitiesAreUniqueAcrossAScreen() {
     assertEquals(emptyList<String>(), rowIdentities(emptyList()))

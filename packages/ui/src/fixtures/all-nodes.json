@@ -99,8 +99,22 @@
         "gap": "small",
         "align": "start",
         "body": [
-          { "type": "text", "value": "Grouped", "role": "caption", "color": "muted" },
-          { "type": "metric", "label": "Pace", "value": "5:26", "unit": "/km" }
+          {
+            "type": "text",
+            "value": "Grouped",
+            "role": "caption",
+            "color": "muted",
+            "key": "grouped",
+            "animate": "value"
+          },
+          {
+            "type": "metric",
+            "label": "Pace",
+            "value": "5:26",
+            "unit": "/km",
+            "key": "pace",
+            "animate": "value"
+          }
         ]
       },
       {

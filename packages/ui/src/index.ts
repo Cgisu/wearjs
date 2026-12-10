@@ -20,6 +20,9 @@ export type {
   OptionChangeHandler,
   TextChangeHandler,
   PickerProps,
+  TextProps,
+  MetricProps,
+  KeyedMotion,
 } from './builders'
 export {
   formatNumber,

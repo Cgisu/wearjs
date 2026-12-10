@@ -658,6 +658,35 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The motion hint `animate: 'value'` on a text and a metric, through every
+  layer: the schema and its specs, the builders and their types, the
+  serializer, the validator, the watchOS and Wear OS renderers, the preview
+  and the guide ([Motion](docs/guide/screens.md#motion)). The schema version
+  is unchanged: the prop is optional, and a renderer without it draws the
+  value at once.
+  - The hint needs a `key` on the node and on every container above it; the
+    builders' types ask for the key beside it. Without them the serializer
+    reports it once per screen, `validatePayload` reports it, and each
+    renderer drops it when it decodes the payload, so the node is drawn
+    without motion.
+  - watchOS: a metric's value changes with
+    `contentTransition(.numericText())` and a text with an opacity
+    transition, inside an animation scoped to the node's view and its value.
+    The progress ring's `Gauge` animates a new value under the same rules.
+  - Wear OS: the value crossfades in `AnimatedContent` with the fast effects
+    of the Material 3 motion scheme
+    ([MotionScheme](https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/MotionScheme)).
+  - Preview: the new value fades in, with no motion under
+    `prefers-reduced-motion` or on the dimmed screen.
+  - One gate on each platform decides when a change moves: never while the
+    screen is dimmed or in the frame the dimmed state changes, under reduced
+    motion (watchOS Reduce Motion; Wear OS `LocalReduceMotion` or animators
+    off), on the first render of a screen, when the depth differs from the
+    render drawn before, or in the render that follows an action carrying a
+    control's value or a chip's tap. The Swift and Kotlin decoder tests run
+    one table of the gate, the render models' tests run the depth and the
+    control's change, and a JVM test with the test clock held checks the
+    crossfade on Wear OS and that each closed gate draws at once.
 - `WInput`: one line of text entered with the system's own text input,
   through every layer: the schema and its specs, the builder and the
   component, the serializer, the validator, the watchOS and Wear OS

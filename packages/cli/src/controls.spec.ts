@@ -116,7 +116,7 @@ describe('Wear OS controls', () => {
     expect(kotlinView).toContain('model.send(node.onChange, grid.text(k), renderId)')
     expect(kotlinView).toContain('model.send(node.onChange, grid.text(k - 1), renderId)')
     expect(kotlinView).toContain('model.send(node.onChange, grid.text(k + 1), renderId)')
-    expect(kotlinView).toContain('model.send(chip.onTap, null, renderId)')
+    expect(kotlinView).toContain('model.send(chip.onTap, null, renderId, echoes = true)')
     expect(kotlinView).toContain('selectedBarColor =')
     expect(kotlinView).toContain('enabled = canDecrease')
     expect(kotlinView).toContain('enabled = canIncrease')

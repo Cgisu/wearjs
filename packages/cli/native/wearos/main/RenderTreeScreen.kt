@@ -13,7 +13,11 @@ import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -93,6 +98,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -206,6 +213,13 @@ private fun themedColors(theme: Map<String, String>): ColorScheme =
  * Provided by [RenderTreeScreen] from [RenderModel.dimmed].
  */
 private val LocalDimmed = compositionLocalOf<WearDimmed?> { null }
+
+/**
+ * Whether a change drawn in this frame may move ([WearAnimationGate.allows]):
+ * provided by [RenderTreeScreen] from the payload, the dimmed state of this
+ * frame and of the frame before, and the system's motion settings.
+ */
+private val LocalMotion = compositionLocalOf { false }
 
 /**
  * A colour toned down for the dimmed screen. With a low-bit display, white:
@@ -575,7 +589,18 @@ private fun RenderTreeBody(model: RenderModel) {
   // status bar over its full-screen pickers in the same way
   // (developer.android.com/training/wearables/status-bar).
   val dimmed = model.dimmed.value
-  CompositionLocalProvider(LocalDimmed provides dimmed) {
+  // The frame the dimmed state changes in reads the state of the frame
+  // before, so it draws at once whichever way the state changes; the frame
+  // after it reads the new state.
+  val wasDimmed = remember { mutableStateOf(dimmed != null) }
+  val motion = WearAnimationGate.allows(
+    payloadMoves = model.moves.value,
+    dimmed = dimmed != null,
+    wasDimmed = wasDimmed.value,
+    reduceMotion = reducesMotion(),
+  )
+  SideEffect { if (wasDimmed.value != (dimmed != null)) wasDimmed.value = dimmed != null }
+  CompositionLocalProvider(LocalDimmed provides dimmed, LocalMotion provides motion) {
     Box(Modifier.fillMaxSize()) {
       DimmableScreen(model, payload, depth, open, background, lists)
       if (dimmed != null) {
@@ -1636,10 +1661,10 @@ private fun DimmableNode(
   val node = if (dimmed == null) identified.node else dimmedNode(identified.node, identified.dimmed)
   if (identified.dimmed == DIMMED_HIDE) {
     Box(Modifier.hiddenWhileDimmed(identified.dimmed, dimmed)) {
-      RenderNodeContent(node, model, theme, renderId, place)
+      RenderNodeContent(node, model, theme, renderId, place, identified.node)
     }
   } else {
-    RenderNodeContent(node, model, theme, renderId, place)
+    RenderNodeContent(node, model, theme, renderId, place, identified.node)
   }
 }
 
@@ -1670,7 +1695,7 @@ private fun ChipFlow(
       if (chip != null) key(identity) {
         val outline = if (chip.selected) MaterialTheme.colorScheme.primary else null
         CompactButton(
-          onClick = { model.send(chip.onTap, null, renderId) },
+          onClick = { model.send(chip.onTap, null, renderId, echoes = true) },
           // The hint comes last: its cleared semantics also remove the tag.
           modifier = Modifier
             .testTag("wear-chip:" + chip.label)
@@ -2176,6 +2201,8 @@ private fun RenderNodeContent(
   theme: Map<String, String>,
   renderId: Int?,
   place: NodePlace = FullWidth,
+  /** The node as the payload has it: [node] is drawn, with the dimmed placeholder while dimmed. */
+  payload: BodyNode = node,
 ) {
   val dimmed = LocalDimmed.current
   when (node) {
@@ -2188,9 +2215,9 @@ private fun RenderNodeContent(
       // its lines as it is laid out, and any other text keeps no state.
       val counted = place.align != "center" && own != null && own != layout
       var lines by remember(node.value) { mutableIntStateOf(0) }
-      val text = @Composable { modifier: Modifier ->
+      val line = @Composable { modifier: Modifier, value: String ->
         Text(
-          text = node.value,
+          text = value,
           style = when (node.role) {
             "title" -> MaterialTheme.typography.titleMedium
             "caption" -> MaterialTheme.typography.bodyMedium
@@ -2198,9 +2225,19 @@ private fun RenderNodeContent(
           },
           color = glanceColor(node.color, theme),
           textAlign = textAlignOf(lineAlign(place.align, layout, own, if (counted) lines else 1)),
-          onTextLayout = { if (counted) lines = it.lineCount },
+          // A value on its way out (the motion hint) counts no lines.
+          onTextLayout = { if (counted && value == node.value) lines = it.lineCount },
           modifier = modifier,
         )
+      }
+      // With the motion hint, a change of the payload's value crossfades ([MovingValue]).
+      val text = @Composable { modifier: Modifier ->
+        if (node.animate == ANIMATE_VALUE) {
+          val value = (payload as? BodyNode.Text)?.value ?: node.value
+          MovingValue(value, node.value, alignmentOf(place.align)) { line(modifier, it) }
+        } else {
+          line(modifier, node.value)
+        }
       }
       // A text at a side of the width is kept inside the round edge.
       if (!place.inRow && place.align != "center") {
@@ -2209,7 +2246,7 @@ private fun RenderNodeContent(
         text(Modifier.fillWidthOutsideRow(place).then(padding))
       }
     }
-    is BodyNode.Metric -> MetricTile(node, theme, place)
+    is BodyNode.Metric -> MetricTile(node, theme, place, (payload as? BodyNode.Metric)?.value ?: node.value)
     // Entries of a list inside a card, each composed under its identity.
     is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
       val identities = itemIdentities(node.items)
@@ -2299,9 +2336,13 @@ private fun RenderNodeContent(
   }
 }
 
-/** A labelled value: caption label, large value, small unit — the watch stat tile. */
+/**
+ * A labelled value: caption label, large value, small unit — the watch stat
+ * tile. [payloadValue] is the payload's value, which [node] draws as the
+ * dimmed placeholder while dimmed.
+ */
 @Composable
-private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place: NodePlace) {
+private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place: NodePlace, payloadValue: String) {
   Column(
     horizontalAlignment = horizontalOf(place.align),
     // Label, value and unit are read as one item.
@@ -2325,15 +2366,26 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place:
     // guidance on bidirectional text asks for numbers inside text
     // (developer.android.com/training/basics/supporting-devices/languages).
     // Two texts side by side were mirrored with the layout: "bpm 148".
-    Text(
-      text = buildAnnotatedString {
-        withStyle(valueStyle.toSpanStyle().copy(color = valueColor)) { append(node.value) }
-        node.unit?.let {
-          withStyle(unitStyle.toSpanStyle().copy(color = unitColor)) { append(" " + it) }
-        }
-      },
-      style = valueStyle,
-    )
+    val number = @Composable { value: String ->
+      Text(
+        text = buildAnnotatedString {
+          withStyle(valueStyle.toSpanStyle().copy(color = valueColor)) { append(value) }
+          node.unit?.let {
+            withStyle(unitStyle.toSpanStyle().copy(color = unitColor)) { append(" " + it) }
+          }
+        },
+        style = valueStyle,
+      )
+    }
+    // With the motion hint, a change of the payload's value crossfades the
+    // value with its unit, which are one text ([MovingValue]).
+    if (node.animate == ANIMATE_VALUE) {
+      MovingValue(payloadValue, node.value, alignmentOf(place.align), { value ->
+        value + (node.unit?.let { " $it" } ?: "")
+      }) { number(it) }
+    } else {
+      number(node.value)
+    }
   }
 }
 
@@ -2355,6 +2407,71 @@ internal fun keepsStill(dimmed: Boolean, reduceMotion: Boolean, animatorsEnabled
 private fun drawsStill(): Boolean =
   keepsStill(LocalDimmed.current != null, LocalReduceMotion.current, ValueAnimator.areAnimatorsEnabled())
 
+/** The system asks for no motion: the reduce-motion setting, or animators turned off ([keepsStill]). */
+@Composable
+private fun reducesMotion(): Boolean = keepsStill(false, LocalReduceMotion.current, ValueAnimator.areAnimatorsEnabled())
+
+/** The payload value a node drew last, the value drawn, and the generation of its drawing ([stillGeneration]). */
+private class DrawnValue(var payload: Any?, var drawn: Any?, var generation: Int = 0)
+
+/**
+ * The generation of a node's drawing of a value. A change of the drawn value
+ * moves only when the payload's value changed and the frame may move
+ * ([LocalMotion]); any other change (one the gate stops, or the dimmed
+ * placeholder coming and going while the payload's value stays) starts a new
+ * generation, and the composable keyed by it is new, so it draws the value
+ * at once with nothing to move from.
+ */
+@Composable
+private fun stillGeneration(payload: Any?, drawn: Any?): Int {
+  val moves = LocalMotion.current
+  val last = remember { DrawnValue(payload, drawn) }
+  if (drawn != last.drawn && (!moves || payload == last.payload)) last.generation += 1
+  last.payload = payload
+  last.drawn = drawn
+  return last.generation
+}
+
+/**
+ * A value with the motion hint: a change crossfades the whole value, with
+ * the fast effects of the Material 3 motion scheme ("applied to animations
+ * that have strict limits and which shouldn't overshoot their targets - such
+ * as color or alpha animations",
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/MotionScheme),
+ * in AnimatedContent ("animates its content as it changes based on a target
+ * state", developer.android.com/develop/ui/compose/animation/composables-modifiers).
+ * The size follows the new value at once, so nothing moves around it, and
+ * assistive technology reads the new value at once. A change the gate
+ * stops is drawn at once ([stillGeneration]). [payload] is the payload's
+ * value, [drawn] what is drawn (the dimmed placeholder, or the value).
+ */
+@Composable
+private fun MovingValue(
+  payload: String,
+  drawn: String,
+  alignment: Alignment,
+  spoken: (String) -> String = { it },
+  content: @Composable (String) -> Unit,
+) {
+  val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+  key(stillGeneration(payload, drawn)) {
+    AnimatedContent(
+      targetState = drawn,
+      transitionSpec = { (fadeIn(fade) togetherWith fadeOut(fade)).using(null) },
+      contentAlignment = alignment,
+      label = "value",
+      modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(spoken(drawn)) },
+    ) { content(it) }
+  }
+}
+
+/** Where a value sits in its place: start, centre or end of the width. */
+private fun alignmentOf(align: String): Alignment = when (align) {
+  "start" -> Alignment.CenterStart
+  "end" -> Alignment.CenterEnd
+  else -> Alignment.Center
+}
+
 /**
  * A progress ring with its label centered inside, matching the watchOS Gauge.
  * The Material 3 indicator animates every change of its value ("Progress
@@ -2365,6 +2482,9 @@ private fun drawsStill(): Boolean =
  * (drawCircularProgressIndicator: "Draw a simple non-animating circular
  * progress indicator",
  * developer.android.com/reference/kotlin/androidx/wear/compose/material3/package-summary).
+ * While the screen is on, a change the motion gate stops ([LocalMotion]: the
+ * first render of a screen, a push or a pop, the render after a control's
+ * change) is drawn by a new indicator, which draws its first value at once.
  */
 @Composable
 private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>) {
@@ -2387,12 +2507,15 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
         },
       )
     } else {
-      CircularProgressIndicator(
-        progress = { progress },
-        modifier = Modifier.fillMaxSize(),
-        colors = colors,
-        strokeWidth = RingStroke,
-      )
+      // A change the motion gate stops draws a new indicator, whose first value is not animated.
+      key(stillGeneration(node.value, node.value)) {
+        CircularProgressIndicator(
+          progress = { progress },
+          modifier = Modifier.fillMaxSize(),
+          colors = colors,
+          strokeWidth = RingStroke,
+        )
+      }
     }
     node.label?.let {
       Text(
