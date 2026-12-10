@@ -604,17 +604,18 @@ engine sandbox in release hardening.
 
 ## After 1.0
 
-- **Huawei Lite Wearable target** — compile the render tree to the JS+HML+CSS
-  stack (the DSL was designed as a transpile source).
-- **Glanceable surfaces from the DSL** — generated from a `glance()`
-  declaration: complications and Smart Stack widgets on watchOS;
-  complications, tiles and, from Wear OS 7, widgets on Wear OS. The system
-  draws these without the script, so a declaration is serialized ahead of
-  time.
+- **Surfaces outside the app** — the first item after 1.0: complications
+  and Smart Stack widgets on watchOS; complications, tiles and, from Wear OS
+  7, widgets on Wear OS. An opt-in plugin: the app declares its surfaces as
+  data and publishes values to them, and the system draws each one from the
+  stored values with one of a few templates (a value, progress, a
+  countdown). A tap opens the app at the route declared for the surface.
 - **Background tasks** — a handler the runtime runs without UI for a few
   seconds: background refresh on watchOS, WorkManager on Wear OS. It
-  arrives with the glanceable surfaces, which are its main use and, on
+  follows the surfaces outside the app, which are its main use and, on
   watchOS, a condition for the system to grant the time.
+- **Huawei Lite Wearable target** — compile the render tree to the JS+HML+CSS
+  stack (the DSL was designed as a transpile source).
 - **Bluetooth LE** — the central role: scan, connect, read, write and
   subscribe with the app in front, then reconnection and alerts in the
   background within each platform's limits.
@@ -702,6 +703,9 @@ routes) nor the plugins' development fallbacks (`DevHealth`, `DevStorage`,
 - Tizen Galaxy Watch (EOL platform).
 - Owning pixels via canvas — native renderers keep platform semantics
   (crown/bezel scrolling, back gestures, type scales, battery behavior).
+- Running the app's script inside a widget extension, a tile or a
+  complication service: the system draws those surfaces from values the app
+  stored.
 - Executing downloaded code on watchOS in shipped apps (bundled scripts
   only, per the
   [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/),
