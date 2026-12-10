@@ -180,10 +180,14 @@ platforms/<name> already exists. Remove it first to regenerate.
 <platform name> projects are built with Xcode, which runs on macOS only; this computer runs <system>. "wear sync <platform>" works here; build, run and open the project on a Mac.
 ```
 
-### A generated file was edited, or a newer CLI generated the project
+### A generated file was edited, a file became generated, or a newer CLI generated the project
 
 ```text message
 <file> was edited by hand; "wear sync" replaced it and kept your version as <copy>. Generated files are overwritten: move the change to an app-owned file (docs/guide/plugins.md, "Writing a native plugin").
+```
+
+```text message
+<file> was an app-owned file and is generated now; "wear sync" replaced it and kept the previous version as <copy>. Generated files are overwritten: keep your own changes in a file of your own.
 ```
 
 ```text message

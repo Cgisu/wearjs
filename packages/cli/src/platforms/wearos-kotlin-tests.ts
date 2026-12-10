@@ -68,18 +68,24 @@ ${IMAGE_SRC_CASES.rejected.map(src => `    ${kotlinLiteral(src)},\n`).join('')} 
 `
 
 /**
- * On-device interaction test — the one that catches "taps never reach JS."
- * It launches the real app (Rhino evaluating the bundled JS, rendered by
- * Compose) and taps a control, asserting the tap round-trips through the
- * bridge to JS and back to a new screen. Runs on an emulator/device via
- * `gradle connectedDebugAndroidTest`, not the JVM unit lane.
+ * On-device interaction test of the starter app, the one that catches taps
+ * that never reach the script. It launches the real app and taps a list row,
+ * asserting that the tap reaches the script and comes back as a new screen.
+ * Runs on an emulator or a watch via `gradle connectedDebugAndroidTest`.
  *
- * Like create-react-app's App.test.js, it targets the starter app's
- * navigation (Outdoor Run → Workout detail); adapt it when you change the
- * app's screens.
+ * It drives the starter app's screens (Outdoor Run -> Workout detail), so the
+ * file is app-owned: written once by `wear add`, never by `wear sync`.
  */
 export const renderInteractionTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/androidTest/RenderInteractionTest.kt'), packageName)
+
+/**
+ * The renderer's own on-device tests (the picker surface, the input field),
+ * each drawing a payload of its own without the app's script: a managed file
+ * that `wear sync` keeps in step with the renderer.
+ */
+export const renderShellTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/androidTest/RenderShellTest.kt'), packageName)
 
 /** Relative path of the channel's JVM tests: the debug unit-test source set, where the channel exists. */
 export const devChannelTestPath = (packagePath: string): string =>

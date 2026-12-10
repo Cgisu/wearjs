@@ -2426,6 +2426,20 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   and holds the field; otherwise nothing is sent. With `restore` on, that is
   the screen the user left; without it the app starts at `home`, so only a
   field on `home` receives the text.
+- `@wearjs/cli`: the renderers' own on-device tests are managed files that
+  `wear sync` keeps in step with the renderers:
+  `UITests/RenderShellUITests.swift` (`PickerCrownShellUITests`) and
+  `app/src/androidTest/java/wearjs/shell/RenderShellTest.kt`
+  (`PickerSurfaceShellTest`, `InputFieldShellTest`,
+  `InputRecreationShellTest`), listed in `.wear/generated.json`. They were
+  part of the app-owned interaction tests, which `wear add` writes once, so a
+  project from an older CLI kept tests that no longer matched its renderer. The interaction tests keep only the tests of
+  the starter app's screens and stay the app's; an existing copy is not
+  changed, and the new classes have names of their own, so a copy that still
+  holds the earlier renderer tests builds next to them. A managed file that
+  is on the disk but not in `.wear/generated.json` and differs from the
+  generated one is kept in `platforms/<name>/.wear/orig/<path>` and named in a
+  warning before it is replaced.
 - `@wearjs/cli`: a watchOS project with `capabilities.health` and the haptics
   or speech capability on now declares the `audio` background mode in
   `WKBackgroundModes`, next to `workout-processing`. A workout session that

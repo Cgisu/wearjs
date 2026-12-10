@@ -48,6 +48,14 @@ const sha256 = (data: Buffer): string => createHash('sha256').update(data).diges
 const asBuffer = (content: string | Buffer): Buffer =>
   typeof content === 'string' ? Buffer.from(content) : content
 
+/** The content without its first line when that line is the generated marker. */
+const withoutMarkerLine = (content: Buffer): Buffer => {
+  const end = content.indexOf('\n')
+  return end >= 0 && content.toString('utf8', 0, end).includes(GENERATED_MARKER_TEXT)
+    ? content.subarray(end + 1)
+    : content
+}
+
 const readOrUndefined = (file: string): Buffer | undefined => {
   try {
     return fs.readFileSync(file)
@@ -154,7 +162,10 @@ function pruneEmptyDirs(platformDir: string, from: string): void {
  * - Managed files are rewritten when their content changed. The hash of each
  *   is recorded in `.wear/generated.json`; a file whose content no longer
  *   matches its recorded hash was edited by hand, so before it is replaced a
- *   copy goes to `.wear/orig/<path>` and a warning names it.
+ *   copy goes to `.wear/orig/<path>` and a warning names it. A managed file
+ *   that is on the disk but not in the previous record (an app-owned file
+ *   that this CLI generates) is kept there the same way, unless it is the
+ *   generated text without its generated first line.
  * - Scaffold files are written once, when missing (on `add`, or on a later
  *   sync for a platform generated before the file existed), and never
  *   overwritten. A file that was managed before and is a scaffold now keeps
@@ -213,6 +224,24 @@ export function applyShell(
     const current = readOrUndefined(target)
     const recorded = previousHashes[file.path]
     if (
+      !file.toolRewrites &&
+      current !== undefined &&
+      !current.equals(next) &&
+      recorded === undefined &&
+      previous.files.length > 0 &&
+      !wasManaged.has(file.path) &&
+      !current.equals(withoutMarkerLine(next))
+    ) {
+      // On the disk but not written by the last sync: a file that was the
+      // app's before this CLI generated it. Kept before it is replaced,
+      // unless it is the same text without the generated first line.
+      writeFileEnsuring(path.join(platformDir, ORIG_DIR, file.path), current)
+      warnings.push(
+        `${shown(file.path)} was an app-owned file and is generated now; "wear sync" replaced it and kept ` +
+          `the previous version as ${shown(`${ORIG_DIR}/${file.path}`)}. Generated files are overwritten: ` +
+          'keep your own changes in a file of your own.',
+      )
+    } else if (
       !file.toolRewrites &&
       current !== undefined &&
       recorded !== undefined &&

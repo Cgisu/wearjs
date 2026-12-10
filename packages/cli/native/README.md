@@ -13,14 +13,15 @@ installed.
 | Folder | Contents | Generated as |
 | ------ | -------- | ------------ |
 | `watchos/Sources/` | app entry, runtime, bridge result types, render model and view, policy, snapshot, the interval markers (`WearPerf.swift`), the recorder of the measure build (`WearMeasure.swift`), development channel, the C shim, the file that compiles the vendored engine (`WearQuickJS.c`) and the bridging header | `Sources/` |
-| `watchos/Native/`, `watchos/UITests/` | the app-owned plugin file and interaction test, written once | `Native/`, `UITests/` |
+| `watchos/Native/` | the app-owned plugin file, written once | `Native/` |
+| `watchos/UITests/` | the UI tests: the renderer's own (`RenderShellUITests.swift`), and the starter app's interaction tests (`RenderInteractionUITests.swift`), app-owned and written once | `UITests/` |
 | `watchos/UnitTests/` | decoder, policy and interval tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift`, `WearPerf.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
 | `watchos/Companion/` | the iPhone side of the phone link and the sample iPhone app | `Companion/` |
 | `wearos/quickjs/` | the Kotlin side of the QuickJS engine (`WearEngine.kt`) and its JNI layer (`wear_jni.c`), which `scripts/build-wearos-engine.mjs` compiles into the prebuilt library of `assets/wearos-engine/`; the smoke test of the project's own script (`WearBundleSmokeTest.kt`) | `app/src/main/java/wearjs/shell/WearEngine.kt` and `app/src/androidTest/java/wearjs/shell/WearBundleSmokeTest.kt` (the C file is not written to a project) |
 | `wearos/main/` | activity, runtime, the Rhino engine wrapper (`WearEngine.kt`), bridge result types, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
 | `wearos/measure/` | the recorder of the measure build type and its JVM tests; `wearos/release/WearMeasure.kt` is the stand-in of the debug and release builds | `app/src/measure/…`, `app/src/testMeasure/…` |
-| `wearos/test/`, `wearos/androidTest/` | JVM tests (among them the engine's call path, `WearEngineCallTest.kt`) and the on-device interaction test | `app/src/test/…`, `app/src/androidTest/…` |
+| `wearos/test/`, `wearos/androidTest/` | JVM tests (among them the engine's call path, `WearEngineCallTest.kt`); the renderer's on-device tests (`RenderShellTest.kt`) and the starter app's interaction test (`RenderInteractionTest.kt`, app-owned and written once) | `app/src/test/…`, `app/src/androidTest/…` |
 | `wearos/test/RenderTreeScreenshotTest.kt`, `wearos/screenshots/` | the renderer's screenshot tests and their reference images, a check of this repository (see below) | never written to a project |
 | `wearos/app/` | the app-owned plugin file, written once | `app/src/main/java/wearjs/app/` |
 | `wearos/res/` | theme, splash screen, launcher icon | `app/src/main/res/` |

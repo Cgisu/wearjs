@@ -3,26 +3,26 @@ import { RENDER_TREE_CASES, type RenderTreeCaseId } from './render-tree-cases'
 import { readNativeFile } from './native-files'
 
 /**
- * On-device UI test for the watchOS shell — the counterpart to the Wear OS
- * Compose interaction test. It launches the real app (QuickJS evaluating the
- * bundled JS, rendered by SwiftUI) and taps a list row, asserting the tap
- * round-trips through the bridge to JS (`onSelect -> navigate('detail')`) and
- * back again. This is the interaction coverage a `swiftc -typecheck` lane and
- * decoder unit tests can't give: it catches a tap that never reaches JS.
+ * On-device UI tests of the starter app for the watchOS shell, the
+ * counterpart of the Wear OS interaction test. They launch the real app
+ * (QuickJS evaluating the bundled script, rendered by SwiftUI), tap a list row
+ * and assert that the tap reaches the script (`onSelect -> navigate('detail')`)
+ * and comes back; a second test covers the system back button and the edge
+ * swipe. XCTest UI testing runs on the watch simulator via `xcodebuild test`.
  *
- * XCTest UI testing is supported for watchOS apps (since Xcode 12.5 /
- * watchOS 7.4), so this runs on the watch simulator via `xcodebuild test`.
- * It was written and verified against the Xcode 26 toolchain.
- *
- * A second test covers native back: the system back button and the edge swipe
- * both pop the native stack, and the shell forwards each pop to JS.
- *
- * Like the Wear OS test it targets the starter app's navigation
- * (Outdoor Run -> Workout detail); adapt it when you change the app's screens.
+ * They drive the starter app's screens (Outdoor Run -> Workout detail), so the
+ * file is app-owned: written once by `wear add`, never by `wear sync`.
  */
 export const renderInteractionUITestsSwift = readNativeFile(
   'watchos/UITests/RenderInteractionUITests.swift',
 )
+
+/**
+ * The renderer's own UI tests (the picker surfaces and the Digital Crown),
+ * which need no screen of the starter app: a managed file that `wear sync`
+ * keeps in step with the renderer.
+ */
+export const renderShellUITestsSwift = readNativeFile('watchos/UITests/RenderShellUITests.swift')
 
 /** A Swift string literal for a path of the image rule table (non-printable and non-ASCII characters escaped). */
 const swiftLiteral = (text: string): string =>

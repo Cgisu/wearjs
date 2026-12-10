@@ -7,8 +7,8 @@ import {
 } from '@wearjs/ui/schema'
 import { RENDER_TREE_CASES } from './platforms/render-tree-cases'
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
-import { renderInteractionUITestsSwift } from './platforms/watchos-swift-tests'
-import { renderInteractionTestKt } from './platforms/wearos-kotlin-tests'
+import { renderShellUITestsSwift } from './platforms/watchos-swift-tests'
+import { renderShellTestKt } from './platforms/wearos-kotlin-tests'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 
 /**
@@ -105,7 +105,7 @@ describe('the picker group in the native renderers', () => {
       '/// A button inside a row',
     )
     expect(surface).toContain('Text(separator)')
-    const test = renderInteractionUITestsSwift
+    const test = renderShellUITestsSwift
     expect(test).toContain('func testATapGivesEachWheelOfAGroupTheCrown()')
     // Each wheel is tapped and turned in turn, away from the wheel turned before.
     expect(test).toContain('for i in ids.count == 3 ? [1, 2, 0, 1] : [1, 0, 1] {')
@@ -177,7 +177,7 @@ describe('the picker on watchOS', () => {
   })
 
   it('has a UI test that opens a surface, taps the wheel, turns the crown and confirms', () => {
-    const test = renderInteractionUITestsSwift
+    const test = renderShellUITestsSwift
     expect(test).toContain('func testALonePickerSendsOnConfirmOnly()')
     expect(test).toContain('XCUIDevice.shared.rotateDigitalCrown(delta: delta')
     expect(test).toContain('XCTSkipUnless(first.waitForExistence(timeout: 30)')
@@ -251,7 +251,7 @@ describe('the picker on Wear OS', () => {
   })
 
   it('has an on-device test of the surface: confirm, the crown, back, the swipe and payloads', () => {
-    const test = renderInteractionTestKt(PKG)
+    const test = renderShellTestKt(PKG)
     for (const name of [
       'fun confirmSendsTheChosenValueOnce()',
       'fun confirmWithoutATurnSendsNothing()',

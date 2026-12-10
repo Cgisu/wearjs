@@ -39,6 +39,7 @@ import {
 } from './watchos-swift'
 import {
   renderInteractionUITestsSwift,
+  renderShellUITestsSwift,
   renderTreeCasesSwift,
   renderTreeDecodeTestsSwift,
   wearPerfTestsSwift,
@@ -775,12 +776,13 @@ export const watchosPlatform: PlatformDefinition = {
         },
         { path: 'Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
         {
-          // It drives the starter screen, so it is the app's to change: created
-          // once, never overwritten.
+          // It drives the starter app's screens, so it is the app's to change
+          // or remove: created once, never overwritten.
           path: 'UITests/RenderInteractionUITests.swift',
           content: renderInteractionUITestsSwift,
           scaffold: true,
         },
+        { path: 'UITests/RenderShellUITests.swift', content: renderShellUITestsSwift },
         { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
         { path: 'UnitTests/RenderTreeCases.swift', content: renderTreeCasesSwift() },
         { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },

@@ -107,6 +107,7 @@ describe('watchos template', () => {
       'Sources/WearBridging.h',
       'Resources/bootstrap.js',
       'UITests/RenderInteractionUITests.swift',
+      'UITests/RenderShellUITests.swift',
       'UnitTests/RenderTreeDecodeTests.swift',
       'Vendor/quickjs/quickjs.c',
       'Vendor/quickjs/quickjs.h',
@@ -297,6 +298,7 @@ describe('wearos template', () => {
 
     // Ships the on-device interaction test (gradle connectedDebugAndroidTest).
     expect(paths).toContain('app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt')
+    expect(paths).toContain('app/src/androidTest/java/wearjs/shell/RenderShellTest.kt')
     expect(gradle).toContain('testInstrumentationRunner')
     expect(gradle).toContain("androidTestImplementation 'androidx.compose.ui:ui-test-junit4:")
     const interaction = files.find(f => f.path.endsWith('RenderInteractionTest.kt'))!

@@ -48,6 +48,7 @@ import {
   devChannelTestKt,
   devChannelTestPath,
   renderInteractionTestKt,
+  renderShellTestKt,
   renderTreeCasesKt,
   renderTreeParseTestKt,
   wearSnapshotTestKt,
@@ -1406,12 +1407,13 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         },
         { path: wearMeasureTestPath(packagePath), content: wearMeasureTestKt(SHELL_PACKAGE) },
         {
-          // It drives the starter screen, so it is the app's to change: created
-          // once, never overwritten.
+          // It drives the starter app's screens, so it is the app's to change
+          // or remove: created once, never overwritten.
           path: `${androidTestDir}/RenderInteractionTest.kt`,
           content: renderInteractionTestKt(),
           scaffold: true,
         },
+        { path: `${androidTestDir}/RenderShellTest.kt`, content: renderShellTestKt() },
         {
           path: 'app/src/main/java/wearjs/app/AppPlugins.kt',
           content: appPluginsKt,

@@ -3,7 +3,7 @@ import { NODE_SPECS } from '@wearjs/ui/schema'
 import { RENDER_TREE_CASES } from './platforms/render-tree-cases'
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderTreeDecodeTestsSwift } from './platforms/watchos-swift-tests'
-import { renderInteractionTestKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { renderShellTestKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 
 /**
@@ -144,8 +144,8 @@ describe('the input on Wear OS', () => {
   })
 
   it('has an on-device test that answers the input with a result of its own', () => {
-    const test = renderInteractionTestKt(PKG)
-    expect(test).toContain('class InputFieldTest {')
+    const test = renderShellTestKt(PKG)
+    expect(test).toContain('class InputFieldShellTest {')
     expect(test).toContain('LocalActivityResultRegistryOwner provides owner')
     expect(test).toContain('fun aCancelSendsNothing()')
     expect(test).toContain('fun aResultReachesTheFieldAfterTheActivityIsRecreated()')

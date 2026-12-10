@@ -1132,7 +1132,7 @@ class RenderModel {
   }
 
   /**
-   * A hook for the on-device tests of the screen (`PickerSurfaceTest`): it
+   * A hook for the on-device tests of the screen (`PickerSurfaceShellTest`): it
    * receives every action the screen sends, before the runtime does. Only
    * tests set it; the app never does, and nothing the shell does depends on
    * it.
