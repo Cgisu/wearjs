@@ -225,22 +225,29 @@ export class DevPhoneLink implements PhoneLinkPlugin {
 
 export { BridgePhoneLink }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `PhoneLink` plugin: {@link BridgePhoneLink} on watchOS and Wear OS, {@link DevPhoneLink} in development. */
 export const PhoneLink = registerPlugin<PhoneLinkPlugin>('PhoneLink', {
   watchos: () => new BridgePhoneLink(),
   wearos: () => new BridgePhoneLink(),
-  dev: () => {
-    const phoneLink = new DevPhoneLink()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('PhoneLink', (event, data) =>
-      phoneLink.emit(event as PhoneLinkEvent, (data ?? {}) as PhoneLinkEvents[PhoneLinkEvent]),
-    )
-    return phoneLink
-  },
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => {
+          const phoneLink = new DevPhoneLink()
+          // Events the developer tools send reach the fallback as native events reach a watch.
+          onDevPluginEvent('PhoneLink', (event, data) =>
+            phoneLink.emit(
+              event as PhoneLinkEvent,
+              (data ?? {}) as PhoneLinkEvents[PhoneLinkEvent],
+            ),
+          )
+          return phoneLink
+        }
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

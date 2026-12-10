@@ -353,6 +353,19 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- A release bundle leaves out the development fallbacks of the plugins
+  (`DevHealth`, `DevStorage`, …) and the code only they use, such as the
+  Health fallback's failure table. Each built-in plugin writes its `dev`
+  entry under the condition
+  `typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false`, which the
+  bundler folds to `false` in a release bundle. Development bundles, the
+  `wear dev` page and the packages under Node keep the fallbacks. A plugin
+  package outside the built-in table can write its `dev` entry the same way
+  (the fixture of such a package does); the plugins guide describes it. The
+  stage 1 release bundle of `examples/tempo` goes from 78,355 to 70,983 bytes
+  and that of `examples/workouts` from 30,252 to 29,917 bytes; an app that
+  uses every built-in plugin goes from 71,612 to 54,551 bytes (102,717 to
+  76,335 bytes in the ES5 form).
 - The value lists and limits that the plugin packages export (`HARDWARE_BUTTONS`,
   `DAILY_METRICS`, `HEALTH_PERMISSIONS`, `DAILY_PERMISSIONS`,
   `LOCATION_ACCURACIES`, `MAX_AGE_MS`, `MOTION_SENSORS`, `DEFAULT_RATE_HZ`,

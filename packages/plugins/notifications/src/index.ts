@@ -406,22 +406,26 @@ export class DevNotifications implements NotificationsPlugin {
 
 export { BridgeNotifications }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Notifications` plugin: {@link BridgeNotifications} on watchOS and Wear OS, {@link DevNotifications} in development. */
 export const Notifications = registerPlugin<NotificationsPlugin>('Notifications', {
   watchos: () => new BridgeNotifications(),
   wearos: () => new BridgeNotifications(),
-  dev: () => {
-    const notifications = new DevNotifications()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('Notifications', (event, data) => {
-      if (event === 'action') notifications.emit('action', data as NotificationActionEvent)
-    })
-    return notifications
-  },
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => {
+          const notifications = new DevNotifications()
+          // Events the developer tools send reach the fallback as native events reach a watch.
+          onDevPluginEvent('Notifications', (event, data) => {
+            if (event === 'action') notifications.emit('action', data as NotificationActionEvent)
+          })
+          return notifications
+        }
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

@@ -3,8 +3,8 @@ import { defineFailures, type FailureSpec } from '@wearjs/core'
 /**
  * The entries of `HEALTH_FAILURES` that the development fallback raises as
  * well: a pause or a resume without a workout. `DevHealth` builds its errors
- * from {@link FALLBACK_FAILURES}, a table of these entries alone, so that a
- * release bundle, which keeps the fallback, does not carry the whole table.
+ * from {@link FALLBACK_FAILURES}, a table of these entries alone. A release
+ * bundle leaves the fallback out, and this table with it.
  */
 export const FALLBACK_SPECS = {
   pauseNoWorkout: {

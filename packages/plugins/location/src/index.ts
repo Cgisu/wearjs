@@ -269,22 +269,26 @@ export class DevLocation implements LocationPlugin {
 
 export { BridgeLocation }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Location` plugin: {@link BridgeLocation} on watchOS and Wear OS, {@link DevLocation} in development. */
 export const Location = registerPlugin<LocationPlugin>('Location', {
   watchos: () => new BridgeLocation(),
   wearos: () => new BridgeLocation(),
-  dev: () => {
-    const location = new DevLocation()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('Location', (event, data) =>
-      location.emit(event as LocationEvent, data as LocationEvents[LocationEvent]),
-    )
-    return location
-  },
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => {
+          const location = new DevLocation()
+          // Events the developer tools send reach the fallback as native events reach a watch.
+          onDevPluginEvent('Location', (event, data) =>
+            location.emit(event as LocationEvent, data as LocationEvents[LocationEvent]),
+          )
+          return location
+        }
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

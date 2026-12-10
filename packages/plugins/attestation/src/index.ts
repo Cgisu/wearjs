@@ -264,20 +264,24 @@ export class DevAttestation implements AttestationPlugin {
 
 export { BridgeAttestation }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Attestation` plugin: {@link BridgeAttestation} on watchOS and Wear OS, {@link DevAttestation} in development. */
 export const Attestation = registerPlugin<AttestationPlugin>(
   'Attestation',
   {
     watchos: () => new BridgeAttestation(),
     wearos: () => new BridgeAttestation(),
-    dev: () => new DevAttestation(),
+    // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+    dev:
+      typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+        ? () => new DevAttestation()
+        : undefined,
   },
   // Keys, attestations and tokens stay out of the developer tools, as on a watch.
   { redact: ['createKey', 'attestKey', 'assert', 'getDeviceToken'] },
 )
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

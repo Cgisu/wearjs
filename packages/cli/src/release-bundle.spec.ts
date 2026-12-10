@@ -223,6 +223,163 @@ describe('a development bundle', () => {
   })
 })
 
+/**
+ * The development fallback of each built-in plugin, by the plugin's folder:
+ * the API the plugin exports, the fallback's class, and text that only the
+ * fallback has (a string or a property name, which minifying keeps).
+ */
+const FALLBACKS: Record<string, { api: string; fallback: string; text: string }> = {
+  attestation: { api: 'Attestation', fallback: 'DevAttestation', text: 'ZGV2LWF0dGVzdGF0aW9u' },
+  buttons: { api: 'Buttons', fallback: 'DevButtons', text: 'this.buttons' },
+  haptics: { api: 'Haptics', fallback: 'DevHaptics', text: 'this.played' },
+  health: { api: 'Health', fallback: 'DevHealth', text: 'lastWorkoutSaved' },
+  location: { api: 'Location', fallback: 'DevLocation', text: 'requireGranted' },
+  motion: { api: 'Motion', fallback: 'DevMotion', text: 'this.running' },
+  notifications: { api: 'Notifications', fallback: 'DevNotifications', text: 'dev-push-token' },
+  'phone-link': { api: 'PhoneLink', fallback: 'DevPhoneLink', text: 'transferred' },
+  'secure-storage': {
+    api: 'SecureStorage',
+    fallback: 'DevSecureStorage',
+    text: 'this.values.forEach',
+  },
+  sessions: { api: 'Sessions', fallback: 'DevSessions', text: 'this.finish' },
+  'sign-in': { api: 'SignIn', fallback: 'DevSignIn', text: 'dev-authorization-code' },
+  speech: { api: 'Speech', fallback: 'DevSpeech', text: 'msPerCharacter' },
+  storage: { api: 'Storage', fallback: 'DevStorage', text: 'this.values' },
+}
+
+/** Text of the Health fallback's own failure table. */
+const FALLBACK_TABLE_TEXT = 'Health.pauseWorkout failed: no workout is running'
+
+/** The fixture of a plugin package outside the built-in table, a CommonJS package. */
+const THIRD_PARTY = path.join(root, '.github/fixtures/third-party-plugin')
+
+/** The development fallback of the fixture, as the bundler writes it unminified and minified. */
+const THIRD_PARTY_FALLBACK = /say:\s*async/
+
+/** An app that uses every built-in plugin and the fixture's plugin. */
+const EVERY_PLUGIN_APP = [
+  ...Object.entries(FALLBACKS).map(
+    ([dir, { api }]) => `import { ${api} } from '@wearjs/plugin-${dir}'`,
+  ),
+  `import { Echo } from 'wear-plugin-echo'`,
+  `import { defineApp, WScreen, WButton } from '@wearjs/ui'`,
+  `const plugins = [${Object.values(FALLBACKS)
+    .map(({ api }) => api)
+    .join(', ')}, Echo]`,
+  `globalThis.plugins = plugins`,
+  `defineApp({ state: {}, screens: { home: () => WScreen({ title: 'Every plugin', body: [WButton({ label: 'Say', onTap: () => Echo.say({ text: 'hi' }) })] }) } }).start()`,
+].join('\n')
+
+/**
+ * A release bundle leaves out the plugins' development fallbacks: each
+ * plugin writes its `dev` entry under a `__WEAR_DEV__` condition, which the
+ * bundler folds to false in a release bundle, and then drops the fallback's
+ * code, which nothing else uses. A development bundle and the packages under
+ * Node, where `__WEAR_DEV__` is not defined, keep them.
+ */
+describe("the plugins' development fallbacks", () => {
+  let everyPlugin: string
+  let entry: string
+  beforeAll(() => {
+    everyPlugin = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-release-fallbacks-'))
+    initProject({ projectDir: everyPlugin, appName: 'Every', appId: 'com.example.every' })
+    for (const dir of RUNTIME_PACKAGES) stagePackage(everyPlugin, dir)
+    fs.cpSync(THIRD_PARTY, path.join(everyPlugin, 'node_modules/wear-plugin-echo'), {
+      recursive: true,
+    })
+    entry = path.join(everyPlugin, 'app/app.js')
+    fs.writeFileSync(entry, EVERY_PLUGIN_APP)
+  })
+
+  afterAll(() => {
+    fs.rmSync(everyPlugin, { recursive: true, force: true })
+  })
+
+  it('are listed for every built-in plugin', () => {
+    expect(Object.keys(FALLBACKS).sort()).toEqual(
+      RUNTIME_PACKAGES.filter(dir => dir.startsWith('plugins/'))
+        .map(dir => dir.slice('plugins/'.length))
+        .sort(),
+    )
+  })
+
+  it.each(['stage1', 'es5'] as const)(
+    'are not in a release bundle (%s), nor the fallback table of Health',
+    form => {
+      const bundle = buildDeviceBundle(everyPlugin, { entry, form })
+      for (const { text } of Object.values(FALLBACKS)) {
+        expect({ text, found: bundle.includes(text) }).toEqual({ text, found: false })
+      }
+      expect(bundle).not.toContain(FALLBACK_TABLE_TEXT)
+      expect(bundle).not.toMatch(THIRD_PARTY_FALLBACK)
+      // The watch implementations are there.
+      expect(bundle).toContain('"SecureStorage"')
+      expect(bundle).toContain('"Echo"')
+    },
+  )
+
+  it('leave no class behind in an unminified release bundle', () => {
+    const bundle = buildDeviceBundle(everyPlugin, { entry, form: 'stage1', minify: false })
+    for (const { fallback } of Object.values(FALLBACKS)) {
+      const declared = new RegExp(`\\b(class ${fallback}\\b|${fallback} = class\\b)`)
+      expect({ fallback, declared: declared.test(bundle) }).toEqual({
+        fallback,
+        declared: false,
+      })
+    }
+  })
+
+  it('are in a development bundle, with their text and classes', () => {
+    const bundle = buildDeviceBundle(everyPlugin, { entry, form: 'stage1', dev: true })
+    for (const { fallback, text } of Object.values(FALLBACKS)) {
+      expect({
+        fallback,
+        found: bundle.includes(text) && bundle.includes(`${fallback} = class`),
+      }).toEqual({ fallback, found: true })
+    }
+    expect(bundle).toContain(FALLBACK_TABLE_TEXT)
+    expect(bundle).toMatch(THIRD_PARTY_FALLBACK)
+  })
+
+  it('answer in a development bundle without a watch, and a release bundle on a watch uses the bridge', async () => {
+    const quiet = (): undefined => undefined
+    const run = (bundle: string, extra: Record<string, unknown>): Record<string, any> => {
+      const context: Record<string, any> = {
+        console: { log: quiet, info: quiet, warn: quiet, debug: quiet, error: quiet },
+        setTimeout,
+        clearTimeout,
+        __WEAR_HOST__: { render: quiet, onAction: () => () => undefined },
+        ...extra,
+      }
+      context.globalThis = context
+      vm.runInNewContext(bundle, context)
+      return context
+    }
+
+    const development = run(
+      buildDeviceBundle(everyPlugin, { entry, form: 'stage1', dev: true }),
+      {},
+    )
+    const storage = development.plugins[Object.keys(FALLBACKS).indexOf('storage')]
+    await storage.set({ key: 'k', value: 'v' })
+    expect(await storage.get({ key: 'k' })).toEqual({ value: 'v' })
+    expect(await development.plugins.at(-1).say({ text: 'hi' })).toEqual({ text: 'hi' })
+
+    const posted: string[] = []
+    run(buildDeviceBundle(everyPlugin, { entry }), {
+      WearWatchosBridge: {
+        version: 2,
+        postMessage: (_id: string, plugin: string, method: string) =>
+          posted.push(`${plugin}.${method}`),
+      },
+    })
+      .plugins.at(-1)
+      .say({ text: 'hi' })
+    expect(posted).toContain('Echo.say')
+  })
+})
+
 describe('the manifests of the runtime packages', () => {
   it.each(RUNTIME_PACKAGES)('%s offers its ES module build under the module condition', dir => {
     const manifest = readManifest(dir)

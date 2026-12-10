@@ -274,22 +274,26 @@ export class DevMotion implements MotionPlugin {
 
 export { BridgeMotion }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Motion` plugin: {@link BridgeMotion} on watchOS and Wear OS, {@link DevMotion} in development. */
 export const Motion = registerPlugin<MotionPlugin>('Motion', {
   watchos: () => new BridgeMotion(),
   wearos: () => new BridgeMotion(),
-  dev: () => {
-    const motion = new DevMotion()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('Motion', (event, data) =>
-      motion.emit(event as MotionEvent, data as MotionEvents[MotionEvent]),
-    )
-    return motion
-  },
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => {
+          const motion = new DevMotion()
+          // Events the developer tools send reach the fallback as native events reach a watch.
+          onDevPluginEvent('Motion', (event, data) =>
+            motion.emit(event as MotionEvent, data as MotionEvents[MotionEvent]),
+          )
+          return motion
+        }
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

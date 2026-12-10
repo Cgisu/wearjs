@@ -14,5 +14,11 @@ class BridgeEcho {
 exports.Echo = registerPlugin('Echo', {
   watchos: () => new BridgeEcho(),
   wearos: () => new BridgeEcho(),
-  dev: () => ({ say: async ({ text }) => ({ text }) }),
+  // A release bundle defines __WEAR_DEV__ false and leaves the fallback out.
+  // This package is CommonJS, which is bundled whole, so the fallback is
+  // written inside the condition instead of as a class of its own.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => ({ say: async ({ text }) => ({ text }) })
+      : undefined,
 })

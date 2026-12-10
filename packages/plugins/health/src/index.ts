@@ -502,22 +502,26 @@ export class DevHealth implements HealthPlugin {
 
 export { BridgeHealth }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Health` plugin: {@link BridgeHealth} on watchOS and Wear OS, {@link DevHealth} in development. */
 export const Health = registerPlugin<HealthPlugin>('Health', {
   watchos: () => new BridgeHealth(),
   wearos: () => new BridgeHealth(),
-  dev: () => {
-    const health = new DevHealth()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('Health', (event, data) =>
-      health.emit(event as HealthEvent, data as HealthEvents[HealthEvent]),
-    )
-    return health
-  },
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => {
+          const health = new DevHealth()
+          // Events the developer tools send reach the fallback as native events reach a watch.
+          onDevPluginEvent('Health', (event, data) =>
+            health.emit(event as HealthEvent, data as HealthEvents[HealthEvent]),
+          )
+          return health
+        }
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

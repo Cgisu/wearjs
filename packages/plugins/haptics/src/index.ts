@@ -29,15 +29,19 @@ export class DevHaptics implements HapticsPlugin {
   }
 }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Haptics` plugin: `BridgeHaptics` on watchOS and Wear OS, {@link DevHaptics} in development. */
 export const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
   watchos: () => new BridgeHaptics(),
   wearos: () => new BridgeHaptics(),
-  dev: () => new DevHaptics(),
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => new DevHaptics()
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

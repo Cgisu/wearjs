@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a JavaScript API for something the watch provides: vibration, storage, heart rate, the paired phone. Each plugin has one API, an implementation per platform that talks to the shell through the bridge, and a development fallback that runs anywhere JavaScript runs. `wear dev` and tests use the fallback.
+A plugin is a JavaScript API for something the watch provides: vibration, storage, heart rate, the paired phone. Each plugin has one API, an implementation per platform that talks to the shell through the bridge, and a development fallback that runs anywhere JavaScript runs. `wear dev` and tests use the fallback; a release bundle leaves it out.
 
 ## The bridge
 
@@ -733,10 +733,13 @@ A key that is not one of the fourteen is rejected by the configuration check (`c
 
 A plugin that reaches native code has three parts: a JavaScript API, a handler registered in the shell, and a development fallback so the app still runs in the preview.
 
-**JavaScript.** Call the bridge from the `watchos` and `wearos` implementations and keep a `dev` implementation for development and tests; a watch never runs the `dev` one:
+**JavaScript.** Call the bridge from the `watchos` and `wearos` implementations and keep a `dev` implementation for development and tests; a watch never runs the `dev` one, and a release bundle does not contain it:
 
 ```ts
 import { createBridgePlugin, invalidArgument, registerPlugin } from '@wearjs/core'
+
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
 
 interface GreeterPlugin {
   greet(options: { name: string }): Promise<{ greeting: string }>
@@ -755,9 +758,18 @@ class BridgeGreeter implements GreeterPlugin {
 export const Greeter = registerPlugin<GreeterPlugin>('Greeter', {
   watchos: () => new BridgeGreeter(),
   wearos: () => new BridgeGreeter(),
-  dev: () => ({ greet: async ({ name }) => ({ greeting: `Hello, ${name}` }) }),
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => ({ greet: async ({ name }) => ({ greeting: `Hello, ${name}` }) })
+      : undefined,
 })
 ```
+
+`wear sync` and `wear build` bundle the app with `__WEAR_DEV__` defined: `true` in a development bundle (`wear dev`, `wear sync --dev`) and `false` in a release bundle. Under Node, in tests and in the samples of this guide, it is not defined. The condition of the `dev` entry above keeps the fallback wherever `__WEAR_DEV__` is not `false`; in a release bundle the bundler folds it to `false`, drops the fallback, and drops the code that only the fallback uses, such as a class of its own or a failure table only it raises. The built-in plugins write their `dev` entry this way, and two things make it work:
+
+- Write the condition out where the `dev` entry is, in the plugin's own module. The bundler replaces `__WEAR_DEV__` where the name is written; a constant imported from another module is not folded, and the fallback stays.
+- A fallback declared as a class beside the plugin is dropped when the package offers an ES module build (the `module` field, or the `module` export condition) and declares `"sideEffects": false`, as the built-in plugins do. A CommonJS package is bundled whole: write its fallback inside the condition, as the factory above is.
 
 **Native.** `wear add` creates two files for your own native code, and `wear sync` creates them when they are missing and never overwrites them. The runtime calls `registerAppPlugins` once, after the built-in plugins are registered, so a handler registered there under a built-in plugin's name replaces the generated one. On Wear OS the runtime holds the application context, not the activity, and lives as long as the activity: the activity handles configuration changes (rotation, font size, night mode, locale) itself instead of being recreated, so a script and its plugins keep running through them. When the activity ends, the runtime clears every process-wide hook it set; a plugin of your own that keeps a callback in a process-wide object should clear it then too.
 

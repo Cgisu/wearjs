@@ -225,15 +225,19 @@ export class DevSpeech implements SpeechPlugin {
 
 export { BridgeSpeech }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Speech` plugin: {@link BridgeSpeech} on watchOS and Wear OS, {@link DevSpeech} in development. */
 export const Speech = registerPlugin<SpeechPlugin>('Speech', {
   watchos: () => new BridgeSpeech(),
   wearos: () => new BridgeSpeech(),
-  dev: () => new DevSpeech(),
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => new DevSpeech()
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

@@ -58,15 +58,19 @@ export class DevStorage implements StoragePlugin {
   }
 }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Storage` plugin: `BridgeStorage` on watchOS and Wear OS, {@link DevStorage} in development. */
 export const Storage = registerPlugin<StoragePlugin>('Storage', {
   watchos: () => new BridgeStorage(),
   wearos: () => new BridgeStorage(),
-  dev: () => new DevStorage(),
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => new DevStorage()
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.

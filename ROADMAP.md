@@ -662,11 +662,6 @@ engine sandbox in release hardening.
   treatments as the schema grows (v2 forms/images), and closer-to-mockup
   polish without flattening each platform's native feel (Wear chips, watchOS
   crown scrolling).
-- **Development fallbacks in release bundles**: a plugin picks its
-  development fallback (`DevHealth`, `DevStorage`, …) by platform at run
-  time, so a release bundle still carries the fallbacks of the plugins it
-  uses. The developer-tools hook, the protocol and the development event
-  routes are no longer part of release bundles.
 - **Wear OS target API**: the shell targets API 36 (Wear OS 6), above the
   floor of 35 for Wear OS apps on Google Play, and compiles against API 37.
   At 36 the heart-rate permission is `READ_HEART_RATE` (with `BODY_SENSORS`
@@ -687,10 +682,13 @@ engine sandbox in release hardening.
 
 Paid since first written: watchOS JS now runs on a dedicated serial queue
 (main thread only for UI/haptics) and tolerates that queue changing threads,
-bridge calls support an opt-in timeout with a typed error, and the app
+bridge calls support an opt-in timeout with a typed error, the app
 bundle of a Rhino shell is lowered to ES5 (esbuild, then tsc) with iteration
 over Sets, Maps, and generators preserved, because Rhino 1.7.15 rejects
-ES2015 parameter syntax at parse time.
+ES2015 parameter syntax at parse time, and a release bundle holds neither
+the developer-tools code (the hook, the protocol, the development event
+routes) nor the plugins' development fallbacks (`DevHealth`, `DevStorage`,
+…), which each plugin writes under a `__WEAR_DEV__` condition.
 
 ## Non-goals
 

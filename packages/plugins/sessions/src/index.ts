@@ -204,26 +204,30 @@ export class DevSessions implements SessionsPlugin {
 
 export { BridgeSessions }
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** The `Sessions` plugin: {@link BridgeSessions} on watchOS and Wear OS, {@link DevSessions} in development. */
 export const Sessions = registerPlugin<SessionsPlugin>('Sessions', {
   watchos: () => new BridgeSessions(),
   wearos: () => new BridgeSessions(),
-  dev: () => {
-    const sessions = new DevSessions()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('Sessions', (event, data) => {
-      if (event === 'expiring') sessions.expire()
-      if (event === 'ended') {
-        const ended = (data ?? {}) as Partial<SessionEnded>
-        sessions.finish(ended.reason ?? 'ended', ended.message)
-      }
-    })
-    return sessions
-  },
+  // A release bundle defines `__WEAR_DEV__` false and leaves the fallback out.
+  dev:
+    typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false
+      ? () => {
+          const sessions = new DevSessions()
+          // Events the developer tools send reach the fallback as native events reach a watch.
+          onDevPluginEvent('Sessions', (event, data) => {
+            if (event === 'expiring') sessions.expire()
+            if (event === 'ended') {
+              const ended = (data ?? {}) as Partial<SessionEnded>
+              sessions.finish(ended.reason ?? 'ended', ended.message)
+            }
+          })
+          return sessions
+        }
+      : undefined,
 })
-
-/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
-declare const __WEAR_DEV__: unknown
 
 // A development build describes the plugin to the developer tools, which can
 // then answer its calls as a shell would; a release bundle leaves this out.
