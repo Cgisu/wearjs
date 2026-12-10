@@ -8,6 +8,7 @@ import {
   divider,
   icon,
   image,
+  input,
   list,
   metric,
   picker,
@@ -677,6 +678,55 @@ describe('picker', () => {
     expect((tree.body[0] as { body: { onChange: string }[] }).body[0].onChange).toBe(
       'k:timer/m#onChange',
     )
+  })
+})
+
+describe('input', () => {
+  it('passes the confirmed text to the handler, an empty text too', () => {
+    const registry = new HandlerRegistry()
+    const onChange = jest.fn()
+    const tree = serializeScreen(
+      screen({ body: [input({ label: 'Note', placeholder: 'Add a note', value: '', onChange })] }),
+      registry,
+    )
+    expect(tree.body[0]).toEqual({
+      type: 'input',
+      label: 'Note',
+      placeholder: 'Add a note',
+      value: '',
+      onChange: 'h1',
+    })
+    registry.dispatch('h1', 'Easy pace')
+    expect(onChange).toHaveBeenLastCalledWith('Easy pace')
+    registry.dispatch('h1', '')
+    expect(onChange).toHaveBeenLastCalledWith('')
+    registry.dispatch('h1')
+    expect(onChange).toHaveBeenLastCalledWith('')
+    expect(onChange).toHaveBeenCalledTimes(3)
+  })
+
+  it('gives the handler one line, cut to maxLength, whatever the renderer sent', () => {
+    const registry = new HandlerRegistry()
+    const onChange = jest.fn()
+    serializeScreen(screen({ body: [input({ value: 'a', maxLength: 5, onChange })] }), registry)
+    registry.dispatch('h1', 'one\r\ntwo\nthree')
+    expect(onChange).toHaveBeenLastCalledWith('one t')
+    registry.dispatch('h1', 'abcd\ud83c\udfc3')
+    expect(onChange).toHaveBeenLastCalledWith('abcd')
+  })
+
+  it('gives a keyed input a handler id from its key path', () => {
+    const tree = serializeScreen(
+      screen({ body: [input({ key: 'note', value: '', onChange: jest.fn() })] }),
+      new HandlerRegistry(),
+    )
+    expect((tree.body[0] as { onChange: string }).onChange).toBe('k:note#onChange')
+  })
+
+  it('turns a value given as a number into text, and an absent one into the empty text', () => {
+    const noop = (): void => undefined
+    expect(input({ value: 42 as unknown as string, onChange: noop }).value).toBe('42')
+    expect(input({ value: undefined as unknown as string, onChange: noop }).value).toBe('')
   })
 })
 

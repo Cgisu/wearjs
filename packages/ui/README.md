@@ -84,6 +84,7 @@ repository root to regenerate this section.
 | `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.                                                                                                                                                                                                                               |
 | `picker`        | `WPicker`        | One value chosen from a list of options, or a number from min to max on a grid of whole steps, with the platform's picker. A picker takes one form only.                                                                                                                                                                                                                |
 | `pickerGroup`   | `WPickerGroup`   | Pickers side by side that choose the parts of one value, such as hours, minutes and seconds: at most three pickers, each with its own value and handler.                                                                                                                                                                                                                |
+| `input`         | `WInput`         | One line of text entered with the system's text input; the handler receives the text once the user confirms it. Not for passwords: there is no secure form.                                                                                                                                                                                                             |
 
 ### Props of every node
 
@@ -353,6 +354,25 @@ How the platforms draw it differently:
 | watchOS  | One field with the label and the values; a tap opens the wheels side by side in a sheet, and its confirm button sends one action for each picker whose value changed. The sheet's close button sends none.                               |
 | Wear OS  | One field with the label and the values; a tap opens the pickers together on a surface of their own, the row of pickers centred and the first one selected, and its confirm button sends one action for each picker whose value changed. |
 
+### `input`
+
+One line of text entered with the system's text input; the handler receives the text once the user confirms it. Not for passwords: there is no secure form. Interactive. Leaf node.
+
+| Prop          | Kind                     | Required | Description                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `value`       | string                   | yes      | The text the field holds, one line without a line break and at most maxLength long; empty for none.                                                                                                                                                                                                                                              |
+| `placeholder` | string                   | no       | Shown in a muted colour while the value is empty, and as the prompt of the system input.                                                                                                                                                                                                                                                         |
+| `label`       | string                   | no       | Names the value: shown above it and read by VoiceOver and TalkBack. Without it the placeholder names the field.                                                                                                                                                                                                                                  |
+| `maxLength`   | number, 1 to 1000, whole | no       | The most UTF-16 code units (JavaScript string length) the text holds. Neither platform limits its system input, so the confirmed text is cut to it, never inside a character of two units. No limit when omitted.                                                                                                                                |
+| `onChange`    | handler                  | yes      | Handler id sent once per confirm with the confirmed text as the action value, each line break turned into a space and the text cut to maxLength; an empty confirm sends the empty string and a cancelled input sends nothing. The registry applies the same rule before the handler runs. The component takes a function that receives the text. |
+
+How the platforms draw it differently:
+
+| Platform | Difference                                                                                                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| watchOS  | A field with the label and the value or the placeholder; a tap opens the system's text input (dictation, Scribble, or a keyboard where the watch has one) through SwiftUI's TextFieldLink, with the placeholder as its prompt.                          |
+| Wear OS  | A field with the label and the value or the placeholder; a tap opens the system's remote input (voice, a keyboard, emoji) through RemoteInputIntentHelper, with the label as its title and the placeholder as its hint, each standing in for the other. |
+
 ### Semantic colors
 
 Colors are names, never raw values. Each renderer maps them to its own palette, and an app theme can override every name except `default`. Values: `default`, `accent`, `positive`, `warning`, `critical`, `muted`.
@@ -447,10 +467,10 @@ Sent to the renderer on every render.
 
 Sent back by the renderer when the user acts.
 
-| Prop        | Kind   | Required | Description                                                                                                                                                          |
-| ----------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `handlerId` | string | yes      | Handler id from the tree, or the reserved id `__back` for the platform back gesture.                                                                                 |
-| `value`     | string | no       | Action value, always a string: for example the selected row id, the new toggle state (true or false) or the new number of a slider or stepper as plain decimal text. |
-| `renderId`  | number | no       | The renderId of the render the action came from, when the shell sent one.                                                                                            |
+| Prop        | Kind   | Required | Description                                                                                                                                                                                           |
+| ----------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `handlerId` | string | yes      | Handler id from the tree, or the reserved id `__back` for the platform back gesture.                                                                                                                  |
+| `value`     | string | no       | Action value, always a string: for example the selected row id, the new toggle state (true or false), the new number of a slider or stepper as plain decimal text, or the text confirmed in an input. |
+| `renderId`  | number | no       | The renderId of the render the action came from, when the shell sent one.                                                                                                                             |
 
 <!-- reference:end -->

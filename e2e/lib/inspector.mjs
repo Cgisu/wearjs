@@ -78,6 +78,7 @@ export const chooseOption = (page, selectSelector, label) =>
 const KEYS = {
   '/': { code: 'Slash', keyCode: 191, text: '/' },
   Escape: { code: 'Escape', keyCode: 27 },
+  Enter: { code: 'Enter', keyCode: 13 },
   ArrowDown: { code: 'ArrowDown', keyCode: 40 },
 }
 

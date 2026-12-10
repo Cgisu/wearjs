@@ -1,9 +1,9 @@
-import type { ActionPayload, RenderPayload } from '@wearjs/ui'
+import { inputText, type ActionPayload, type RenderPayload } from '@wearjs/ui'
 import { PREVIEW_CSS } from './css'
 import { BACK_HANDLER, renderPreview } from './render'
 import { rowPlan } from './layout'
 import type { PreviewOptions } from './devices'
-import type { PreviewAction, PreviewNode, PreviewWheel } from './vnode'
+import type { PreviewAction, PreviewEntry, PreviewNode, PreviewWheel } from './vnode'
 
 const STYLE_ATTR = 'data-wear-preview-style'
 
@@ -55,6 +55,8 @@ interface Hooks {
   activate(action: PreviewAction): void
   /** Makes an element with three children a turnable wheel. */
   wheel(el: HTMLElement, wheel: PreviewWheel): void
+  /** Makes a text field send its confirmed text. */
+  entry(el: HTMLInputElement, entry: PreviewEntry): void
   /** Opens the surface of the picker at a payload path. */
   open(path: string): void
   /** Sends the choice of the open surface and closes it. */
@@ -118,6 +120,9 @@ const build = (doc: Document, node: PreviewNode, hooks: Hooks): Element => {
   }
   if (node.wheel) {
     hooks.wheel(el as HTMLElement, node.wheel)
+  }
+  if (node.entry) {
+    hooks.entry(el as HTMLInputElement, node.entry)
   }
   return el
 }
@@ -289,9 +294,48 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     }
   }
 
+  /** The text typed into each input's field and not yet confirmed, by field id. */
+  const drafts = new Map<string, string>()
+
+  /**
+   * An input's text field: Enter sends the typed text once, as `inputText`
+   * makes it, and Escape or leaving the field puts the payload's value back
+   * without an action. Typed text survives a redraw while the field has the
+   * keyboard.
+   */
+  const attachEntry = (el: HTMLInputElement, entry: PreviewEntry): void => {
+    const draft = drafts.get(entry.id)
+    el.value = draft ?? entry.payload
+    el.addEventListener('input', () => drafts.set(entry.id, el.value))
+    el.addEventListener('keydown', event => {
+      const key = (event as KeyboardEvent).key
+      if (key === 'Enter') {
+        event.preventDefault()
+        // Read before blur: leaving the field puts the app's value back.
+        const text = inputText(el.value, entry.maxLength)
+        drafts.delete(entry.id)
+        el.blur()
+        emit(entry.handlerId, text)
+      } else if (key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        drafts.delete(entry.id)
+        el.value = entry.payload
+        el.blur()
+      }
+    })
+    el.addEventListener('blur', () => {
+      // A redraw takes the element out first; only leaving the field drops the draft.
+      if (!el.isConnected) return
+      drafts.delete(entry.id)
+      el.value = entry.payload
+    })
+  }
+
   const hooks: Hooks = {
     activate: action => emit(action.handlerId, action.value),
     wheel: attachWheel,
+    entry: attachEntry,
     open: path => {
       surface = { path, depth: last?.depth ?? 0 }
       draw()

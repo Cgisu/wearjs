@@ -115,6 +115,11 @@ export const PREVIEW_CSS = `
 .wear-picker-field { display: flex; flex-direction: column; width: 100%; padding: 8px 16px; border-radius: 24px; background: #16181c; text-align: center; }
 .wear-picker-field[disabled] { opacity: 0.5; cursor: default; }
 .wear-picker-field-value { font-size: 12px; color: var(--wear-muted); }
+.wear-input-field { display: flex; flex-direction: column; width: 100%; padding: 8px 16px; border-radius: 24px; background: #16181c; text-align: center; }
+.wear-input-label { font-size: 14px; }
+.wear-device .wear-input-text { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: inherit; outline: none; }
+.wear-input-text::placeholder { color: var(--wear-muted); }
+.wear-input-field:focus-within { outline: 2px solid var(--wear-accent); }
 .wear-surface { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; background: #000; }
 .wear-surface .wear-wheel { background: transparent; }
 .wear-surface .wear-wheel-current { font-size: 28px; }
@@ -205,6 +210,9 @@ export const PREVIEW_CSS = `
 .wear-skin-watchos .wear-chip-row::-webkit-scrollbar { display: none; }
 .wear-skin-watchos .wear-slider, .wear-skin-watchos .wear-stepper { text-align: left; }
 .wear-skin-watchos .wear-picker-field { align-items: flex-start; padding: 8px 14px; border-radius: 16px; background: var(--wear-fill); text-align: left; }
+.wear-skin-watchos .wear-input-field { align-items: flex-start; padding: 8px 14px; border-radius: 16px; background: var(--wear-fill); text-align: left; }
+.wear-skin-watchos .wear-input-label { font-size: 11px; color: var(--wear-muted); }
+.wear-skin-watchos.wear-device .wear-input-text { font-size: 15px; font-weight: 600; }
 .wear-skin-watchos .wear-picker-field-label { font-size: 11px; color: var(--wear-muted); }
 .wear-skin-watchos.wear-device .wear-surface-confirm { width: 100%; border-radius: 999px; background: var(--wear-fill); color: inherit; }
 .wear-skin-watchos .wear-picker-field-value { font-size: 15px; font-weight: 600; color: inherit; }

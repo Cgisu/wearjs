@@ -214,6 +214,7 @@ enum BodyNode: Codable {
     label: String, options: [PickerOption]?, min: Double?, max: Double?, step: Double?,
     minDigits: Int?, unit: String?, value: String, onChange: String)
   case pickerGroup(label: String, separator: String?, body: [KeyedNode])
+  case input(value: String, placeholder: String?, label: String?, maxLength: Int?, onChange: String)
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
@@ -222,6 +223,7 @@ enum BodyNode: Codable {
     case min, max, step, selected, primaryAction
     case gap, align, arrange, iconOnly
     case options, minDigits, separator
+    case placeholder, maxLength
   }
 
   init(from decoder: Decoder) throws {
@@ -347,6 +349,14 @@ enum BodyNode: Codable {
         separator: try container.decodeIfPresent(String.self, forKey: .separator),
         body: try container.decode([KeyedNode].self, forKey: .body)
       )
+    case "input":
+      self = .input(
+        value: try container.decode(String.self, forKey: .value),
+        placeholder: try container.decodeIfPresent(String.self, forKey: .placeholder),
+        label: try container.decodeIfPresent(String.self, forKey: .label),
+        maxLength: try container.decodeIfPresent(Int.self, forKey: .maxLength),
+        onChange: try container.decode(String.self, forKey: .onChange)
+      )
     default:
       self = .unknown(type: type)
     }
@@ -378,6 +388,7 @@ enum BodyNode: Codable {
     case .chip: return "chip"
     case .picker: return "picker"
     case .pickerGroup: return "pickerGroup"
+    case .input: return "input"
     case let .unknown(type): return type
     }
   }
@@ -546,6 +557,38 @@ func rowPlan(width: Double, gap: Double, arrange: String?, children: [RowChild])
     if share < 0 || widest > share + tolerance { return nil }
     return children.indices.map { RowSlot(x: Double($0) * (share + gap), width: share) }
   }
+}
+
+/// The text an input node sends for the text the user confirmed: one line,
+/// each line break (CR LF, LF, CR, U+2028, U+2029) turned into a space, cut
+/// to `maxLength` UTF-16 code units, one unit less where the cut would split
+/// a surrogate pair. A `maxLength` below 1, or none, sets no limit. The same
+/// rule as `inputText` of @wearjs/ui and of the Wear OS shell, tested with the
+/// same table (`inputTexts`). The system's text input has no length limit of
+/// its own.
+func inputText(_ text: String, maxLength: Int?) -> String {
+  let units = Array(text.utf16)
+  var line: [UInt16] = []
+  line.reserveCapacity(units.count)
+  var index = 0
+  while index < units.count {
+    let unit = units[index]
+    switch unit {
+    case 0x0D:
+      line.append(0x20)
+      if index + 1 < units.count && units[index + 1] == 0x0A { index += 1 }
+    case 0x0A, 0x2028, 0x2029:
+      line.append(0x20)
+    default:
+      line.append(unit)
+    }
+    index += 1
+  }
+  if let limit = maxLength, limit >= 1, line.count > limit {
+    let cut = (0xD800...0xDBFF).contains(line[limit - 1]) ? limit - 1 : limit
+    line.removeSubrange(cut...)
+  }
+  return String(decoding: line, as: UTF16.self)
 }
 
 /// The lines from which a text is a paragraph: "a paragraph — defined as

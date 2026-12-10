@@ -22,6 +22,10 @@
  * at an index, the index of a payload value (null when the value is not
  * found), and the value a choice sends from a resting index, or null when it
  * is the payload's own.
+ * `inputTexts` is not a payload either: it is the table of the text an input
+ * node sends (`inputText` in each shell, in the preview and in @wearjs/ui):
+ * each line break becomes a space, and the text is cut to `maxLength` UTF-16
+ * code units (null: no limit), never inside a character of two units.
  * `paragraphAligns` is not a payload either: it is the table of how the lines
  * of a text align (`ownDirection` and `lineAlign` in each shell): the
  * direction of a text's own words, from its first strong character (null
@@ -70,7 +74,8 @@ export const RENDER_TREE_CASES = {
       {"type": "image", "src": "assets/route.png", "alt": "Route", "height": 80, "fit": "cover", "radius": 12},
       {"type": "slider", "value": 0.4, "min": 0, "max": 1, "step": 0.1, "label": "Volume", "color": "accent", "onChange": "h4"},
       {"type": "stepper", "value": 3, "min": 0, "max": 10, "step": 1, "label": "Sets", "unit": "reps", "onChange": "h5"},
-      {"type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h6"}
+      {"type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h6"},
+      {"type": "input", "label": "Note", "placeholder": "Add a note", "maxLength": 80, "value": "Easy pace", "onChange": "h7"}
     ]
   }
 }`,
@@ -84,7 +89,8 @@ export const RENDER_TREE_CASES = {
     {"type": "stepper", "value": 5, "onChange": "h2"},
     {"type": "stepper", "value": 5, "max": 9, "onChange": "h3"},
     {"type": "chip", "label": "A", "onTap": "h4"},
-    {"type": "card", "body": [{"type": "chip", "label": "B", "selected": false, "onTap": "h5"}]}
+    {"type": "card", "body": [{"type": "chip", "label": "B", "selected": false, "onTap": "h5"}]},
+    {"type": "input", "value": "", "onChange": "h6"}
   ]}
 }`,
   primaryActionInCard: `{
@@ -393,6 +399,18 @@ export const RENDER_TREE_CASES = {
   {"name": "range: one value", "picker": {"type": "picker", "label": "Level", "min": 1, "max": 1, "value": "1", "onChange": "h1"}, "count": 1, "texts": [[0, "1"]], "values": [[0, "1"]], "indexOf": [["1", 0], ["2", 0]], "sends": [[0, "1", null]]},
   {"name": "range: max below min has the one value min", "picker": {"type": "picker", "label": "Broken", "min": 5, "max": 1, "value": "5", "onChange": "h1"}, "count": 1, "texts": [[0, "5"]], "values": [[0, "5"]], "indexOf": [["5", 0]], "sends": []},
   {"name": "range: at most 1000 values are drawn", "picker": {"type": "picker", "label": "Steps", "min": 0, "max": 5000, "value": "0", "onChange": "h1"}, "count": 1000, "texts": [[999, "999"]], "values": [[999, "999"]], "indexOf": [["4000", 999]], "sends": []}
+]`,
+  inputTexts: `[
+  {"name": "a line under no limit is sent as it is", "text": "Easy pace", "maxLength": null, "sends": "Easy pace"},
+  {"name": "an empty text is sent as the empty text", "text": "", "maxLength": 5, "sends": ""},
+  {"name": "CR LF, LF and CR each become one space", "text": "one\\r\\ntwo\\nthree\\rfour", "maxLength": null, "sends": "one two three four"},
+  {"name": "the line and paragraph separators become spaces", "text": "a\\u2028b\\u2029c", "maxLength": null, "sends": "a b c"},
+  {"name": "a text longer than maxLength is cut to it", "text": "Morning run", "maxLength": 7, "sends": "Morning"},
+  {"name": "a text as long as maxLength is kept", "text": "Morning", "maxLength": 7, "sends": "Morning"},
+  {"name": "line breaks are replaced before the cut", "text": "a\\r\\nbc", "maxLength": 3, "sends": "a b"},
+  {"name": "a cut inside a character of two units leaves the character out", "text": "ab${RUNNER}", "maxLength": 3, "sends": "ab"},
+  {"name": "a character of two units that fits is kept", "text": "ab${RUNNER}", "maxLength": 4, "sends": "ab${RUNNER}"},
+  {"name": "a right-to-left text is cut by its units", "text": "\\u05e9\\u05dc\\u05d5\\u05dd \\u05e2\\u05d5\\u05dc\\u05dd", "maxLength": 4, "sends": "\\u05e9\\u05dc\\u05d5\\u05dd"}
 ]`,
   paragraphAligns: `[
   {"name": "English in a left-to-right layout: by the layout at any length", "text": "Five laps of the park", "direction": "ltr", "align": "start", "layout": "ltr", "lines": 3, "side": "left"},

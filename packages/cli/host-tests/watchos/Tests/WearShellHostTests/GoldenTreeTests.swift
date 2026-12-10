@@ -82,6 +82,9 @@ struct GoldenTreeTests {
       put("unit", unit); put("value", value); put("onChange", onChange)
     case let .pickerGroup(label, separator, _):
       put("label", label); put("separator", separator)
+    case let .input(value, placeholder, label, maxLength, onChange):
+      put("value", value); put("placeholder", placeholder); put("label", label)
+      put("maxLength", maxLength); put("onChange", onChange)
     case let .unknown(type):
       out["unknown"] = type
     }

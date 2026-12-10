@@ -171,6 +171,15 @@
             "onChange": "k:time/m#onChange"
           }
         ]
+      },
+      {
+        "type": "input",
+        "key": "note",
+        "label": "Note",
+        "placeholder": "Add a note",
+        "maxLength": 80,
+        "value": "Easy pace",
+        "onChange": "k:note#onChange"
       }
     ]
   },

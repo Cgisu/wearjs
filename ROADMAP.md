@@ -217,9 +217,9 @@ around it. In order:
    step grid, so a handler never sees floating-point drift. Each node
    landed schema → DSL → renderers → docs in one commit.
    `slider` and `stepper` need numeric action values (actions carry strings
-   today). `input` is deferred to v0.3: text entry on a watch means
-   dictation / scribble on watchOS and `RemoteInput` on Wear OS — a
-   per-platform effort the publishable surface doesn't need.
+   today). `input` is in place as well: one line of text entered with the
+   system's own input (dictation, Scribble or a keyboard on watchOS, the
+   remote input on Wear OS), with no password form.
 4. **App lifecycle** — in place: `onPause` / `onResume` on `defineApp` for
    leaving the front and returning to it, alongside the existing `start` /
    `stop`, and opt-in `restore`: when the system ends the process of an app
@@ -299,10 +299,10 @@ around it. In order:
   indicator, scroll indicator, colour scheme and type scale. The time, its
   scroll-away and the start of each list clear of it stay the renderer's
   own.
-- **`input` node** — text entry via dictation/scribble on watchOS and
-  `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
-  system's own input on each platform. The node is not for credentials: no
-  password is typed on the watch.
+- **`input` node** — in place: one line of text entered with the system's
+  own input, `TextFieldLink` on watchOS and the remote input on Wear OS. The
+  node is not for credentials: no password is typed on the watch.
+  Remaining: a run of the system inputs on a watch.
 - **JSX as a second syntax** — a screen written in JSX produces the same
   tree as the `W*` builders, with the same types and the same explicit
   state. Nothing else changes: there is no second component model.

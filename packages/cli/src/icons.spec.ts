@@ -199,7 +199,7 @@ describe('Wear OS icon renderer', () => {
     expect(tests).toContain('"icon": "home"')
     expect(tests).toContain('"icon": "play"')
     expect(tests).toContain('fun iconPropsAreOptionalAndAnUnknownNameStillParses()')
-    expect(tests).toContain('assertEquals(14, payload.body.size)')
+    expect(tests).toContain('assertEquals(15, payload.body.size)')
   })
 })
 

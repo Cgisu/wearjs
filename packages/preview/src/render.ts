@@ -46,7 +46,16 @@ const node = (
   extra: Partial<
     Pick<
       PreviewNode,
-      'attrs' | 'text' | 'children' | 'action' | 'keys' | 'wheel' | 'opens' | 'confirms' | 'closes'
+      | 'attrs'
+      | 'text'
+      | 'children'
+      | 'action'
+      | 'keys'
+      | 'wheel'
+      | 'entry'
+      | 'opens'
+      | 'confirms'
+      | 'closes'
     >
   > = {},
 ): PreviewNode => {
@@ -64,6 +73,7 @@ const node = (
     action: extra.action,
     keys: extra.keys,
     ...(extra.wheel ? { wheel: extra.wheel } : {}),
+    ...(extra.entry ? { entry: extra.entry } : {}),
     ...(extra.opens !== undefined ? { opens: extra.opens } : {}),
     ...(extra.confirms ? { confirms: true } : {}),
     ...(extra.closes ? { closes: true } : {}),
@@ -563,6 +573,41 @@ const renderPicker = (n: NodeOf<'picker'>, path: string, ctx: Context): PreviewN
   })
 }
 
+/**
+ * An input: a field with the label above a text field that shows the value,
+ * or the placeholder while the value is empty. Where each shell opens the
+ * system's text input, the preview takes typing: Enter sends the text once
+ * (`PreviewEntry`), and Escape or leaving the field sends nothing.
+ */
+const renderInput = (n: NodeOf<'input'>, path: string): PreviewNode => {
+  const label = n.label === undefined ? undefined : str(n.label)
+  const placeholder = n.placeholder === undefined ? undefined : str(n.placeholder)
+  const maxLength = typeof n.maxLength === 'number' ? n.maxLength : undefined
+  const field = node('input', ['wear-input-text'], '', {
+    attrs: {
+      type: 'text',
+      value: str(n.value),
+      'aria-label': label ?? placeholder ?? '',
+      'data-wear-focus': `input:${path}`,
+      enterkeyhint: 'done',
+      ...(placeholder === undefined ? {} : { placeholder }),
+      ...(maxLength === undefined ? {} : { maxlength: String(maxLength) }),
+    },
+    entry: {
+      id: `input:${path}`,
+      handlerId: str(n.onChange),
+      payload: str(n.value),
+      ...(maxLength === undefined ? {} : { maxLength }),
+    },
+  })
+  return node('label', ['wear-input-field'], path, {
+    children: [
+      ...(label === undefined ? [] : [node('span', ['wear-input-label'], '', { text: label })]),
+      field,
+    ],
+  })
+}
+
 /** The pickers of a group with their paths, as the renderers draw them: pickers with values only. */
 const groupPickers = (n: NodeOf<'pickerGroup'>, path: string): [NodeOf<'picker'>, string][] => {
   const list = Array.isArray(n.body) ? n.body : []
@@ -787,6 +832,7 @@ const RENDERERS: Renderers = {
   chip: renderChip,
   picker: renderPicker,
   pickerGroup: renderPickerGroup,
+  input: renderInput,
 }
 
 const renderBody = (value: unknown, path: string, ctx: Context): PreviewNode => {

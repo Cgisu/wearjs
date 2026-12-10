@@ -908,6 +908,9 @@ dependencies {
   // and comes back on (display.alwaysOn, and target API 36 on Wear OS 6):
   // developer.android.com/reference/androidx/wear/ambient/AmbientLifecycleObserver
   implementation 'androidx.wear:wear:1.4.0'
+  // RemoteInputIntentHelper, which opens the system's remote input for the
+  // input node: developer.android.com/jetpack/androidx/releases/wear
+  implementation 'androidx.wear:wear-input:1.2.0'
   // The glyphs of icon nodes. compose-material3 ${WEAR_COMPOSE_VERSION} pulls this artifact
   // (1.7.8) as a runtime-only dependency, so its Icons.* references do not
   // compile without this line. The core set only (about 0.8 MB as an aar

@@ -12,6 +12,7 @@ import type {
   IconSize,
   ImageFit,
   ImageNode,
+  InputNode,
   ListItem,
   ListNode,
   MetricNode,
@@ -48,6 +49,8 @@ export type ChangeHandler = (value: boolean) => void
 export type NumberChangeHandler = (value: number) => void
 /** Receives the id of the option a picker's user chose; only ids of the picker's options arrive. */
 export type OptionChangeHandler = (id: string) => void
+/** Receives the text the user confirmed in an input: one line, cut to the input's `maxLength`. */
+export type TextChangeHandler = (text: string) => void
 
 export interface AuthoredList extends Omit<ListNode, 'onSelect'> {
   onSelect?: SelectHandler
@@ -79,6 +82,11 @@ export interface AuthoredChip extends Omit<ChipNode, 'onTap'> {
  */
 export interface AuthoredPicker extends Omit<PickerNode, 'onChange'> {
   onChange: OptionChangeHandler | NumberChangeHandler
+}
+
+/** An input with its handler, which receives the confirmed text. */
+export interface AuthoredInput extends Omit<InputNode, 'onChange'> {
+  onChange: TextChangeHandler
 }
 
 /** A picker group whose pickers are authored nodes (serialized recursively). */
@@ -157,6 +165,7 @@ export type AuthoredBodyNode =
   | AuthoredChip
   | AuthoredPicker
   | AuthoredPickerGroup
+  | AuthoredInput
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -433,5 +442,23 @@ export const pickerGroup = (props: {
   dimmed?: 'hide'
 }): AuthoredPickerGroup =>
   withText<AuthoredPickerGroup>({ type: 'pickerGroup', ...props }, ['label', 'separator', 'key'])
+
+/**
+ * One line of text entered with the system's text input. `value` is the text
+ * the field holds; the handler receives the confirmed text.
+ */
+export const input = (props: {
+  value: string
+  placeholder?: string
+  label?: string
+  maxLength?: number
+  onChange: TextChangeHandler
+  key?: string
+  dimmed?: 'hide'
+}): AuthoredInput =>
+  withText<AuthoredInput>(
+    { type: 'input', ...props, value: props.value === undefined ? '' : String(props.value) },
+    ['placeholder', 'label', 'key'],
+  )
 
 export type BodyNodes = BodyNode[]

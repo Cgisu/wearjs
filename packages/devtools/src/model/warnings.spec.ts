@@ -147,7 +147,7 @@ describe('node warnings', () => {
       .filter(([, spec]) => spec.interactive && 'label' in spec.props)
       .map(([type]) => type)
       .sort()
-    expect(labelled).toEqual(['button', 'chip', 'picker', 'slider', 'stepper', 'toggle'])
+    expect(labelled).toEqual(['button', 'chip', 'input', 'picker', 'slider', 'stepper', 'toggle'])
   })
 
   it('keys tree warnings by path and summarises them in one line', () => {

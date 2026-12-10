@@ -627,6 +627,31 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `WInput`: one line of text entered with the system's own text input,
+  through every layer: the schema and its specs, the builder and the
+  component, the serializer, the validator, the watchOS and Wear OS
+  renderers, the preview, the inspector, the editor snippets and the guide.
+  - Props: `value`, `placeholder`, `label`, `maxLength` (1 to 1000 UTF-16
+    code units) and `onChange`, which receives the text once the user
+    confirms it, never per keystroke. An empty confirm sends the empty
+    string; a cancelled input sends nothing.
+  - The text arrives as one line, cut to `maxLength`: each renderer and the
+    serializer turn a line break into a space and cut the text without
+    splitting a character of two units, following one table that the Swift
+    and Kotlin decoder tests and a spec of `inputText` run.
+  - There is no secure or password form: the node is not for credentials.
+  - watchOS: SwiftUI's `TextFieldLink` (watchOS 9), which opens the system's
+    text input (dictation, Scribble, or a keyboard where the watch has one)
+    with the placeholder as its prompt.
+  - Wear OS: a Material 3 button that opens the system's remote input through
+    `RemoteInputIntentHelper`. The Wear OS project now declares
+    `androidx.wear:wear-input` 1.2.0 itself, and the buttons plugin no longer
+    adds it. A JVM test runs the result path of the model, and an on-device
+    test answers the input with a result of its own.
+  - Preview: a text field; Enter sends the text, and Escape or leaving the
+    field sends nothing. Inspector: the Change control of an input takes
+    typed text.
+  - A row cannot hold an input. Additive: the schema version stays 1.
 - The inspector's bar shows the app's phase from the last `Ui` events, and
   `dimmed` while the screen is dimmed, for example `inactive · dimmed`. It
   also counts the renders sent while dimmed.

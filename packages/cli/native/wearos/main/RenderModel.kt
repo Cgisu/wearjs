@@ -91,6 +91,14 @@ sealed class BodyNode {
   ) : BodyNode()
   /** Pickers side by side that choose the parts of one value, [separator] between them. */
   data class PickerGroup(val label: String, val separator: String?, val body: List<KeyedNode>) : BodyNode()
+  /** One line of text entered with the system's remote input; [maxLength] is in UTF-16 code units. */
+  data class Input(
+    val value: String,
+    val placeholder: String?,
+    val label: String?,
+    val maxLength: Int?,
+    val onChange: String,
+  ) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
 
   /** The node's type as the payload names it. */
@@ -115,6 +123,7 @@ sealed class BodyNode {
       is Chip -> "chip"
       is Picker -> "picker"
       is PickerGroup -> "pickerGroup"
+      is Input -> "input"
       is Unknown -> type
     }
 }
@@ -331,6 +340,22 @@ fun rowPlan(width: Double, gap: Double, arrange: String?, children: List<RowChil
  * (developer.apple.com/design/human-interface-guidelines/right-to-left).
  */
 const val PARAGRAPH_LINES = 3
+
+/**
+ * The text an input node sends for the text the user confirmed: one line,
+ * each line break (CR LF, LF, CR, U+2028, U+2029) turned into a space, cut to
+ * [maxLength] UTF-16 code units, one unit less where the cut would split a
+ * surrogate pair. A [maxLength] below 1, or none, sets no limit. The same rule
+ * as `inputText` of @wearjs/ui and of the watchOS shell, tested with the same
+ * table (`inputTexts`). The system's remote input has no length limit of its own.
+ */
+fun inputText(text: String, maxLength: Int?): String {
+  val line = text.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
+    .replace('\u2028', ' ').replace('\u2029', ' ')
+  if (maxLength == null || maxLength < 1 || line.length <= maxLength) return line
+  val cut = if (Character.isHighSurrogate(line[maxLength - 1])) maxLength - 1 else maxLength
+  return line.substring(0, cut)
+}
 
 /**
  * The direction of a text's own words, "ltr" or "rtl", from its first strong
@@ -886,6 +911,13 @@ data class RenderPayload(
         node.optString("separator", null),
         parseBody(node.getJSONArray("body")),
       )
+      "input" -> BodyNode.Input(
+        node.getString("value"),
+        node.optString("placeholder", null),
+        node.optString("label", null),
+        if (node.has("maxLength") && !node.isNull("maxLength")) node.getInt("maxLength") else null,
+        node.getString("onChange"),
+      )
       else -> BodyNode.Unknown(node.getString("type"))
     }
   }
@@ -985,6 +1017,38 @@ class RenderModel {
   /** Closes the open surface without an action. Main thread. */
   fun closeSurface() {
     surface.value = null
+  }
+
+  /**
+   * The input node whose system input is open, by its level and path; not
+   * state that is drawn, and not part of the saved snapshot.
+   */
+  var openInput: OpenSurface? = null
+    private set
+
+  /**
+   * Notes that the system input opens for the input node at [path] of the
+   * screen on top. Main thread.
+   */
+  fun beginInput(path: List<String>) {
+    val shown = payload.value ?: return
+    openInput = OpenSurface(shown.level, path)
+  }
+
+  /**
+   * Takes the result of the system input: [text] as confirmed, or null when
+   * the input was cancelled. The text is sent with the handler of the input
+   * node in the latest payload of its level and that payload's render, as
+   * [inputText] makes it; nothing is sent after a cancel, or when the screen
+   * on top no longer holds the node. Main thread.
+   */
+  fun finishInput(text: String?) {
+    val open = openInput ?: return
+    openInput = null
+    if (text == null) return
+    val shown = payload.value?.takeIf { it.level == open.depth } ?: return
+    val node = nodeAt(shown.body, open.path) as? BodyNode.Input ?: return
+    send(node.onChange, inputText(text, node.maxLength), shown.renderId)
   }
 
   /**

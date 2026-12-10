@@ -30,6 +30,7 @@ export const SHELL_ARTIFACTS = [
   'androidx.wear.compose:compose-material3',
   'androidx.wear.compose:compose-foundation',
   'androidx.wear:wear',
+  'androidx.wear:wear-input',
   'androidx.compose.material:material-icons-core',
   'org.mozilla:rhino',
   'junit:junit',

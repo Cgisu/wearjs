@@ -177,6 +177,9 @@ function checkNode(
   if (problems.length === before && type === 'picker') {
     checkPicker(node, path, problems)
   }
+  if (problems.length === before && type === 'input') {
+    checkInput(node, path, problems)
+  }
   if (type === 'button' && node.iconOnly === true && node.icon === undefined) {
     problems.push(`${path}.icon: required with iconOnly`)
   }
@@ -317,6 +320,19 @@ function checkPicker(node: Record<string, unknown>, path: string, problems: stri
     problems.push(`${path}.value: ${JSON.stringify(value)} is not a plain decimal number`)
   } else if (number < min || number > max) {
     problems.push(`${path}.value: ${value} is outside ${min}..${max}`)
+  }
+}
+
+/** The rules of `input` that involve more than one prop, or the text of its value. */
+function checkInput(node: Record<string, unknown>, path: string, problems: string[]): void {
+  const value = node.value as string
+  if (/[\n\r\u2028\u2029]/.test(value)) {
+    problems.push(`${path}.value: holds a line break; an input holds one line`)
+  }
+  if (typeof node.maxLength === 'number' && value.length > node.maxLength) {
+    problems.push(
+      `${path}.value: ${value.length} characters, more than maxLength ${node.maxLength}`,
+    )
   }
 }
 

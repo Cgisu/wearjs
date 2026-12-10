@@ -128,6 +128,10 @@ export const LABEL_RULES: Record<
   chip: p => `${text(p.label)}${p.selected === true ? ' (selected)' : ''}`,
   picker: p => `${text(p.label)}: ${pickerValueText(p)}`,
   pickerGroup: p => `${text(p.label)}: ${count(p.body, 'picker')}`,
+  input: p => {
+    const shown = text(p.value) || text(p.placeholder)
+    return p.label === undefined ? shown : `${text(p.label)}: ${shown}`
+  },
   image: p => text(p.alt) || text(p.src).slice(text(p.src).lastIndexOf('/') + 1),
   listItem: p => (p.detail === undefined ? text(p.label) : `${text(p.label)} · ${text(p.detail)}`),
   pickerOption: p => text(p.label),
@@ -165,6 +169,8 @@ export const ACTION_VALUES: Readonly<Record<string, ActionValue>> = {
   // An option sends its id; a range takes a typed number, starting one step up.
   picker: (props, row) =>
     row ? text(row.id) : stepSuggestion('picker', { ...props, value: Number(props.value) }),
+  // The Change control takes typed text, starting at the value the input holds.
+  input: props => text(props.value),
 }
 
 function stepSuggestion(type: string, props: Props): string {
@@ -195,6 +201,7 @@ const actionFor = (
     handlerId,
     value,
     ...(input ? { input } : {}),
+    ...(type === 'input' && !row ? { text: true } : {}),
     command: {
       type: 'dispatchAction',
       handlerId,

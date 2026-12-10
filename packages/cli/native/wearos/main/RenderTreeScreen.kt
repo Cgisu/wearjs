@@ -1,6 +1,15 @@
 package wearjs.shell
 
+import android.app.Activity
+import android.app.RemoteInput
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.res.AssetManager
+import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.wear.input.RemoteInputIntentHelper
+import androidx.wear.input.wearableExtender
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -438,6 +447,28 @@ fun RenderTreeScreen(model: RenderModel) {
 /** The screen of [RenderTreeScreen] inside the theme and the app scaffold. */
 @Composable
 private fun RenderTreeContent(model: RenderModel) {
+  // The one launcher of the system's remote input, for every input node of
+  // the screen; a result is taken by the node the model noted at the launch.
+  val inputLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    model.finishInput(if (it.resultCode == Activity.RESULT_OK) TextEntry.resultText(it.data) else null)
+  }
+  val openInput = remember(model, inputLauncher) {
+    { path: List<String>, node: BodyNode.Input ->
+      model.beginInput(path)
+      try {
+        inputLauncher.launch(TextEntry.intent(node))
+      } catch (e: ActivityNotFoundException) {
+        // A watch without the system's remote input: as a cancelled input.
+        model.finishInput(null)
+      }
+    }
+  }
+  CompositionLocalProvider(LocalOpenInput provides openInput) { RenderTreeBody(model) }
+}
+
+/** The screen of [RenderTreeContent], with the launcher of the system's remote input provided. */
+@Composable
+private fun RenderTreeBody(model: RenderModel) {
   val context = LocalContext.current
   val debuggable =
     (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -660,6 +691,96 @@ private fun RenderSurface(open: OpenSurface, payload: RenderPayload, model: Rend
       LaunchedEffect(open) { model.closeSurface() }
     }
   }
+}
+
+/**
+ * Opens the system's remote input for the input node at a path of the screen
+ * on top; [RenderTreeContent] provides it, with the screen's one launcher.
+ */
+private val LocalOpenInput = staticCompositionLocalOf<(List<String>, BodyNode.Input) -> Unit> { { _, _ -> } }
+
+/**
+ * The system's remote input for an input node: the intent of
+ * RemoteInputIntentHelper (androidx.wear:wear-input,
+ * developer.android.com/reference/androidx/wear/input/RemoteInputIntentHelper)
+ * with one RemoteInput that allows free-form text, so the user speaks, types
+ * or draws emoji, and whose action is done
+ * (developer.android.com/reference/androidx/wear/input/WearableRemoteInputExtender).
+ * The label is the title of the input and the placeholder its hint, each
+ * standing in for the other when one is absent. "RemoteInput and Wear OS apps
+ * expect only single-line text entry"
+ * (developer.android.com/training/wearables/user-input/wear-ime).
+ */
+internal object TextEntry {
+  /** The key of the entered text in the input's results. */
+  const val RESULT_KEY = "wear-input"
+
+  fun intent(node: BodyNode.Input): Intent {
+    val title = node.label ?: node.placeholder
+    val hint = node.placeholder ?: node.label
+    val remoteInput = RemoteInput.Builder(RESULT_KEY)
+      .apply { if (hint != null) setLabel(hint) }
+      .wearableExtender {
+        setEmojisAllowed(true)
+        setInputActionType(EditorInfo.IME_ACTION_DONE)
+      }
+      .build()
+    val intent = RemoteInputIntentHelper.createActionRemoteInputIntent()
+    RemoteInputIntentHelper.putRemoteInputsExtra(intent, listOf(remoteInput))
+    if (title != null) RemoteInputIntentHelper.putTitleExtra(intent, title)
+    return intent
+  }
+
+  /** The confirmed text of a result, or null when the result holds none. */
+  fun resultText(data: Intent?): String? =
+    data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(RESULT_KEY)?.toString()
+}
+
+/**
+ * The field of an input node: a full-width filled tonal Button with the label
+ * and, as its secondary label, the value in the content colour, or the
+ * placeholder in the secondary colour while the value is empty (without a
+ * label, the value or the placeholder is the Button's label). A tap opens the system's remote input
+ * ([TextEntry]); its confirmed text is sent once, as [inputText] makes it, and
+ * a cancel sends nothing ([RenderModel.finishInput]). While dimmed it is an
+ * outline on black, as a button is.
+ */
+@Composable
+private fun InputField(node: BodyNode.Input) {
+  val path = LocalNodePath.current
+  val open = LocalOpenInput.current
+  val empty = node.value.isEmpty()
+  val shown = if (empty) node.placeholder ?: "" else node.value
+  val colors = buttonColorsFor(ButtonDefaults.filledTonalButtonColors(), null)
+  // The value in the content colour and the placeholder in the secondary one,
+  // in either slot, so a filled field never reads as an empty one.
+  val shownText = @Composable { lines: Int ->
+    Text(
+      shown,
+      maxLines = lines,
+      overflow = TextOverflow.Ellipsis,
+      color = if (empty) colors.secondaryContentColor else colors.contentColor,
+    )
+  }
+  Button(
+    onClick = { open(path, node) },
+    colors = colors,
+    border = buttonBorderFor(null),
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+      .testTag("wear-input:" + (node.label ?: node.placeholder ?: "")),
+    label = {
+      if (node.label != null) {
+        Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      } else {
+        shownText(2)
+      }
+    },
+    secondaryLabel = if (node.label != null) {
+      { shownText(2) }
+    } else {
+      null
+    },
+  )
 }
 
 /**
@@ -1219,7 +1340,7 @@ private fun textAlignOf(side: String): TextAlign = when (side) {
 /** True when a node, or a node inside it, sends actions. */
 private fun sendsActions(node: BodyNode): Boolean = when (node) {
   is BodyNode.ListView, is BodyNode.Button, is BodyNode.Toggle, is BodyNode.Slider,
-  is BodyNode.Stepper, is BodyNode.Chip, is BodyNode.Picker -> true
+  is BodyNode.Stepper, is BodyNode.Chip, is BodyNode.Picker, is BodyNode.Input -> true
   is BodyNode.Card -> node.body.any { sendsActions(it.node) }
   is BodyNode.Stack -> node.body.any { sendsActions(it.node) }
   is BodyNode.Row -> node.body.any { sendsActions(it.node) }
@@ -1908,6 +2029,7 @@ private fun RenderNodeContent(
     is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId, place)
     is BodyNode.Picker -> PickerField(node, model)
     is BodyNode.PickerGroup -> PickerGroupField(node, model)
+    is BodyNode.Input -> InputField(node)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.bodyExtraSmall,

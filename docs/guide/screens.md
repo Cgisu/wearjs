@@ -691,6 +691,46 @@ defineApp({
 // expect: Timer
 ```
 
+### input
+
+One line of text that the user enters with the system's own text input. `value` is the text the field holds, an empty string for none. `placeholder` is shown in place of an empty value, `label` names the value and is shown above it, and VoiceOver and TalkBack read the label, or the placeholder without one. `maxLength` limits the text to that many UTF-16 code units (JavaScript string length), 1 to 1000.
+
+A tap on the field opens the system's text input, and `onChange` receives the text once the user confirms it, never per keystroke. Neither system input takes the current value as its starting text, so the confirmed text replaces the value; an empty confirm sends the empty string, and a cancelled input sends nothing. The field of the `wear dev` preview starts from the value, and Enter confirms it. The text arrives as one line: each line break becomes a space, and the text is cut to `maxLength`, never inside a character of two units. Neither platform limits the length of its own input, so the cut is made after the user confirms.
+
+- **watchOS:** SwiftUI's `TextFieldLink`, which opens the system's text input: dictation, Scribble, or a keyboard where the watch has one. The placeholder is the prompt of the input.
+- **Wear OS:** the system's remote input, through `RemoteInputIntentHelper` of `androidx.wear:wear-input`: voice, a keyboard or emoji. The label is the title of the input and the placeholder its hint.
+
+The node is not for credentials: there is no secure or password form, and no password is typed on the watch. A row cannot hold an input.
+
+Store the text in the handler: the field shows the value the app holds.
+
+```js
+// run
+import { defineApp, WScreen, WInput, WText } from '@wearjs/ui'
+
+defineApp({
+  state: { note: '' },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Input',
+        body: [
+          WInput({
+            key: 'note',
+            label: 'Note',
+            placeholder: 'Add a note',
+            maxLength: 80,
+            value: state.note,
+            onChange: note => set({ note }),
+          }),
+          WText(state.note === '' ? 'No note' : state.note, { role: 'caption' }),
+        ],
+      }),
+  },
+}).start()
+// expect: Input
+```
+
 ## Laying out a screen
 
 Outside a layout node, each node takes the width of the screen, one under the other. A [row](#row) puts nodes side by side and a [stack](#stack) groups them top to bottom; both take names for their spacing and alignment and no sizes, so each renderer keeps its own type scale, spacing and scrolling.

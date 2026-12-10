@@ -20,7 +20,7 @@ const sent = ref<{ handlerId: string; after: number } | null>(null)
 const lastActionId = (): number =>
   snapshot.value.actions.reduce((max, action) => Math.max(max, action.id), 0)
 
-// A slider or stepper takes a typed number; the field starts at a suggestion.
+// A slider or stepper takes a typed number, an input typed text; the field starts at a suggestion.
 const typed = ref(props.details.action?.value ?? '')
 const problem = ref('')
 watch(
@@ -37,7 +37,9 @@ function trigger(): void {
     return
   }
   let command = action.command
-  if (action.input) {
+  if (action.text) {
+    command = { ...command, value: typed.value }
+  } else if (action.input) {
     const result = numberCommand(action, typed.value)
     if (!result.ok) {
       problem.value = result.message
@@ -118,6 +120,14 @@ const outcomeTone = computed(() =>
           type="text"
           inputmode="decimal"
           aria-label="Number to send"
+          @keydown.enter.prevent="trigger"
+        />
+        <input
+          v-else-if="details.action.text"
+          v-model="typed"
+          class="wd-input"
+          type="text"
+          aria-label="Text to send"
           @keydown.enter.prevent="trigger"
         />
         <button type="button" class="wd-btn wd-btn-primary" @click="trigger">

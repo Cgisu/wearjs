@@ -25,6 +25,22 @@ export interface PreviewWheel {
   wrap: boolean
 }
 
+/**
+ * The text field of an input node as the DOM mount drives it: Enter confirms
+ * the typed text and sends it once, as `inputText` of @wearjs/ui makes it;
+ * Escape, or leaving the field, puts the payload's value back without an
+ * action. The mount keeps the typed text across redraws while the field has
+ * the keyboard.
+ */
+export interface PreviewEntry {
+  /** Identifies the field across redraws: its payload path. */
+  id: string
+  handlerId: string
+  /** The payload's value, which the field shows at rest. */
+  payload: string
+  maxLength?: number
+}
+
 /** A small virtual element: enough to serialize to HTML or to build real DOM. */
 export interface PreviewNode {
   tag: string
@@ -40,6 +56,8 @@ export interface PreviewNode {
   keys?: Record<string, PreviewAction>
   /** A picker's wheel: the DOM mount turns it and sends its choice (`PreviewWheel`). */
   wheel?: PreviewWheel
+  /** An input's text field: the DOM mount sends its confirmed text (`PreviewEntry`). */
+  entry?: PreviewEntry
   /** Opens the surface of the picker at this payload path when clicked. */
   opens?: string
   /** Sends the choices of the open surface's wheels and closes it when clicked. */

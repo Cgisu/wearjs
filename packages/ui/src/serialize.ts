@@ -9,6 +9,7 @@ type ValueHandler = (value?: string) => void
 import { currentTheme } from './theme'
 import { reportRejection } from './rejections'
 import { parseStepValue, pickerRange, sliderRange, stepperRange } from './stepping'
+import { inputText } from './input-text'
 import type { StepRange } from './stepping'
 
 /**
@@ -221,6 +222,18 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
           node.onChange as (value: number) => void,
           pickerRange({ min: node.min as number, max: node.max as number, step: node.step }),
           'picker',
+          stable('onChange'),
+        ),
+      }
+    }
+    case 'input': {
+      const onText = node.onChange
+      const maxLength = node.maxLength
+      return {
+        ...node,
+        // The handler receives one line, cut to maxLength, whatever the renderer sent.
+        onChange: registry.register(
+          (value?: string) => onText(inputText(value ?? '', maxLength)),
           stable('onChange'),
         ),
       }

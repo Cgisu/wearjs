@@ -23,7 +23,7 @@ class RenderTreeParseTest {
     assertEquals(1, payload.version)
     assertTrue(payload.canGoBack)
     assertEquals("Home", payload.title)
-    assertEquals(14, payload.body.size)
+    assertEquals(15, payload.body.size)
     assertTrue(payload.nodes[0] is BodyNode.Text)
     assertTrue(payload.nodes[1] is BodyNode.Metric)
     assertTrue(payload.nodes[2] is BodyNode.ListView)
@@ -38,6 +38,12 @@ class RenderTreeParseTest {
     assertTrue(payload.nodes[11] is BodyNode.Slider)
     assertTrue(payload.nodes[12] is BodyNode.Stepper)
     assertTrue(payload.nodes[13] is BodyNode.Chip)
+    val input = payload.nodes[14] as BodyNode.Input
+    assertEquals("Easy pace", input.value)
+    assertEquals("Add a note", input.placeholder)
+    assertEquals("Note", input.label)
+    assertEquals(80, input.maxLength)
+    assertEquals("h7", input.onChange)
 
     val slider = payload.nodes[11] as BodyNode.Slider
     assertEquals(0.4, slider.value, 0.0)
@@ -111,6 +117,60 @@ class RenderTreeParseTest {
     assertEquals(false, chip.selected)
     assertNull(chip.icon)
     assertEquals(false, ((payload.nodes[4] as BodyNode.Card).nodes[0] as BodyNode.Chip).selected)
+    val input = payload.nodes[5] as BodyNode.Input
+    assertEquals("", input.value)
+    assertNull(input.placeholder)
+    assertNull(input.label)
+    assertNull(input.maxLength)
+    assertEquals("h6", input.onChange)
+  }
+
+  /** The text an input sends follows the table every renderer runs. */
+  @Test
+  fun inputTextsFollowTheSharedTable() {
+    val table = org.json.JSONArray(RenderTreeCases.inputTexts)
+    assertTrue(table.length() > 5)
+    for (index in 0 until table.length()) {
+      val entry = table.getJSONObject(index)
+      val maxLength = if (entry.isNull("maxLength")) null else entry.getInt("maxLength")
+      assertEquals(entry.getString("name"), entry.getString("sends"), inputText(entry.getString("text"), maxLength))
+    }
+  }
+
+  /**
+   * The result of the system's remote input reaches the input node the model
+   * noted at the launch: a confirmed text is sent once, with the handler and
+   * render of the latest payload, as inputText makes it; a cancel, a payload
+   * without the node, or a result without a launch sends nothing.
+   */
+  @Test
+  fun aConfirmedInputIsSentOnceAndACancelSendsNothing() {
+    fun screen(renderId: Int, withInput: Boolean = true) = parse(
+      "{\"version\": 1, \"canGoBack\": false, \"renderId\": $renderId, \"depth\": 0, \"screen\": {\"body\": [" +
+        (if (withInput) "{\"type\": \"input\", \"key\": \"note\", \"maxLength\": 4, \"value\": \"\", \"onChange\": \"k:note#onChange\"}" else "") +
+        "]}}"
+    )
+    val sent = mutableListOf<Triple<String, String?, Int?>>()
+    val model = RenderModel().apply { onAction = { id, value, render -> sent.add(Triple(id, value, render)) } }
+    model.update(screen(3))
+    model.beginInput(listOf("k:note"))
+    // A render while the input is open: the result goes with the latest one.
+    model.update(screen(4))
+    model.finishInput("Easy\npace")
+    assertEquals(listOf(Triple("k:note#onChange", "Easy", 4)), sent)
+    // A result without a launch sends nothing.
+    model.finishInput("again")
+    assertEquals(1, sent.size)
+    model.beginInput(listOf("k:note"))
+    model.finishInput(null)
+    assertEquals(1, sent.size)
+    model.beginInput(listOf("k:note"))
+    model.finishInput("")
+    assertEquals(Triple("k:note#onChange", "", 4), sent.last())
+    model.beginInput(listOf("k:note"))
+    model.update(screen(5, withInput = false))
+    model.finishInput("gone")
+    assertEquals(2, sent.size)
   }
 
   @Test

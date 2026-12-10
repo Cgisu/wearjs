@@ -5,6 +5,7 @@ import {
   divider,
   icon,
   image,
+  input,
   list,
   metric,
   picker,
@@ -50,6 +51,7 @@ describe('builders', () => {
         separator: n,
         body: [picker({ label: n, min: 0, max: 50, value: 42, onChange: noop })],
       }),
+      input({ value: n, placeholder: n, label: n, onChange: noop }),
     ]
     const tree = serializeScreen(screen({ title: n, body: nodes }), new HandlerRegistry())
     expect(validatePayload(renderPayload(tree, false, 1, 0))).toEqual([])
@@ -159,6 +161,7 @@ describe('builders', () => {
       chip: () => chip({ label: 'C', onTap: noop, key: 'k' }),
       picker: () => picker({ label: 'P', min: 0, max: 9, value: 1, onChange: noop, key: 'k' }),
       pickerGroup: () => pickerGroup({ label: 'G', body: [], key: 'k' }),
+      input: () => input({ value: '', onChange: noop, key: 'k' }),
     }
 
     it('is passed through by the builder of every body node type', () => {

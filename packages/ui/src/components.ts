@@ -5,6 +5,7 @@ import {
   divider,
   icon,
   image,
+  input,
   list,
   metric,
   picker,
@@ -94,6 +95,13 @@ export const WPicker = picker
  * with its own value and `onChange`. `label` names the value.
  */
 export const WPickerGroup = pickerGroup
+/**
+ * One line of text entered with the system's text input (dictation,
+ * Scribble or a keyboard on watchOS, voice, a keyboard or emoji on Wear OS).
+ * The field shows `value`, or `placeholder` while it is empty; `onChange`
+ * receives the text once the user confirms it. Not for passwords.
+ */
+export const WInput = input
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {

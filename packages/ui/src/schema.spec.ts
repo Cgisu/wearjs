@@ -7,6 +7,7 @@ import {
   divider,
   icon,
   image,
+  input,
   list,
   metric,
   picker,
@@ -37,6 +38,7 @@ import {
   validatePayload,
 } from './schema'
 import type { NodeSpec, Platform, PropSpec } from './schema'
+import { INPUT_MAX_LENGTH } from './input-text'
 
 const fixtureDir = path.join(__dirname, 'fixtures')
 const readFixture = (name: string): Record<string, any> =>
@@ -173,6 +175,14 @@ describe('golden fixtures', () => {
               picker({ key: 'h', label: 'Hours', min: 0, max: 23, value: 1, onChange: noop }),
               picker({ key: 'm', label: 'Minutes', min: 0, max: 59, value: 30, onChange: noop }),
             ],
+          }),
+          input({
+            key: 'note',
+            label: 'Note',
+            placeholder: 'Add a note',
+            maxLength: 80,
+            value: 'Easy pace',
+            onChange: noop,
           }),
         ],
       }),
@@ -740,6 +750,50 @@ describe('validatePayload', () => {
       expect(validatePayload(payload)).toEqual([
         'screen.body[0].body[0].type: a row cannot hold "picker"',
       ])
+    })
+  })
+
+  describe('inputs', () => {
+    const problems = (props: Record<string, unknown>): string[] => {
+      const payload = valid()
+      payload.screen.body = [{ type: 'input', onChange: 'h1', ...props }]
+      return validatePayload(payload)
+    }
+
+    it('accepts an empty value, a value inside maxLength, and every optional prop', () => {
+      expect(problems({ value: '' })).toEqual([])
+      expect(problems({ value: 'abc', maxLength: 3, label: 'L', placeholder: 'P' })).toEqual([])
+    })
+
+    it.each([
+      [{ value: 'a\nb' }, 'screen.body[0].value: holds a line break; an input holds one line'],
+      [{ value: 'a\u2028b' }, 'screen.body[0].value: holds a line break; an input holds one line'],
+      [
+        { value: 'abcd', maxLength: 3 },
+        'screen.body[0].value: 4 characters, more than maxLength 3',
+      ],
+      [{ value: '', maxLength: 0 }, 'screen.body[0].maxLength: 0 is outside 1..1000'],
+      [{ value: '', maxLength: 1001 }, 'screen.body[0].maxLength: 1001 is outside 1..1000'],
+      [{ value: '', maxLength: 2.5 }, 'screen.body[0].maxLength: expected a whole number, got 2.5'],
+      [{}, 'screen.body[0].value: required'],
+      [{ value: '', secure: true, kind: 'number' }, undefined],
+    ])('reports %j', (props, message) => {
+      expect(problems(props)).toEqual(message === undefined ? [] : [message])
+    })
+
+    it('reports an input in a row as a node the row cannot hold', () => {
+      const payload = valid()
+      payload.screen.body = [{ type: 'row', body: [{ type: 'input', value: '', onChange: 'h1' }] }]
+      expect(validatePayload(payload)).toEqual([
+        'screen.body[0].body[0].type: a row cannot hold "input"',
+      ])
+    })
+
+    it('offers no secure or password form', () => {
+      expect(Object.keys(NODE_SPECS.input.props).sort()).toEqual(
+        ['label', 'maxLength', 'onChange', 'placeholder', 'value'].sort(),
+      )
+      expect(NODE_SPECS.input.props.maxLength.range).toEqual([1, INPUT_MAX_LENGTH])
     })
   })
 

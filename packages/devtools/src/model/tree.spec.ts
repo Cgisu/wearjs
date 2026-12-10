@@ -63,13 +63,14 @@ describe('outline of all-nodes.json', () => {
     walk(renderPreview(allNodes, { skin: 'watchos' }))
     const mine = new Map(
       flatten(tree)
-        // A slider or stepper is operated by the buttons inside it, and a picker by
-        // its wheel, which the preview draws without a path; the inspector reaches
-        // them through their Change control and the rows of the options.
+        // A slider or stepper is operated by the buttons inside it, a picker by
+        // its wheel, which the preview draws without a path, and an input by its
+        // text field; the inspector reaches them through their Change control and
+        // the rows of the options.
         .filter(
           node =>
             node.action &&
-            ['slider', 'stepper', 'picker', PICKER_OPTION_TYPE].indexOf(node.type) < 0,
+            ['slider', 'stepper', 'picker', 'input', PICKER_OPTION_TYPE].indexOf(node.type) < 0,
         )
         .map(node => [
           node.path,
@@ -170,6 +171,7 @@ describe('outline of all-nodes.json', () => {
       'body.k:minutes',
       'body.k:time.body.k:h',
       'body.k:time.body.k:m',
+      'body.k:note',
     ])
   })
 
@@ -305,6 +307,7 @@ describe('schema coverage', () => {
     expect(handlers.sort()).toEqual([
       'button',
       'chip',
+      'input',
       'list',
       'picker',
       'slider',

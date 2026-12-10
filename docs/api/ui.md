@@ -6,11 +6,11 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 ## Contents
 
-- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WPickerGroup`](#wpickergroup), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
+- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`inputText`](#inputtext), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WInput`](#winput), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WPickerGroup`](#wpickergroup), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
-- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`INPUT_MAX_LENGTH`](#input_max_length), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredInput`](#authoredinput), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`InputNode`](#inputnode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextChangeHandler`](#textchangehandler), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -82,6 +82,18 @@ function indexOfValue(range: StepRange, value: number): number
 ```
 
 The index nearest to `value`, kept inside the bounds.
+
+### `inputText`
+
+```ts
+function inputText(text: string, maxLength?: number): string
+```
+
+The confirmed `text` as one line of at most `maxLength` UTF-16 code units:
+each line break becomes a space, and the text is cut to `maxLength` units,
+one unit less where the cut would split a character of two units (a
+surrogate pair). A `maxLength` that is not a whole number of at least 1
+sets no limit.
 
 ### `parseDecimal`
 
@@ -215,6 +227,25 @@ function WImage(props: {
 A picture bundled with the app: `src` is `assets/<file>` relative to the app
 directory. The component does not check `src`; `validatePayload` does, and
 the shells check it again before opening a file.
+
+### `WInput`
+
+```ts
+function WInput(props: {
+  value: string
+  placeholder?: string
+  label?: string
+  maxLength?: number
+  onChange: TextChangeHandler
+  key?: string
+  dimmed?: 'hide'
+}): AuthoredInput
+```
+
+One line of text entered with the system's text input (dictation,
+Scribble or a keyboard on watchOS, voice, a keyboard or emoji on Wear OS).
+The field shows `value`, or `placeholder` while it is empty; `onChange`
+receives the text once the user confirms it. Not for passwords.
 
 ### `WList`
 
@@ -501,6 +532,14 @@ const IMAGE_FITS: readonly ['contain', 'cover']
 
 How an image fills its box when a `height` is set.
 
+### `INPUT_MAX_LENGTH`
+
+```ts
+const INPUT_MAX_LENGTH = 1000
+```
+
+The largest `maxLength` of an input node.
+
 ### `MAX_SNAPSHOT_BYTES`
 
 ```ts
@@ -655,6 +694,16 @@ interface AuthoredChip extends Omit<ChipNode, 'onTap'> {
   onTap: TapHandler
 }
 ```
+
+### `AuthoredInput`
+
+```ts
+interface AuthoredInput extends Omit<InputNode, 'onChange'> {
+  onChange: TextChangeHandler
+}
+```
+
+An input with its handler, which receives the confirmed text.
 
 ### `AuthoredList`
 
@@ -887,6 +936,37 @@ images are not supported.
 - `height`: Height in points (dp), 16 to 200; without it the image takes its own aspect ratio.
 - `fit`: Meaningful with `height`; `contain` when omitted.
 - `radius`: Corner radius in points (dp), 0 to 32; 0 when omitted.
+
+### `InputNode`
+
+```ts
+interface InputNode extends NodeBase {
+  type: 'input'
+  value: string
+  placeholder?: string
+  label?: string
+  maxLength?: number
+  onChange: string
+}
+```
+
+One line of text the user enters with the system's own text input: on
+watchOS the text input of the system (dictation, Scribble, or a keyboard
+where the watch has one), on Wear OS the system's remote input (voice, a
+keyboard, emoji). The field shows `value`, or `placeholder` while the value
+is empty, and a tap opens the system input. The handler receives the text
+once the user confirms it, never per keystroke; a cancelled input sends
+nothing. There is no secure or password form: no password is typed on the
+watch, so the node is not for credentials.
+
+- `value`: The text the field holds, one line; empty for none.
+- `placeholder`: Shown while the value is empty, and as the prompt of the system input.
+- `label`: Names the value: shown above it and read by assistive technology.
+- `maxLength`: The most UTF-16 code units (JavaScript string length) the text holds, 1
+  to 1000. The confirmed text is cut to it, never inside a character of two
+  units. No limit when omitted.
+- `onChange`: Handler id; native sends the confirmed text, one action per confirm, with
+  each line break turned into a space and the text cut to `maxLength`.
 
 ### `ListItem`
 
@@ -1339,6 +1419,7 @@ type AuthoredBodyNode =
   | AuthoredChip
   | AuthoredPicker
   | AuthoredPickerGroup
+  | AuthoredInput
 ```
 
 ### `BodyNode`
@@ -1364,6 +1445,7 @@ type BodyNode =
   | ChipNode
   | PickerNode
   | PickerGroupNode
+  | InputNode
 ```
 
 ### `ButtonRole`
@@ -1571,6 +1653,14 @@ A state change: the changed keys, or a function of the current state that return
 ```ts
 type TapHandler = () => void
 ```
+
+### `TextChangeHandler`
+
+```ts
+type TextChangeHandler = (text: string) => void
+```
+
+Receives the text the user confirmed in an input: one line, cut to the input's `maxLength`.
 
 ### `TextRole`
 

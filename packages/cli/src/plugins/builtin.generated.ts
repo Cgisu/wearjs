@@ -278,7 +278,7 @@ export const BUILTIN_DESCRIPTORS = {
         {
           key: 'buttons',
           description:
-            "Presses of the watch's multifunction buttons through @wearjs/plugin-buttons, while the script listens. On Wear OS it adds androidx.wear:wear-input; watchOS gives apps no hardware buttons.",
+            "Presses of the watch's multifunction buttons through @wearjs/plugin-buttons, while the script listens. On Wear OS it reads the buttons with androidx.wear:wear-input, which every Wear OS shell declares; watchOS gives apps no hardware buttons.",
         },
       ],
       js: {

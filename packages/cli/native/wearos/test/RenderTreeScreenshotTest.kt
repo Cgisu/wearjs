@@ -122,6 +122,10 @@ abstract class RenderTreeScreenshotTest(private val shape: String) {
   @Test
   fun pickerGroupSurface() = capture("picker-group-surface", PICKERS) { it.openSurface(listOf("k:time")) }
 
+  /** An input with a label and a value, one with its placeholder, and one without a label. */
+  @Test
+  fun inputs() = capture("inputs", INPUTS)
+
   @Test
   fun fallbacks() = capture("fallbacks", FALLBACKS)
 
@@ -189,6 +193,10 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
 
   @Test
   fun rightToLeftText() = capture("rtl-text", RTL_TEXT, direction = LayoutDirection.Rtl)
+
+  /** Inputs on a right-to-left screen: a Hebrew label and value, a Hebrew placeholder, and an English value. */
+  @Test
+  fun rightToLeftInputs() = capture("rtl-inputs", RTL_INPUTS, direction = LayoutDirection.Rtl)
 
   /** An English paragraph aligns to its own start in a right-to-left layout; two lines align with the layout. */
   @Test
@@ -404,6 +412,26 @@ private val PICKERS = screen(
     {"type": "picker", "key": "m", "label": "Minutes", "min": 0, "max": 59, "minDigits": 2, "value": "25", "onChange": "k:time/m#onChange"},
     {"type": "picker", "key": "s", "label": "Seconds", "min": 0, "max": 59, "minDigits": 2, "value": "0", "onChange": "k:time/s#onChange"}
   ]}
+  """,
+)
+
+/** An input filled, one empty with its placeholder, and one without a label. */
+private val INPUTS = screen(
+  null,
+  """
+  {"type": "input", "key": "note", "label": "Note", "placeholder": "Add a note", "value": "Easy pace, then strides", "onChange": "k:note#onChange"},
+  {"type": "input", "key": "route", "label": "Route", "placeholder": "Name the route", "value": "", "onChange": "k:route#onChange"},
+  {"type": "input", "key": "tag", "placeholder": "Add a tag", "value": "", "onChange": "k:tag#onChange"}
+  """,
+)
+
+/** Inputs on a right-to-left screen: a Hebrew label and value, a Hebrew placeholder, an English value. */
+private val RTL_INPUTS = screen(
+  null,
+  """
+  {"type": "input", "key": "note", "label": "\u05d4\u05e2\u05e8\u05d4", "value": "\u05e7\u05e6\u05d1 \u05e7\u05dc", "onChange": "k:note#onChange"},
+  {"type": "input", "key": "route", "label": "\u05de\u05e1\u05dc\u05d5\u05dc", "placeholder": "\u05e9\u05dd \u05d4\u05de\u05e1\u05dc\u05d5\u05dc", "value": "", "onChange": "k:route#onChange"},
+  {"type": "input", "key": "tag", "label": "\u05ea\u05d2", "value": "Tempo run", "onChange": "k:tag#onChange"}
   """,
 )
 

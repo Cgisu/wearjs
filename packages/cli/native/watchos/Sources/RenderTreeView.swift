@@ -831,6 +831,46 @@ private struct PickerField: View {
   }
 }
 
+/// The field of an input node: SwiftUI's TextFieldLink (watchOS 9.0+), "a
+/// control that requests text input from the user when pressed"
+/// (developer.apple.com/documentation/swiftui/textfieldlink). A tap opens the
+/// system's text input: dictation, Scribble, or a keyboard where the watch has
+/// one (support.apple.com/guide/watch/apdaf7837856/watchos), with the
+/// placeholder as its prompt. Its onSubmit runs "when text input has been
+/// accepted and dismissed", so the field sends one action per confirm, with
+/// the text as `inputText` makes it; the system's input has no length limit
+/// of its own. The field shows the label above the value, or the placeholder
+/// in the secondary style while the value is empty, at most two lines of it.
+/// VoiceOver reads the label, or the placeholder without one, as the name and
+/// the value as the value.
+private struct InputField: View {
+  let value: String
+  let placeholder: String?
+  let label: String?
+  let send: (String) -> Void
+
+  var body: some View {
+    TextFieldLink(prompt: placeholder.map { Text($0) }) {
+      VStack(alignment: .leading, spacing: 1) {
+        if let label = label {
+          Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        if value.isEmpty {
+          Text(placeholder ?? "").foregroundStyle(.secondary).lineLimit(2)
+        } else {
+          Text(value).fontWeight(.semibold).lineLimit(2)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    } onSubmit: { text in
+      send(text)
+    }
+    .accessibilityIdentifier("wear-input:" + (label ?? placeholder ?? ""))
+    .accessibilityLabel(label ?? placeholder ?? "")
+    .accessibilityValue(value)
+  }
+}
+
 /// A picker group in the screen: one field with the group's label and the
 /// value each picker shows, joined by the separator (a space without one; a
 /// picker without values keeps its place with an empty part), and under it
@@ -1197,7 +1237,7 @@ private struct ParagraphLayout: Layout {
 /// True when a node, or a node inside it, sends actions.
 private func sendsActions(_ node: BodyNode) -> Bool {
   switch node {
-  case .list, .button, .toggle, .slider, .stepper, .chip, .picker: return true
+  case .list, .button, .toggle, .slider, .stepper, .chip, .picker, .input: return true
   case let .card(children), let .stack(children, _, _), let .row(children, _, _, _),
     let .pickerGroup(_, _, children):
     return children.contains { sendsActions($0.node) }
@@ -1584,6 +1624,10 @@ private struct NodeView: View {
     case let .pickerGroup(label, separator, children):
       PickerGroupField(
         label: label, separator: separator, children: children, model: model, renderId: renderId)
+    case let .input(value, placeholder, label, maxLength, onChange):
+      InputField(
+        value: value, placeholder: placeholder, label: label,
+        send: { model.send(handlerId: onChange, value: inputText($0, maxLength: maxLength), renderId: renderId) })
     case let .unknown(type):
       Text("unsupported: \(type)").font(.caption2).foregroundStyle(.secondary)
     }

@@ -651,6 +651,49 @@ export const NODE_SPECS = {
         'One field with the label and the values; a tap opens the pickers together on a surface of their own, the row of pickers centred and the first one selected, and its confirm button sends one action for each picker whose value changed.',
     },
   },
+  input: {
+    summary:
+      "One line of text entered with the system's text input; the handler receives the text once the user confirms it. Not for passwords: there is no secure form.",
+    builder: 'input',
+    component: 'WInput',
+    interactive: true,
+    container: false,
+    props: {
+      value: {
+        kind: 'string',
+        required: true,
+        doc: 'The text the field holds, one line without a line break and at most maxLength long; empty for none.',
+      },
+      placeholder: {
+        kind: 'string',
+        required: false,
+        doc: 'Shown in a muted colour while the value is empty, and as the prompt of the system input.',
+      },
+      label: {
+        kind: 'string',
+        required: false,
+        doc: 'Names the value: shown above it and read by VoiceOver and TalkBack. Without it the placeholder names the field.',
+      },
+      maxLength: {
+        kind: 'number',
+        required: false,
+        integer: true,
+        range: [1, 1000],
+        doc: 'The most UTF-16 code units (JavaScript string length) the text holds. Neither platform limits its system input, so the confirmed text is cut to it, never inside a character of two units. No limit when omitted.',
+      },
+      onChange: {
+        kind: 'handler',
+        required: true,
+        doc: 'Handler id sent once per confirm with the confirmed text as the action value, each line break turned into a space and the text cut to maxLength; an empty confirm sends the empty string and a cancelled input sends nothing. The registry applies the same rule before the handler runs. The component takes a function that receives the text.',
+      },
+    },
+    differences: {
+      watchos:
+        "A field with the label and the value or the placeholder; a tap opens the system's text input (dictation, Scribble, or a keyboard where the watch has one) through SwiftUI's TextFieldLink, with the placeholder as its prompt.",
+      wearos:
+        "A field with the label and the value or the placeholder; a tap opens the system's remote input (voice, a keyboard, emoji) through RemoteInputIntentHelper, with the label as its title and the placeholder as its hint, each standing in for the other.",
+    },
+  },
 } as const satisfies Record<string, NodeSpec>
 
 export type NodeTypeName = keyof typeof NODE_SPECS
@@ -726,7 +769,7 @@ export const ACTION_SPEC = {
   value: {
     kind: 'string',
     required: false,
-    doc: 'Action value, always a string: for example the selected row id, the new toggle state (true or false) or the new number of a slider or stepper as plain decimal text.',
+    doc: 'Action value, always a string: for example the selected row id, the new toggle state (true or false), the new number of a slider or stepper as plain decimal text, or the text confirmed in an input.',
   },
   renderId: {
     kind: 'number',

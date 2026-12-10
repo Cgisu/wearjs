@@ -195,7 +195,9 @@ describe('the picker on watchOS', () => {
   })
 
   it('keeps a stack or a row that holds a picker as separate elements for VoiceOver', () => {
-    expect(swiftView).toContain('case .list, .button, .toggle, .slider, .stepper, .chip, .picker:')
+    expect(swiftView).toContain(
+      'case .list, .button, .toggle, .slider, .stepper, .chip, .picker, .input:',
+    )
   })
 })
 
@@ -265,7 +267,7 @@ describe('the picker on Wear OS', () => {
 
   it('keeps a stack or a row that holds a picker as separate elements for TalkBack', () => {
     expect(kotlinScreen).toContain(
-      'is BodyNode.Stepper, is BodyNode.Chip, is BodyNode.Picker -> true',
+      'is BodyNode.Stepper, is BodyNode.Chip, is BodyNode.Picker, is BodyNode.Input -> true',
     )
   })
 })

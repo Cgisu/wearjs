@@ -149,7 +149,7 @@ describe('Wear OS controls', () => {
     expect(kotlinTests).toContain('"type": "slider"')
     expect(kotlinTests).toContain('"type": "stepper"')
     expect(kotlinTests).toContain('"type": "chip"')
-    expect(kotlinTests).toContain('assertEquals(14, payload.body.size)')
+    expect(kotlinTests).toContain('assertEquals(15, payload.body.size)')
     expect(kotlinTests).toContain('fun gridValuesAreSentWithoutDrift()')
     expect(kotlinTests).toContain('fun sliderGridCountsStepsWithTolerance()')
     expect(kotlinTests).toContain('fun stepperGridAnchorsAtMinOrAtTheValue()')

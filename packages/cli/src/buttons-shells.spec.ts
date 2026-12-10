@@ -40,7 +40,8 @@ describe('buttons capability off', () => {
   it.each([[undefined], [{ buttons: false }]])('generates nothing for it (%p)', caps => {
     const wearos = generate('wearos', caps)
     expect(wearos.filter(f => /WearButtons/.test(f.path))).toEqual([])
-    expect(text(wearos, 'app/build.gradle')).not.toContain('wear-input')
+    // The shell declares wear-input itself, for the input node.
+    expect(text(wearos, 'app/build.gradle').match(/androidx\.wear:wear-input:/g)).toHaveLength(1)
     const runtime = text(wearos, 'WearRuntime.kt')
     expect(runtime).not.toContain('Buttons')
     expect(text(wearos, 'WearPlugins.kt')).not.toContain('Buttons')
@@ -62,14 +63,14 @@ describe('buttons capability off', () => {
 describe('buttons capability on, Wear OS', () => {
   const files = generate('wearos', { buttons: true })
 
-  it('adds the sources, the JVM test and wear-input', () => {
+  it('adds the sources and the JVM test, and wear-input stays declared once', () => {
     for (const name of ['WearButtonsPlugin.kt', 'WearButtonsModel.kt', 'WearButtonsSource.kt']) {
       expect(files.some(f => f.path === SRC + name)).toBe(true)
     }
     expect(files.some(f => f.path === `${TESTS}WearButtonsModelTest.kt`)).toBe(true)
-    expect(text(files, 'app/build.gradle')).toContain(
-      "implementation 'androidx.wear:wear-input:1.2.0'",
-    )
+    const gradle = text(files, 'app/build.gradle')
+    expect(gradle).toContain("implementation 'androidx.wear:wear-input:1.2.0'")
+    expect(gradle.match(/androidx\.wear:wear-input:/g)).toHaveLength(1)
   })
 
   it('registers the handler from its own file and detaches it with the activity', () => {

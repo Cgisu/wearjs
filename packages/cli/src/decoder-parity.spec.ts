@@ -25,11 +25,22 @@ const RENAMED: Record<string, string> = {
   malformedJsonParsesToNull: 'malformedJsonThrows',
 }
 
+/**
+ * Kotlin tests of the render model with no watchOS step to test, with the reason.
+ */
+const KOTLIN_ONLY: Record<string, string> = {
+  // The Wear OS model holds the open input until the system's result comes
+  // back; on watchOS, TextFieldLink's onSubmit sends the text itself.
+  aConfirmedInputIsSentOnceAndACancelSendsNothing: 'the remote input result',
+}
+
 const kotlin = renderTreeParseTestKt('com.example.app')
 const swift = renderTreeDecodeTestsSwift
 const kotlinCases = renderTreeCasesKt('com.example.app')
 const swiftCases = renderTreeCasesSwift()
-const kotlinTests = [...kotlin.matchAll(/@Test\n {2}fun (\w+)\(/g)].map(match => match[1])
+const kotlinTests = [...kotlin.matchAll(/@Test\n {2}fun (\w+)\(/g)]
+  .map(match => match[1])
+  .filter(name => !(name in KOTLIN_ONLY))
 const swiftTests = [...swift.matchAll(/^ {2}func (test\w+)\(/gm)].map(match => match[1])
 const swiftName = (kotlinName: string): string => {
   const name = RENAMED[kotlinName] ?? kotlinName
@@ -41,6 +52,7 @@ describe('decoder parity between the watchOS and Wear OS shells', () => {
   it('has a Swift test for every Kotlin parser test', () => {
     expect(kotlinTests.length).toBeGreaterThan(15)
     expect(swiftTests).toEqual(kotlinTests.map(swiftName))
+    for (const name of Object.keys(KOTLIN_ONLY)) expect(kotlin).toContain(`fun ${name}()`)
   })
 
   it('embeds every shared payload in both case files, under the same name', () => {

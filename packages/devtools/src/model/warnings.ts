@@ -129,7 +129,9 @@ export function nodeWarnings(node: TreeNode): NodeWarning[] {
     }
   }
   const label = specs.get('label')
-  if (reference.interactive && label?.kind === 'string' && blank(node.props.label)) {
+  // An input without a label is named by its placeholder.
+  const named = node.type === 'input' && !blank(node.props.placeholder)
+  if (reference.interactive && label?.kind === 'string' && blank(node.props.label) && !named) {
     warnings.push({
       kind: 'accessibility',
       prop: 'label',

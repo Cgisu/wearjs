@@ -28,7 +28,6 @@ export const LIST_ORDER = {
     'health',
     'location',
     'phoneLink',
-    'buttons',
     'sessions',
     'signIn',
     'attestation',

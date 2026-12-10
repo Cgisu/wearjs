@@ -47,6 +47,8 @@ export interface NodeAction {
   readonly value?: string
   /** Present when the control takes a typed number: its bounds and step. */
   readonly input?: NumberInput
+  /** True when the control takes typed text: an input node, which sends the text as written. */
+  readonly text?: boolean
   readonly command: DispatchActionCommand
 }
 

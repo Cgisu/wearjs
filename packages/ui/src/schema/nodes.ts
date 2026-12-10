@@ -374,6 +374,37 @@ export interface PickerGroupNode extends NodeBase {
   body: BodyNode[]
 }
 
+/**
+ * One line of text the user enters with the system's own text input: on
+ * watchOS the text input of the system (dictation, Scribble, or a keyboard
+ * where the watch has one), on Wear OS the system's remote input (voice, a
+ * keyboard, emoji). The field shows `value`, or `placeholder` while the value
+ * is empty, and a tap opens the system input. The handler receives the text
+ * once the user confirms it, never per keystroke; a cancelled input sends
+ * nothing. There is no secure or password form: no password is typed on the
+ * watch, so the node is not for credentials.
+ */
+export interface InputNode extends NodeBase {
+  type: 'input'
+  /** The text the field holds, one line; empty for none. */
+  value: string
+  /** Shown while the value is empty, and as the prompt of the system input. */
+  placeholder?: string
+  /** Names the value: shown above it and read by assistive technology. */
+  label?: string
+  /**
+   * The most UTF-16 code units (JavaScript string length) the text holds, 1
+   * to 1000. The confirmed text is cut to it, never inside a character of two
+   * units. No limit when omitted.
+   */
+  maxLength?: number
+  /**
+   * Handler id; native sends the confirmed text, one action per confirm, with
+   * each line break turned into a space and the text cut to `maxLength`.
+   */
+  onChange: string
+}
+
 export type BodyNode =
   | TextNode
   | MetricNode
@@ -394,6 +425,7 @@ export type BodyNode =
   | ChipNode
   | PickerNode
   | PickerGroupNode
+  | InputNode
 
 export interface ScreenNode {
   type: 'screen'

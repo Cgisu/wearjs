@@ -1,6 +1,17 @@
 package wearjs.shell
 
+import android.app.Activity
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
+import androidx.wear.input.RemoteInputIntentHelper
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -177,5 +188,131 @@ class PickerSurfaceTest {
     show(payload("7", renderId = 5, withField = false))
     assertNull(model.surface.value)
     assertTrue(sent.isEmpty())
+  }
+}
+
+/**
+ * The input field on a screen drawn from a payload, without the app's script.
+ * The system's remote input is answered by a registry of the test's own, as
+ * the activity result testing guidance does
+ * (developer.android.com/training/basics/intents/result#test): the field
+ * launches the intent of RemoteInputIntentHelper, a confirmed text is sent
+ * once with the handler and render of the latest payload, an empty confirm
+ * sends the empty text, and a cancel, or a payload without the field, sends
+ * nothing. Actions are read from the model.
+ */
+@RunWith(AndroidJUnit4::class)
+class InputFieldTest {
+
+  @get:Rule
+  val compose = createAndroidComposeRule<ComponentActivity>()
+
+  private val sent = mutableListOf<Triple<String, String?, Int?>>()
+  private val model = RenderModel().apply { onAction = { id, value, render -> sent.add(Triple(id, value, render)) } }
+
+  /** The intents the field launched, and the request code of the latest one. */
+  private val launched = mutableListOf<Intent>()
+  private var request: Int? = null
+
+  private val registry = object : ActivityResultRegistry() {
+    override fun <I, O> onLaunch(
+      requestCode: Int,
+      contract: ActivityResultContract<I, O>,
+      input: I,
+      options: ActivityOptionsCompat?,
+    ) {
+      launched.add(input as Intent)
+      request = requestCode
+    }
+  }
+
+  private val owner = object : ActivityResultRegistryOwner {
+    override val activityResultRegistry: ActivityResultRegistry = registry
+  }
+
+  /** Answers the open input as the system's remote input does: with [code] and, for a text, its result. */
+  private fun answer(code: Int, text: String?) {
+    val data = text?.let { value ->
+      Intent().also { intent ->
+        RemoteInput.addResultsToIntent(
+          arrayOf(RemoteInput.Builder(TextEntry.RESULT_KEY).build()),
+          intent,
+          Bundle().apply { putCharSequence(TextEntry.RESULT_KEY, value) },
+        )
+      }
+    }
+    val open = request ?: error("no input is open")
+    compose.runOnUiThread { registry.dispatchResult(open, code, data) }
+    compose.waitForIdle()
+  }
+
+  private fun payload(renderId: Int, withField: Boolean = true): String {
+    val field = """{"type": "input", "key": "note", "label": "Note", "placeholder": "Add a note",
+      "maxLength": 20, "value": "", "onChange": "k:note#onChange"},"""
+    return """{
+      "version": 1, "canGoBack": false, "renderId": $renderId, "depth": 0,
+      "screen": {"title": "Run", "body": [
+        ${if (withField) field else ""}
+        {"type": "text", "value": "Rest"}
+      ]}
+    }"""
+  }
+
+  private fun show(json: String) {
+    compose.runOnUiThread { model.update(RenderPayload.parse(json)!!) }
+    compose.waitForIdle()
+  }
+
+  @Before
+  fun openTheInput() {
+    compose.setContent {
+      CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { RenderTreeScreen(model) }
+    }
+    show(payload(renderId = 3))
+    compose.onNodeWithTag("wear-input:Note").performClick()
+    compose.waitForIdle()
+    assertEquals(1, launched.size)
+  }
+
+  @Test
+  fun theFieldLaunchesTheSystemRemoteInput() {
+    val intent = launched[0]
+    assertTrue(RemoteInputIntentHelper.isActionRemoteInput(intent))
+    val inputs = RemoteInputIntentHelper.getRemoteInputsExtra(intent) ?: emptyList()
+    assertEquals(1, inputs.size)
+    assertEquals(TextEntry.RESULT_KEY, inputs[0].resultKey)
+    assertEquals("Add a note", inputs[0].label)
+    assertTrue(inputs[0].allowFreeFormInput)
+    assertEquals("Note", RemoteInputIntentHelper.getTitleExtra(intent))
+  }
+
+  @Test
+  fun aConfirmedTextIsSentOnceAsOneLine() {
+    answer(Activity.RESULT_OK, "Easy\npace")
+    assertEquals(listOf(Triple("k:note#onChange", "Easy pace", 3)), sent)
+  }
+
+  @Test
+  fun anEmptyConfirmSendsTheEmptyText() {
+    answer(Activity.RESULT_OK, "")
+    assertEquals(listOf(Triple("k:note#onChange", "", 3)), sent)
+  }
+
+  @Test
+  fun aCancelSendsNothing() {
+    answer(Activity.RESULT_CANCELED, null)
+    assertTrue(sent.isEmpty())
+  }
+
+  @Test
+  fun aTextGoesWithTheLatestRenderAndNotToAScreenWithoutTheField() {
+    show(payload(renderId = 4))
+    answer(Activity.RESULT_OK, "Tempo")
+    assertEquals(listOf(Triple("k:note#onChange", "Tempo", 4)), sent)
+    compose.onNodeWithTag("wear-input:Note").performClick()
+    compose.waitForIdle()
+    show(payload(renderId = 5, withField = false))
+    answer(Activity.RESULT_OK, "Gone")
+    assertEquals(1, sent.size)
   }
 }

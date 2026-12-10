@@ -99,9 +99,10 @@ class Stops {
 
 /**
  * Starting numbers that make a fresh snippet valid: the upper bound and the step of
- * a slider or stepper must not equal the lower bound, so they start at 1 and 0.1.
+ * a slider or stepper must not equal the lower bound, so they start at 1 and 0.1,
+ * and an input's maxLength must hold its starting value.
  */
-const NUMBER_STARTS: Readonly<Record<string, string>> = { max: '1', step: '0.1' }
+const NUMBER_STARTS: Readonly<Record<string, string>> = { max: '1', step: '0.1', maxLength: '100' }
 
 /**
  * Props a snippet leaves out, by builder: a picker takes either options or a

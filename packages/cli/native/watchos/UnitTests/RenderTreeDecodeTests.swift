@@ -14,7 +14,7 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertTrue(payload.canGoBack)
     XCTAssertEqual(payload.screen.title, "Home")
     let body = payload.screen.body.map { $0.node }
-    XCTAssertEqual(body.count, 14)
+    XCTAssertEqual(body.count, 15)
 
     guard case let .text(value, _, color) = body[0] else { return XCTFail("text") }
     XCTAssertEqual(value, "hi")
@@ -84,6 +84,14 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(selected, true)
     XCTAssertEqual(chipIcon, "heart")
     XCTAssertEqual(chipTap, "h6")
+
+    guard case let .input(inputValue, placeholder, inputLabel, maxLength, inputChange) = body[14]
+    else { return XCTFail("input") }
+    XCTAssertEqual(inputValue, "Easy pace")
+    XCTAssertEqual(placeholder, "Add a note")
+    XCTAssertEqual(inputLabel, "Note")
+    XCTAssertEqual(maxLength, 80)
+    XCTAssertEqual(inputChange, "h7")
   }
 
   func testControlPropsAreOptionalAndAMissingBoundStaysNull() throws {
@@ -111,6 +119,23 @@ final class RenderTreeDecodeTests: XCTestCase {
     guard case let .card(cardBody) = body[4], case let .chip(_, nestedSelected, _, _) = cardBody[0].node
     else { return XCTFail("card chip") }
     XCTAssertEqual(nestedSelected, false)
+    guard case let .input(value, placeholder, label, maxLength, onChange) = body[5] else {
+      return XCTFail("input")
+    }
+    XCTAssertEqual(value, "")
+    XCTAssertNil(placeholder)
+    XCTAssertNil(label)
+    XCTAssertNil(maxLength)
+    XCTAssertEqual(onChange, "h6")
+  }
+
+  /// The text an input sends follows the table every renderer runs.
+  func testInputTextsFollowTheSharedTable() throws {
+    let table = try JSONDecoder().decode([InputTextCase].self, from: Data(RenderTreeCases.inputTexts.utf8))
+    XCTAssertGreaterThan(table.count, 5)
+    for entry in table {
+      XCTAssertEqual(inputText(entry.text, maxLength: entry.maxLength), entry.sends, entry.name)
+    }
   }
 
   func testSliderGridCountsStepsWithTolerance() {
@@ -606,6 +631,13 @@ final class RenderTreeDecodeTests: XCTestCase {
           column.sends(resting: triple[0] as! Int, payload: triple[1] as! String), triple[2] as? String, name)
       }
     }
+  }
+
+  private struct InputTextCase: Decodable {
+    let name: String
+    let text: String
+    let maxLength: Int?
+    let sends: String
   }
 
   private struct RowPlanCase: Decodable {

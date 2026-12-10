@@ -10,6 +10,7 @@ export type {
   AuthoredChip,
   AuthoredPicker,
   AuthoredPickerGroup,
+  AuthoredInput,
   AuthoredStack,
   AuthoredRow,
   SelectHandler,
@@ -17,6 +18,7 @@ export type {
   ChangeHandler,
   NumberChangeHandler,
   OptionChangeHandler,
+  TextChangeHandler,
   PickerProps,
 } from './builders'
 export {
@@ -31,6 +33,7 @@ export {
   valueAtIndex,
 } from './stepping'
 export type { StepRange } from './stepping'
+export { INPUT_MAX_LENGTH, inputText } from './input-text'
 export {
   WScreen,
   WText,
@@ -52,6 +55,7 @@ export {
   WChip,
   WPicker,
   WPickerGroup,
+  WInput,
   defineGlance,
 } from './components'
 export type { GlanceOptions } from './components'
