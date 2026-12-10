@@ -2,8 +2,8 @@
  * wearx — explicit, selector-based global state for wear.js apps.
  *
  * No Proxy: state is a plain object, `setState` merges and
- * notifies, `select` reads a slice (and registers the store with the active
- * render so the screen re-renders when that store changes). Computed values
+ * notifies, `select` reads a slice (and records it with the active render,
+ * so the screen re-renders when a value it read changes). Computed values
  * are lazy ES5 getters, so everything runs on the most constrained engine
  * wear.js targets.
  */
@@ -41,7 +41,11 @@ export interface WearxStore<S extends object> {
   getState(): Readonly<S>
   /** Merge a partial (or updater) into state and notify subscribers. */
   setState: SetState<S>
-  /** Read a slice; during a render it also subscribes the screen to changes. */
+  /**
+   * Read a slice. During a render the selector and its value are recorded,
+   * and the screen renders again when the selector returns another value
+   * (by `Object.is`) after a write.
+   */
   select<R>(selector: (state: Readonly<S>) => R): R
   /**
    * Run a side effect when the selected slice changes (by `Object.is`),
@@ -87,15 +91,76 @@ export function getNamedStores(): { name: string; store: WearxStore<object> }[] 
   }))
 }
 
-// The view layer sets a collector around each render; `select` registers the
-// stores it touched so exactly those screens re-render on change. Each
-// collector keeps the one that was active when it began, so a collection that
-// starts inside another hands the outer one back when it ends.
+/**
+ * What one render read from one store: the store, and whether a value read
+ * then differs now.
+ */
+export interface StoreReads {
+  store: WearxStore<object>
+  /**
+   * Run each selector and computed function that was read again on the
+   * current state and compare the result with the value read, by
+   * `Object.is`. True at the first difference, and when one of them throws
+   * (the render that runs it again reports the error). Nothing is collected
+   * while it runs.
+   */
+  changed(): boolean
+}
+
+// One read: the function that produced the value (a selector, or a computed
+// definition) and the value it returned.
+interface Read {
+  evaluate: (state: never) => unknown
+  value: unknown
+}
+
+// The view layer sets a collector around each render; `select` and computed
+// getters record each read under its store, so a screen re-renders only when
+// a value it read changes. Each collector keeps the one that was active when
+// it began, so a collection that starts inside another hands the outer one
+// back when it ends.
 interface Collector {
-  stores: Set<WearxStore<object>>
+  reads: Map<WearxStore<object>, Read[]>
   outer: Collector | undefined
 }
 let activeCollector: Collector | undefined
+
+function record(store: WearxStore<object>, evaluate: (state: never) => unknown, value: unknown) {
+  const collector = activeCollector
+  if (!collector) {
+    return
+  }
+  const reads = collector.reads.get(store)
+  if (reads) {
+    reads.push({ evaluate, value })
+  } else {
+    collector.reads.set(store, [{ evaluate, value }])
+  }
+}
+
+function readsOf(store: WearxStore<object>, reads: Read[]): StoreReads {
+  return {
+    store,
+    changed: () => {
+      // A selector may read other stores; those reads belong to no render.
+      const collector = activeCollector
+      activeCollector = undefined
+      try {
+        const state = store.getState() as never
+        for (const read of reads) {
+          if (!Object.is(read.evaluate(state), read.value)) {
+            return true
+          }
+        }
+        return false
+      } catch {
+        return true
+      } finally {
+        activeCollector = collector
+      }
+    },
+  }
+}
 
 /**
  * Begin tracking which stores a render reads (called by the view layer). A
@@ -103,21 +168,22 @@ let activeCollector: Collector | undefined
  * one until {@link endCollect}, which makes the outer one active again.
  */
 export function beginCollect(): void {
-  activeCollector = { stores: new Set(), outer: activeCollector }
+  activeCollector = { reads: new Map(), outer: activeCollector }
 }
 
 /**
- * End tracking and return the stores read since the matching
- * {@link beginCollect}; the collection that was active before it is active
- * again. Without an active collection it returns an empty list.
+ * End tracking and return what was read since the matching
+ * {@link beginCollect}, one entry per store in the order the stores were
+ * first read; the collection that was active before it is active again.
+ * Without an active collection it returns an empty list.
  */
-export function endCollect(): WearxStore<object>[] {
+export function endCollect(): StoreReads[] {
   const collector = activeCollector
   if (!collector) {
     return []
   }
   activeCollector = collector.outer
-  return Array.from(collector.stores)
+  return Array.from(collector.reads.entries()).map(([store, reads]) => readsOf(store, reads))
 }
 
 /** Create a wearx store. */
@@ -168,10 +234,9 @@ export function createStore<S extends object, C = object, A = object>(
   const store = { getState, setState, subscribe } as Store<S, C, A>
 
   store.select = <R>(selector: (state: Readonly<S>) => R): R => {
-    if (activeCollector) {
-      activeCollector.stores.add(store)
-    }
-    return selector(state)
+    const value = selector(state)
+    record(store as unknown as WearxStore<object>, selector as (state: never) => unknown, value)
+    return value
   }
 
   store.whenever = <R>(
@@ -193,14 +258,18 @@ export function createStore<S extends object, C = object, A = object>(
   const computed = {} as Computed<C>
   if (config.computed) {
     for (const key of Object.keys(config.computed)) {
+      const evaluate = (config.computed as Record<string, (s: Readonly<S>) => unknown>)[key]
       Object.defineProperty(computed, key, {
         get: () => {
           // A computed value is derived from this store's state, so reading
-          // one during a render subscribes the screen exactly as `select` does.
-          if (activeCollector) {
-            activeCollector.stores.add(store)
-          }
-          return (config.computed as Record<string, (s: Readonly<S>) => unknown>)[key](state)
+          // one during a render is recorded exactly as a `select` is.
+          const value = evaluate(state)
+          record(
+            store as unknown as WearxStore<object>,
+            evaluate as (state: never) => unknown,
+            value,
+          )
+          return value
         },
         enumerable: true,
       })

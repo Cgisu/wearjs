@@ -90,6 +90,11 @@ export class RenderScheduler<T> {
     }
   }
 
+  /** Whether a render is running (between its first pass and its commit). */
+  isRendering(): boolean {
+    return this.rendering
+  }
+
   /** Render now; inside a render, the running one renders again instead. */
   renderNow(): void {
     if (this.rendering) {

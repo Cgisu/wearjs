@@ -7,7 +7,7 @@ This page lists what `packages/wearx/src/index.ts` exports, with the signatures 
 ## Contents
 
 - Functions: [`beginCollect`](#begincollect), [`createStore`](#createstore), [`endCollect`](#endcollect), [`getNamedStores`](#getnamedstores), [`observeStores`](#observestores)
-- Interfaces: [`StoreChange`](#storechange), [`StoreConfig`](#storeconfig), [`WearxStore`](#wearxstore)
+- Interfaces: [`StoreChange`](#storechange), [`StoreConfig`](#storeconfig), [`StoreReads`](#storereads), [`WearxStore`](#wearxstore)
 - Types: [`BoundActions`](#boundactions), [`Computed`](#computed), [`Listener`](#listener), [`SetState`](#setstate), [`Store`](#store)
 
 ## Functions
@@ -35,12 +35,13 @@ Create a wearx store.
 ### `endCollect`
 
 ```ts
-function endCollect(): WearxStore<object>[]
+function endCollect(): StoreReads[]
 ```
 
-End tracking and return the stores read since the matching
-[`beginCollect`](#begincollect); the collection that was active before it is active
-again. Without an active collection it returns an empty list.
+End tracking and return what was read since the matching
+[`beginCollect`](#begincollect), one entry per store in the order the stores were
+first read; the collection that was active before it is active again.
+Without an active collection it returns an empty list.
 
 ### `getNamedStores`
 
@@ -89,6 +90,24 @@ interface StoreConfig<S extends object, C, A> {
 - `computed`: Derived values, recomputed on read from current state.
 - `actions`: Mutations; each receives `set` first, then the caller's arguments.
 
+### `StoreReads`
+
+```ts
+interface StoreReads {
+  store: WearxStore<object>
+  changed(): boolean
+}
+```
+
+What one render read from one store: the store, and whether a value read
+then differs now.
+
+- `changed`: Run each selector and computed function that was read again on the
+  current state and compare the result with the value read, by
+  `Object.is`. True at the first difference, and when one of them throws
+  (the render that runs it again reports the error). Nothing is collected
+  while it runs.
+
 ### `WearxStore`
 
 ```ts
@@ -103,7 +122,9 @@ interface WearxStore<S extends object> {
 
 - `getState`: Current state snapshot.
 - `setState`: Merge a partial (or updater) into state and notify subscribers.
-- `select`: Read a slice; during a render it also subscribes the screen to changes.
+- `select`: Read a slice. During a render the selector and its value are recorded,
+  and the screen renders again when the selector returns another value
+  (by `Object.is`) after a write.
 - `whenever`: Run a side effect when the selected slice changes (by `Object.is`),
   receiving the new and previous values. For reacting to state — start a
   stream, buzz a haptic — not for rendering. Returns an unsubscribe.

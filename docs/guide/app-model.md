@@ -312,7 +312,7 @@ A render calls the current screen's function with a fresh context, serializes th
 - after `set` or `setState`;
 - after `navigate` pushes a screen and after `back` pops one;
 - when `defineTheme` changes the theme;
-- when a wearx store that the last render read changes (see [State with wearx](state.md)).
+- when a write to a wearx store changes a value that the last render read from it (see [State with wearx](state.md#reading)).
 
 Changes made together are drawn by one render:
 

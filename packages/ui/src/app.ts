@@ -12,7 +12,7 @@ import {
   endCollect,
   getNamedStores,
   observeStores,
-  type WearxStore,
+  type StoreReads,
 } from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
 import { isThenable, reportRejection } from './rejections'
@@ -177,8 +177,8 @@ interface BuiltRender {
   /** The payload as JSON without its renderId. */
   text: string
   registry: HandlerRegistry
-  /** The wearx stores the screen function read. */
-  stores: WearxStore<object>[]
+  /** What the screen function read from wearx stores, per store. */
+  reads: StoreReads[]
   /** When the pass began (development builds), for its duration. */
   started: number
 }
@@ -811,9 +811,10 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const registry = new HandlerRegistry()
     let screen: ScreenNode
     let text: string
-    let stores: WearxStore<object>[]
-    // Track which wearx stores the screen reads, then subscribe to exactly
-    // those so an unrelated store's change never re-renders this screen.
+    let reads: StoreReads[]
+    // Track what the screen reads from wearx stores, then subscribe to
+    // exactly those stores, so that only a change of a value it read
+    // re-renders this screen.
     beginCollect()
     try {
       const authored = this.screenDef(screenId).render(this.contextFor(frame.params))
@@ -827,9 +828,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       reportError(error, `render of screen "${screenId}"`)
       return undefined
     } finally {
-      stores = endCollect()
+      reads = endCollect()
     }
-    return { screenId, frame, depth, screen, text, registry, stores, started }
+    return { screenId, frame, depth, screen, text, registry, reads, started }
   }
 
   // Send the last pass of a render, unless the shell already shows the same
@@ -840,7 +841,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (!host) {
       return
     }
-    this.resubscribeWearx(built.stores)
+    // Before the check below: a render that sends nothing still read the
+    // values that later writes are compared with.
+    this.resubscribeWearx(built.reads)
     const entry = { registry: built.registry, frame: built.frame }
     if (this.lastSent && this.lastSent.text === built.text) {
       this.registries.set(this.lastSent.renderId, entry)
@@ -968,11 +971,21 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
   }
 
-  private resubscribeWearx(stores: { subscribe(listener: () => void): () => void }[]): void {
+  // A write to a store the screen read renders it again when a value the
+  // last render read differs now. During a render every write to such a
+  // store renders again: the pass that runs may have read a value the write
+  // replaces, even when the write puts back the value the last render read.
+  private resubscribeWearx(reads: StoreReads[]): void {
     for (const unsub of this.wearxUnsubs) {
       unsub()
     }
-    this.wearxUnsubs = stores.map(store => store.subscribe(() => this.render()))
+    this.wearxUnsubs = reads.map(read =>
+      read.store.subscribe(() => {
+        if (this.scheduler.isRendering() || read.changed()) {
+          this.render()
+        }
+      }),
+    )
   }
 
   private dispatch(action: ActionPayload): void {

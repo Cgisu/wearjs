@@ -268,7 +268,7 @@
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.2\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":3,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.3\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Health\",\"checkPermissions\",\"Health.checkPermissions.7\",\"5465b825\"]]}",
       "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:SecureStorage.get.4\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[],\"flags\":[\"redacted\"]}",
-      "{\"n\":5,\"enter\":[\"__wearNativeResponse\",\"s:Speech.getAvailability.5\",\"s:{\\\"speech\\\":true,\\\"sound\\\":true}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":5,\"enter\":[\"__wearNativeResponse\",\"s:Speech.getAvailability.5\",\"s:{\\\"speech\\\":true,\\\"sound\\\":true}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[]}",
       "{\"n\":6,\"enter\":[\"__wearNativeResponse\",\"s:Sessions.getState.6\",\"s:{\\\"active\\\":false}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":7,\"enter\":[\"__wearNativeResponse\",\"s:Health.checkPermissions.7\",\"s:{\\\"heartRate\\\":\\\"prompt\\\",\\\"steps\\\":\\\"prompt\\\"}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.8\",\"ed8677aa\"]]}",
       "{\"n\":8,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.8\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",

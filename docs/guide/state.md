@@ -52,11 +52,18 @@ defineApp({
 
 ## Reading
 
-- `store.select(state => slice)` returns the slice. Inside a screen function it also subscribes that screen to the store.
-- `store.computed.name` returns the derived value, and subscribes the screen the same way.
-- `store.getState()` returns the current state without subscribing, for logic outside a render.
+- `store.select(state => slice)` returns the slice. Inside a screen function it also records the selector and the value it returned.
+- `store.computed.name` returns the derived value, and is recorded the same way.
+- `store.getState()` returns the current state without recording anything, for logic outside a render.
 
-The runtime tracks which stores a screen read while it rendered and subscribes to exactly those. A store change renders the current screen again only when that screen's last render read the store. Reading with `select` or `computed` outside a render subscribes nothing.
+The runtime records what a screen read from each store while it rendered and subscribes to exactly those stores. After a write to one of them, it runs the selectors and computed values that the last render read again, on the new state, and compares each result with the value read, by `Object.is`. The screen renders again only when one of them differs, so a screen that shows the UI state of a store does not run its function for each sample that a sensor stream writes to the same store. A selector that throws on the new state counts as a change, and the render reports the error. Reading with `select` or `computed` outside a render records nothing.
+
+The comparison is by identity, which decides what is worth selecting:
+
+- A selector that returns a value from the state (`state => state.mode`, `state => state.user.zones.max`) renders the screen only when that value changes.
+- A selector that returns the whole state (`state => state`), or that builds a new object or array (`state => state.runs.filter(...)`), returns a new value after every write, so the screen renders after every write to that store, as any read did before. A `computed` value that builds a new object behaves the same way.
+- A value read through `getState()` in a screen function is not recorded: a write that changes only that value does not render the screen. Read it with `select`.
+- Write new objects and arrays instead of changing them in place. A write that keeps the same array after a `push` leaves a selector that returns that array unchanged, and the screen keeps the old list.
 
 ## Writing
 
@@ -64,7 +71,7 @@ The runtime tracks which stores a screen read while it rendered and subscribes t
 - `store.setState(partial)` merges a partial object, or `store.setState(state => partial)` merges what the function returns. The merge is shallow: `{ ...state, ...partial }`.
 - `set` inside an action is the same function as `setState`.
 
-Each write notifies subscribers, so a write renders the screen when it read the store, from a handler or from outside one (a timer, a sensor stream, a `fetch` callback). The writes of a handler that the shell dispatched are sent as one render, and other writes as one render after the code that made them returns; a render that would send the payload already on screen sends nothing ([The app model](app-model.md#what-a-render-is)). A subscriber or a `whenever` callback that throws does not stop the others, the screens' renders among them: every one runs, then `setState` throws the first error.
+Each write notifies subscribers, so a write renders the screen when it changes a value the screen read, from a handler or from outside one (a timer, a sensor stream, a `fetch` callback). The writes of a handler that the shell dispatched are sent as one render, and other writes as one render after the code that made them returns; a render that would send the payload already on screen sends nothing ([The app model](app-model.md#what-a-render-is)). A subscriber or a `whenever` callback that throws does not stop the others, the screens' renders among them: every one runs, then `setState` throws the first error.
 
 ## whenever
 
@@ -106,7 +113,7 @@ A change to `best` in this store would not call the callback, because the select
 
 ## Several stores
 
-A screen subscribes to every store it reads, and a store change does not render a screen that did not read it. Named stores are listed by `getNamedStores()`; creating a second store with a name that is already used replaces the first one in that list.
+A screen subscribes to every store it reads, and a store change does not render a screen that did not read it, nor one whose reads of that store return the same values. Named stores are listed by `getNamedStores()`; creating a second store with a name that is already used replaces the first one in that list.
 
 ## When to use which
 

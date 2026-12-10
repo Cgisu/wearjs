@@ -31,14 +31,15 @@ export const session = createStore({
 ## Reading state
 
 - **`store.select(s => s.hr)`** — reads a slice. Called inside a screen, it
-  also subscribes that screen to the store, so the screen re-renders when the
-  slice's store changes (and _only_ screens that read a store re-render for
-  it).
+  also records the selector and the value it returned, so the screen
+  re-renders when a write to the store makes the selector return another
+  value (by `Object.is`). A write to a slice the screen did not read does not
+  run the screen function.
 - **`store.getState()`** — a plain snapshot, no subscription. For logic
   outside a render.
 - **`store.computed.inWorkout`** — a derived value, recomputed from current
-  state on each read. Read inside a screen, it subscribes that screen to the
-  store just as `select` does.
+  state on each read. Read inside a screen, it is recorded and compared the
+  same way as a `select`.
 
 ```ts
 // In a screen function:
@@ -57,9 +58,11 @@ home: () =>
 - **`store.setState({ hr: 88 })`** — merge directly when you don't need a
   named action.
 
-Both notify subscribers, which re-renders the screens that read the store —
-including from async sources (a sensor stream, a timer, a fetch) that fire
-outside any screen handler.
+Both notify subscribers, which re-renders the screens whose last render read
+a value that the write changed — including from async sources (a sensor
+stream, a timer, a fetch) that fire outside any screen handler. Write new
+objects and arrays instead of changing them in place: a selector that
+returns the same array after a `push` reads as unchanged.
 
 ## Why explicit
 

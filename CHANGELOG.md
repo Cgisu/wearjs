@@ -350,9 +350,27 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   notifications package), and counts a package listed only in
   `devDependencies` as missing. Migration: add the package to `dependencies`,
   or set the capability to `false`.
+- `@wearjs/wearx`: `endCollect()` returns one `StoreReads` per store read
+  (`{ store, changed() }`) in place of the stores. Two kinds of screen
+  render less than before, since a write renders a screen only when a value
+  it read changed: a screen function that reads a value through `getState()`
+  beside a `select` of the same store does not render when a write changes
+  only that value, and a write that changes an array or object in place
+  leaves a selector that returns it unchanged. Migration: read such values
+  with `select` or `computed`, and write new arrays and objects
+  (`set(state => ({ laps: state.laps.concat(lap) }))`).
 
 ### Changed
 
+- A screen renders again after a write to a wearx store only when a value
+  its last render read from that store changed. The render records each
+  `select` selector and each `computed` value with the value it returned;
+  after a write the runtime runs them again on the new state and compares
+  by `Object.is`, and runs the screen function only at a difference. In a
+  spec where a screen shows the UI state of a store beside a sensor stream
+  (60 samples and 6 lap changes, each on its own turn), the screen function
+  ran 61 times before and runs 7 times. A selector that returns the whole
+  state or builds a new object renders after every write, as before.
 - A release bundle leaves out the development fallbacks of the plugins
   (`DevHealth`, `DevStorage`, …) and the code only they use, such as the
   Health fallback's failure table. Each built-in plugin writes its `dev`

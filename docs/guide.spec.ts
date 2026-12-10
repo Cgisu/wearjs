@@ -1810,7 +1810,7 @@ defineApp({
     }
   })
 
-  it('subscribes a screen only to the stores it read, and whenever skips the initial value', async () => {
+  it('renders a screen only when a value it read changed, and whenever skips the initial value', async () => {
     const source =
       HEAD +
       `
@@ -1830,14 +1830,15 @@ defineApp({ state: {}, screens: { home: () => { renders++; return WScreen({ titl
       unread.setState({ n: 1 })
       await wait()
       expect(renders()).toBe(count)
+      // A write that leaves the value the screen read as it was runs no render.
       read.setState({ n: 0 })
       await wait()
-      expect(renders()).toBe(count + 1)
-      // The tree is the one already shown, so nothing is sent.
+      expect(renders()).toBe(count)
       expect(host.payloads.length).toBe(sent)
       expect((globalThis as any).__seen).toEqual([])
       read.setState({ n: 2 })
       await wait()
+      expect(renders()).toBe(count + 1)
       expect(host.last.screen.title).toBe('S2')
       expect((globalThis as any).__seen).toEqual([[0, 2]])
     })
