@@ -126,3 +126,7 @@ export const wearDisplayTestKt = (packageName: string = SHELL_PACKAGE): string =
 /** JVM tests for the snapshot decisions and file handling (\`gradle testDebugUnitTest\`). */
 export const wearSnapshotTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/test/WearSnapshotTest.kt'), packageName)
+
+/** JVM tests for the open-request holder, its JSON and the install's secret (\`gradle testDebugUnitTest\`). */
+export const wearOpenTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/test/WearOpenTest.kt'), packageName)

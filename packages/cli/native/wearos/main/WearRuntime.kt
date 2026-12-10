@@ -165,9 +165,15 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         }
         "saveSnapshot" -> saveSnapshot(argsJson, complete)
         "seedLevels" -> seedLevels(argsJson, complete)
+        // The held open request, handed over once; no data when none is held.
+        "takeOpen" -> complete(WearOpen.take()?.let { WearResult.json(it) } ?: WearResult.ok)
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
+    // The open request an intent for the activity carries (WearOpen). A
+    // request is held for this runtime from here on, and offered at start.
+    WearOpen.claim(this)
+    onIntent { _, intent, fresh -> WearOpen.read(appContext, intent, fresh) }
     // The enabled plugins, from the generated registry (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -275,10 +281,19 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     complete(if (saved) WearResult.ok else WearResult.fail(WearErrorCode.NATIVE_ERROR, "the snapshot could not be written"))
   }
 
-  /** Ui.seedLevels: the payloads of the screens below the top one. */
+  /**
+   * Ui.seedLevels: the payloads of the screens below the top one, before the
+   * first render of a restored stack or of one an open request made, or after
+   * it, when a request replaced the stack. `scroll: "drop"`: the stack
+   * replaced the restored one, and the restored scroll positions above the
+   * root are dropped. `levels` may be empty.
+   */
   private fun seedLevels(argsJson: String, complete: WearCompletion) {
+    var drop = false
     val levels = try {
-      val array = JSONObject(argsJson).getJSONArray("levels")
+      val args = JSONObject(argsJson)
+      drop = args.optString("scroll") == "drop"
+      val array = args.getJSONArray("levels")
       (0 until array.length()).map { RenderPayload.parse(array.getJSONObject(it).toString()) }
     } catch (error: Exception) {
       null
@@ -288,7 +303,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       return
     }
     val owner = generation
-    mainHandler.post { if (owner == generation) model.seed(levels.filterNotNull()) }
+    mainHandler.post {
+      if (owner == generation) {
+        if (drop) model.scroll.dropRestored(0)
+        model.seed(levels.filterNotNull())
+      }
+    }
     complete(WearResult.ok)
   }
 
@@ -486,6 +506,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       }
       offerSnapshot()
+      offerOpen()
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \"wear sync\"")
       }
@@ -508,6 +529,24 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
   /**
+   * Engine thread only, after [offerSnapshot] and before the app script:
+   * offers the script about to run the open request WearOpen holds for it, as
+   * a string value that bootstrap.js keeps for the script. In the same step
+   * this runtime becomes the one WearOpen tells of a request submitted later
+   * (an intent while the activity runs): the script hears the Ui event `open`
+   * and takes the request with Ui.takeOpen. An event sent while the app
+   * script loads waits behind it on this thread, and the script asks once
+   * after its first render anyway. A request an intent carried in onCreate
+   * is held before this point, so it is offered here.
+   */
+  internal fun offerOpen() {
+    val request = WearOpen.offer(this) {
+      emitPluginEvent("Ui", "open", "{}")
+    }
+    request?.let { callOnJsThread("__wearOpen", listOf(WearArg.Str(it))) }
+  }
+
+  /**
    * Ends this runtime when its activity is destroyed. The activity declares the
    * configuration changes it handles itself (AndroidManifest.xml), so that is
    * when it finishes or the system reclaims it, not on a rotation or a font
@@ -515,6 +554,8 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * outside keeps it, or the activity, alive.
    */
   fun shutdown(discardSnapshot: Boolean = false) {
+    // A request submitted from now on waits for the next activity's runtime.
+    WearOpen.detach(this)
     model.forgetHeld()
     devChannel?.stop()
     for (hook in shutdownHooks) hook()
@@ -686,6 +727,9 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       }
       "fetch" -> startFetch(payload)
       "devchannel.post" -> devChannel?.post(payload)
+      // An open request of a test run on a device session, submitted as a
+      // shell's source submits one; only while a development channel exists.
+      "devchannel.open" -> if (devChannel != null) WearOpen.submitRaw(payload)
     }
     return null
   }

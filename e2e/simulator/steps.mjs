@@ -215,7 +215,52 @@ const CORE_STEPS = [
   },
 ]
 
-export const STEPS = [...CORE_STEPS, ...LATE_STEPS]
+const OPEN_STEPS = [
+  {
+    name: '26 open requests: one held at launch is offered before the app runs, above a restored stack',
+    needs: [PROBE],
+    run: async context => {
+      const { agent, sim } = context
+      const bundleId = bundleOf(projects.probe)
+      // A stack two screens deep that a relaunch would restore.
+      await openProbe(context, 'life', /level 1/)
+      await agent.tapText('Deeper')
+      await agent.waitForText(/level 2/, 'the second level')
+      await agent.home()
+      await sleep(2500)
+      sim.terminate(bundleId)
+      await sim.waitForExit(bundleId)
+      // A development build takes a request named in the environment of its
+      // launch into its holder before the runtime exists, as a notification
+      // tapped before the launch reaches it.
+      const request = JSON.stringify({
+        v: 1,
+        source: 'test',
+        route: 'opened',
+        params: { tag: 'cold' },
+      })
+      const { file, since } = await startApp(context, projects.probe, {
+        env: { WEAR_OPEN_REQUEST: request },
+      })
+      const cold = await agent.waitForText(
+        /opened cold launch/,
+        'the screen of the request',
+        30_000,
+      )
+      const errors = shellErrors(file, since)
+      if (errors.length > 0) throw new Error(`shell errors: ${errors.join(' / ')}`)
+      // The request won over the restored stack: home is below it, not level 2.
+      // A tap during the first screen's transition is lost; backUntil retries.
+      await agent.backUntil(/probe \w+|level [12]/, 'the screen below the opened one')
+      const home = await agent.screenText()
+      if (/level [12]/.test(home))
+        throw new Error(`a restored screen is below: ${home.slice(0, 200)}`)
+      return [cold[0], 'back leads to home, not to the restored level 2']
+    },
+  },
+]
+
+export const STEPS = [...CORE_STEPS, ...OPEN_STEPS, ...LATE_STEPS]
 
 export const NOT_COVERED = [
   [

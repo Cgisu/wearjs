@@ -6,7 +6,7 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
+- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`listenDevOpen`](#listendevopen), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevOpen`](#resetdevopen), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`submitDevOpen`](#submitdevopen), [`takeDevOpen`](#takedevopen), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
 - Interfaces: [`AnsweredCall`](#answeredcall), [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
@@ -231,6 +231,14 @@ function isWearPlatform(value: unknown): value is WearPlatform
 
 Whether `value` is one of [`WEAR_PLATFORMS`](#wear_platforms).
 
+### `listenDevOpen`
+
+```ts
+function listenDevOpen(listener: () => void): () => void
+```
+
+Tells `listener` of each request submitted from now on; returns the unsubscribe.
+
 ### `onDevPluginEvent`
 
 ```ts
@@ -307,6 +315,14 @@ function resetBridge(): void
 
 Reset the shared bridge (tests and shell restarts).
 
+### `resetDevOpen`
+
+```ts
+function resetDevOpen(): void
+```
+
+Forgets the held request and the listener (tests).
+
 ### `resetDevPluginEvents`
 
 ```ts
@@ -354,6 +370,22 @@ function sourceOfMessage(message: string): WearErrorSource
 ```
 
 The plugin and method a message starts with (`Health.startWorkout failed: …`), if any.
+
+### `submitDevOpen`
+
+```ts
+function submitDevOpen(request: Record<string, unknown>): void
+```
+
+Submits an open request (`{ v, source, route?, params?, detail? }`).
+
+### `takeDevOpen`
+
+```ts
+function takeDevOpen(): string | undefined
+```
+
+The held request as JSON text, handed over once; `undefined` when none is held.
 
 ### `utf8Length`
 

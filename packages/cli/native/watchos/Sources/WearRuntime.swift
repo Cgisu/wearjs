@@ -196,6 +196,11 @@ final class WearRuntime {
       devChannel = channel
       channel.start()
     }
+    // An open request named in the environment of the launch, for the checks
+    // that start the app with one (WEAR_OPEN_REQUEST, raw request text).
+    if let text = ProcessInfo.processInfo.environment["WEAR_OPEN_REQUEST"] {
+      WearOpen.shared.submit(text: text)
+    }
 #endif
 
     jsQueue.async { [self] in
@@ -209,6 +214,7 @@ final class WearRuntime {
       }
 #endif
       offerSnapshot()
+      offerOpen()
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \"wear sync\"")
       }
@@ -239,6 +245,21 @@ final class WearRuntime {
     callNow("__wearRestore", [.string(restored.snapshot)])
   }
 
+  /// Must be called on jsQueue, after offerSnapshot and before the app script.
+  /// Offers the script about to run the open request WearOpen holds for it,
+  /// as a string value that bootstrap.js keeps for the script. In the same
+  /// step this runtime becomes the one WearOpen tells of a request submitted
+  /// later: the script hears the Ui event `open` and takes the request with
+  /// Ui.takeOpen. An event sent while the app script loads waits behind it on
+  /// this queue, and the script asks once after its first render anyway.
+  private func offerOpen() {
+    let request = WearOpen.shared.offer { [weak self] in
+      self?.emitPluginEvent("Ui", "open", dataJson: "{}")
+    }
+    guard let text = request else { return }
+    callNow("__wearOpen", [.string(text)])
+  }
+
   deinit {
 #if DEBUG
     devChannel?.stop()
@@ -267,11 +288,12 @@ final class WearRuntime {
   /// - the dev channel says hello again and drops what the old script posted;
   /// - the render model forgets the old screens;
   /// - bootstrap.js and the transport script are evaluated, the snapshot is
-  ///   offered as a launch offers it (offerSnapshot), and `source` is
+  ///   offered as a launch offers it (offerSnapshot), as is the open request
+  ///   held for the app (offerOpen), and `source` is
   ///   evaluated: an app with `restore` comes back on the screens it showed,
   ///   with its state, within the limits of a relaunch. With `keepSnapshot`
   ///   (the reload of a test run) the snapshot stays where it is and none is
-  ///   offered;
+  ///   offered; the open request held for the app is offered either way;
   /// - once `source` has loaded, it is told the phase the app is in, as a
   ///   launch tells it. The script ignores the first phase it is told, so
   ///   without this its first move away from the front would run no onPause
@@ -308,6 +330,9 @@ final class WearRuntime {
       }
       // A reload of a test run keeps the snapshot for the app and offers none.
       if !keepSnapshot { offerSnapshot() }
+      // The open request held for the app is offered to every new script:
+      // the request of a test run's relaunch comes this way.
+      offerOpen()
       // A script that throws while loading is reported once, as the error
       // event of this reload (runEntry).
       if evaluateScript(source, filename: "app.js", context: "reload of build \(build)") != nil {
@@ -614,6 +639,11 @@ final class WearRuntime {
     case "devchannel.post":
       devChannel?.post(payload)
       return nil
+    case "devchannel.open":
+      // An open request of a test run on a device session, submitted as a
+      // shell's source submits one; only while a development channel exists.
+      if devChannel != nil { WearOpen.shared.submit(text: payload) }
+      return nil
 #endif
     default:
       return nil
@@ -770,6 +800,14 @@ final class WearRuntime {
       case "seedLevels":
         self?.seedLevels(argsJson, complete)
         return
+      case "takeOpen":
+        // The held open request, handed over once; no data when none is held.
+        if let text = WearOpen.shared.take() {
+          complete(.json(text))
+        } else {
+          complete(.ok)
+        }
+        return
       default:
         break
       }
@@ -839,9 +877,16 @@ final class WearRuntime {
     }
   }
 
-  /// Ui.seedLevels: the payloads of the screens below the top one.
+  /// Ui.seedLevels: the payloads of the screens below the top one, before the
+  /// first render of a restored stack or of one an open request made, or
+  /// after it, when a request replaced the stack. `scroll: "drop"`: the stack
+  /// replaced the restored one, and the restored scroll positions above the
+  /// root are dropped. `levels` may be empty.
   private func seedLevels(_ argsJson: String, _ complete: @escaping WearCompletion) {
-    struct Seed: Decodable { let levels: [RenderPayload] }
+    struct Seed: Decodable {
+      let levels: [RenderPayload]
+      let scroll: String?
+    }
     guard
       let data = argsJson.data(using: .utf8),
       let seed = try? JSONDecoder().decode(Seed.self, from: data)
@@ -852,6 +897,7 @@ final class WearRuntime {
     let generation = self.generation
     DispatchQueue.main.async { [weak self] in
       if let self = self, self.generation == generation {
+        if seed.scroll == "drop" { self.model.scroll.dropRestored(levelsAbove: 0) }
         self.model.seed(seed.levels)
       }
       complete(.ok)

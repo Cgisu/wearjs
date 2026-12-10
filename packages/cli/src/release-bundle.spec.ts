@@ -156,6 +156,9 @@ function boot(bundle: string): { titles: string[]; context: Record<string, unkno
   return { titles, context }
 }
 
+/** The development holder of open requests (`dev-open.ts` of @wearjs/core), which the app uses. */
+const DEV_OPEN = /function (listenDevOpen|takeDevOpen)\b/
+
 describe('a release bundle', () => {
   let bundle: string
   beforeAll(() => {
@@ -170,6 +173,10 @@ describe('a release bundle', () => {
 
   it('is built from the ES module build of the packages', () => {
     expect(bundle).not.toContain(COMMONJS_MARKER)
+  })
+
+  it('holds no development holder of open requests', () => {
+    expect(bundle).not.toMatch(DEV_OPEN)
   })
 
   it('holds no text of the recorder, and no recording is made of it', () => {
@@ -201,6 +208,7 @@ describe('a development bundle', () => {
       expect({ marker, found: bundle.includes(marker) }).toEqual({ marker, found: true })
     }
     expect(bundle).not.toContain(COMMONJS_MARKER)
+    expect(bundle).toMatch(DEV_OPEN)
   })
 
   it('holds the recorder only in the form that wear dev --record sends', () => {

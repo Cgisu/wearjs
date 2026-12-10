@@ -92,6 +92,18 @@ describe('bootstrap.js', () => {
     expect('__WEAR_RESTORE__' in context).toBe(false)
   })
 
+  it('keeps an open request as the text the shell offered, which the app checks', () => {
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const { context } = boot(platform)
+      const open = context.__wearOpen as (text: string) => void
+      open('{"v":1,"source":"notification","route":"a b"}')
+      expect(context.__WEAR_OPEN__).toBe('{"v":1,"source":"notification","route":"a b"}')
+      // Not JSON is kept as well: the app drops it with its warning line.
+      open('{nope')
+      expect(context.__WEAR_OPEN__).toBe('{nope')
+    }
+  })
+
   it('takes a fetch result as values, the body passed once', async () => {
     const { context, calls } = boot('watchos')
     const fetch = context.fetch as (url: string) => Promise<{

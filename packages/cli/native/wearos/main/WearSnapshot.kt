@@ -144,6 +144,16 @@ class WearScrollStore {
     return if (position.index < itemCount) position else null
   }
 
+  /**
+   * An open request replaced the restored stack: the saved positions of the
+   * levels above [levelsAbove] belong to screens that are no longer there.
+   * What the lists recorded stays.
+   */
+  @Synchronized
+  fun dropRestored(levelsAbove: Int) {
+    restored.keys.removeAll { it > levelsAbove }
+  }
+
   /** Levels above [levelsAbove] were popped: their positions are gone. */
   @Synchronized
   fun forget(levelsAbove: Int) {

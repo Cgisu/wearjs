@@ -622,6 +622,7 @@ class WearDevChannel internal constructor(
  *   is evaluated: an app with restore comes back on the screens it showed,
  *   with its state, within the limits of a relaunch. With [keepSnapshot] (the
  *   reload of a test run) the snapshot stays where it is and none is offered;
+ *   the open request held for the app is offered either way;
  * - once [source] has loaded, it is told the phase the app is in, as a
  *   launch tells it.
  *
@@ -658,8 +659,13 @@ internal fun WearRuntime.restartScript(
         evaluateAsset("bootstrap.js")
         if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       },
-      // A reload of a test run keeps the snapshot for the app and offers none.
-      offerSnapshot = { if (!keepSnapshot) offerSnapshot() },
+      // A reload of a test run keeps the snapshot for the app and offers
+      // none. The open request held for the app is offered to every new
+      // script: the request of a test run's relaunch comes this way.
+      offerSnapshot = {
+        if (!keepSnapshot) offerSnapshot()
+        offerOpen()
+      },
       // A script that throws while loading is reported once, as the error
       // event of this reload (runEntry).
       evaluate = { evaluateOnJsThread(source, "app.js", "reload of build " + build) },
@@ -685,7 +691,8 @@ internal fun WearRuntime.restartScript(
  * - [replace] ends the old script and evaluates bootstrap.js and the
  *   transport script for the new one;
  * - [offerSnapshot] offers the new script the snapshot saved for a relaunch,
- *   as a launch does, so an app with restore comes back where it was;
+ *   as a launch does, so an app with restore comes back where it was, and
+ *   the open request held for the app;
  * - [evaluate] runs the new script, and once it has loaded, [tellPhase] hands
  *   it [lastPhase], the phase the shell reported last, as a launch reports
  *   one. The script ignores the first phase it is told, so without this its

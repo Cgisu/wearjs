@@ -46,4 +46,5 @@ export { devtoolsEnabled, emitDevtools, onDevtoolsCommand } from './devtools/hoo
 export { describePlugin, resetPluginAnswers } from './devtools/answers'
 export type { PermissionDenial, PluginDescription, ShellPlatform } from './devtools/answers'
 export { onDevPluginEvent, resetDevPluginEvents } from './dev-events'
+export { listenDevOpen, resetDevOpen, submitDevOpen, takeDevOpen } from './dev-open'
 export type { DevPluginEventReceiver } from './dev-events'

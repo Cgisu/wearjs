@@ -1,4 +1,10 @@
-import { resetPlatform, setErrorReporter } from '@wearjs/core'
+import {
+  resetDevOpen,
+  resetPlatform,
+  setErrorReporter,
+  submitDevOpen,
+  takeDevOpen,
+} from '@wearjs/core'
 import { button, screen, text } from './builders'
 import { defineApp, type AppPhase, type DisplayEvent, type UiHost } from './app'
 import {
@@ -722,5 +728,57 @@ describe('onOpen', () => {
     build({ restore: true, onOpen }).start(ctrl.host)
     expect(ctrl.titles()).toEqual(['Run saved'])
     expect(errors).toEqual([error])
+  })
+})
+
+describe('the development holder, for a host without open requests', () => {
+  const g = globalThis as { __WEAR_OPEN__?: unknown }
+  const bare = () => {
+    const titles: string[] = []
+    const host: UiHost = {
+      render: payload => void titles.push(String(payload.screen.title)),
+      onAction: () => () => undefined,
+    }
+    return { host, titles }
+  }
+  const request = (id: string) => ({ v: 1, source: 'notification', route: 'run', params: { id } })
+  afterEach(() => {
+    resetDevOpen()
+    delete g.__WEAR_OPEN__
+  })
+
+  it('offers a request submitted before the app starts, as a shell offers one', () => {
+    const log: string[] = []
+    submitDevOpen(request('r1'))
+    const ctrl = bare()
+    const app = build({}, log)
+    app.start(ctrl.host)
+    expect(ctrl.titles).toEqual(['Run r1'])
+    expect(log).toEqual(['enter:home', 'enter:run:r1'])
+    app.stop()
+  })
+
+  it('hands over a request submitted while the app runs, once', async () => {
+    const ctrl = bare()
+    const app = build()
+    app.start(ctrl.host)
+    submitDevOpen(request('r2'))
+    await flush()
+    expect(ctrl.titles).toEqual(['Home', 'Run r2'])
+    expect(takeDevOpen()).toBeUndefined()
+    app.stop()
+    // A stopped app no longer listens: the next request waits for a start.
+    submitDevOpen(request('r3'))
+    expect(g.__WEAR_OPEN__).toBe(JSON.stringify(request('r3')))
+  })
+
+  it('is not used by a host with open requests of its own', async () => {
+    const ctrl = makeHost()
+    const app = build()
+    app.start(ctrl.host)
+    submitDevOpen(request('r4'))
+    await flush()
+    expect(ctrl.titles()).toEqual(['Home'])
+    app.stop()
   })
 })

@@ -362,6 +362,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- Wear OS: the activity is `singleTop`. A start while the app runs (the
+  launcher, a tile, whose intent carries no flags, or another app) reaches
+  the running activity through `onNewIntent` instead of making a second
+  activity with a second script engine. Migration: run `wear sync wearos`.
 - A screen renders again after a write to a wearx store only when a value
   its last render read from that store changed. The render records each
   `select` selector and each `computed` value with the value it returned;
@@ -660,8 +664,8 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
-  This release adds the script side; the shells and the notifications
-  plugin hand requests in from a later release.
+  The shells hand requests in; the notifications plugin makes them from a
+  later release.
   - A screen declares `open` (`true`, or a function that checks the raw
     params and returns the route's params) and is closed to requests
     without it; `onOpen(request, ctx)` on the app may ignore a request or
@@ -684,10 +688,36 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
     (`__WEAR_OPEN__`), listens for the `Ui` event `open` and asks the shell
     with `Ui.takeOpen` after its first render and on that event; a shell
     without them answers `NOT_IMPLEMENTED`, read as no request.
+  - Each shell holds the newest request for the process (`WearOpen` in
+    `WearOpen.swift` and `WearOpen.kt`, whose `submit` is the one call of
+    the shell and of every plugin). A request held when the app is about
+    to run is offered through `__wearOpen` in `bootstrap.js`, after the
+    snapshot and before the app script; one that comes later is told with
+    the `Ui` event `open` and handed over once by `Ui.takeOpen`. The shells
+    enter the script with values only, as before, and the bridge version
+    stays 2. `Ui.seedLevels` takes `scroll: "drop"`, which drops the
+    restored scroll positions above the root, may carry no levels and may
+    come after the first render.
+  - Wear OS: an intent for the activity carries a request in the extra
+    `wearjs.open.request` with the install's secret in
+    `wearjs.open.secret`; the shell reads it once, from a new intent only,
+    and ignores it without the secret (the activity is exported, so any app
+    can start it). The secret is the one the notifications plugin keeps,
+    under the same preference key.
   - Testing kit: `t.open(request)`, `t.relaunch({ open, late })` and the
     scenario field `open`; recordings keep an offered request in their
     header and replay offers it, and `wear replay --to-scenario` writes it
-    and each request handed over later.
+    and each request handed over later. On a device session (`wear test
+--target`) `t.open` hands the request to the shell's holder, and the
+    shell's event and its answer to `Ui.takeOpen` reach the app. A scenario
+    that relaunches runs there too: the script is loaded again in a new
+    engine with the scenario's state and snapshot, and the shell offers the
+    request of `relaunch({ open })` (with `late: true`, hands it over after
+    the first render). The shells offer a held request on every reload.
+  - `@wearjs/core`: `submitDevOpen`, the development stand-in for a shell's
+    holder. An app whose host has no open requests of its own (the preview
+    page, a test's host on Node) takes them from there; release bundles
+    leave it out.
   - The release bundle of the starter grows by about 2.9 kB (1.1 kB gzip)
     in stage 1; its stage 1 size limit is set again from the new size
     (34,400 bytes). A release bundle prints the number of the reason a

@@ -54,5 +54,12 @@ export const wearRuntimeSwift = (): string => renderNativeFile('watchos/Sources/
 /// without the engine or a UI.
 export const wearSnapshotSwift = readNativeFile('watchos/Sources/WearSnapshot.swift')
 
+/**
+ * The holder of open requests (a request to open the app at a screen), which
+ * the shell and the plugins submit to and the runtime offers to the script.
+ * Foundation only, so the host tests run it.
+ */
+export const wearOpenSwift = readNativeFile('watchos/Sources/WearOpen.swift')
+
 /** The renderer; the SF Symbol of each icon name is in the generated WearIconTable.swift. */
 export const renderTreeViewSwift = readNativeFile('watchos/Sources/RenderTreeView.swift')

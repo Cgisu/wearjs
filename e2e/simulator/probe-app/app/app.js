@@ -20,7 +20,10 @@ const app = defineApp({
     pings: 0,
     keyRows: KEY_ROWS,
     keyTaps: {},
+    openedBy: '',
   },
+  // How the last open request came: it opened the app, or the app ran.
+  onOpen: (request, { set }) => set({ openedBy: request.launch ? 'launch' : 'running' }),
   screens: {
     home: ({ navigate }) =>
       WScreen({
@@ -132,6 +135,20 @@ const app = defineApp({
           WButton({ label: 'Refresh', onTap: () => set({ pings: state.pings + 1 }) }),
         ],
       }),
+
+    // Open requests (step 26): reached only by a request, titled with its tag
+    // and whether it opened the app.
+    opened: {
+      render: ({ params, state }) =>
+        WScreen({
+          title: 'opened',
+          body: [WText(`opened ${params.tag} ${state.openedBy} ${uptime()}`)],
+        }),
+      open: raw =>
+        typeof raw.tag === 'string' && /^[a-z0-9]{1,16}$/.test(raw.tag)
+          ? { tag: raw.tag }
+          : undefined,
+    },
   },
 })
 

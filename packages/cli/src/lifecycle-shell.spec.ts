@@ -21,6 +21,11 @@ import {
 import { wearSnapshotTestKt } from './platforms/wearos-kotlin-tests'
 import { wearDevChannelDebugKt } from './platforms/wearos-devchannel'
 import { wearDevChannelSwift } from './platforms/watchos-devchannel'
+import { wearOpenSwift } from './platforms/watchos-swift'
+import { wearOpenKt } from './platforms/wearos-kotlin'
+import { wearOpenTestKt } from './platforms/wearos-kotlin-tests'
+import { getPlatformDefinition } from './platforms'
+import { workspacePlugins } from '../test/workspace-plugins'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 
 const between = (text: string, from: string, to: string): string => {
@@ -262,7 +267,9 @@ describe('Wear OS lifecycle', () => {
     expect(restart).toContain(
       'leaveFront = { callOnJsThread("__wearNativeEvent", wearLifecycleEvent("inactive")) },',
     )
-    expect(restart).toContain('offerSnapshot = { if (!keepSnapshot) offerSnapshot() },')
+    expect(restart).toContain(
+      'offerSnapshot = {\n        if (!keepSnapshot) offerSnapshot()\n        offerOpen()\n      },',
+    )
     expect(restart).not.toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
     // The order: leave the front when in front, replace, offer, evaluate, tell.
@@ -544,7 +551,7 @@ describe('scroll position across a relaunch', () => {
       )
       const channel = wearDevChannelDebugKt('com.example.a')
       expect(between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')).toContain(
-        'offerSnapshot = { if (!keepSnapshot) offerSnapshot() },',
+        'offerSnapshot = {\n        if (!keepSnapshot) offerSnapshot()\n        offerOpen()\n      },',
       )
     })
 
@@ -597,6 +604,147 @@ describe('scroll position across a relaunch', () => {
         name: row.name,
         wearos: row.known.length,
       })
+    }
+  })
+})
+
+describe('open requests', () => {
+  const swift = wearRuntimeSwift()
+  const kotlin = wearRuntimeKt('com.example.a')
+
+  it('offers a held request after the snapshot and before the app script, as a string value', () => {
+    const init = between(swift, 'engine = wear_engine_new()', 'deinit {')
+    const order = [
+      'loadBundledScript(name: "bootstrap"',
+      'offerSnapshot()',
+      'offerOpen()',
+      'loadBundledScript(name: "app"',
+    ].map(step => init.indexOf(step))
+    expect(order.every(at => at > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    const offer = between(swift, 'private func offerOpen()', 'deinit {')
+    expect(offer).toContain('WearOpen.shared.offer { [weak self] in')
+    expect(offer).toContain('self?.emitPluginEvent("Ui", "open", dataJson: "{}")')
+    expect(offer).toContain('callNow("__wearOpen", [.string(text)])')
+
+    const start = between(kotlin, 'fun start()', 'internal fun offerSnapshot()')
+    const steps = [
+      'evaluateAsset("bootstrap.js")',
+      'offerSnapshot()',
+      'offerOpen()',
+      'evaluateAsset("app/app.js")',
+    ].map(step => start.indexOf(step))
+    expect(steps.every(at => at > -1)).toBe(true)
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps)
+    const offered = between(kotlin, 'internal fun offerOpen()', 'fun shutdown(')
+    expect(offered).toContain('WearOpen.offer(this) {')
+    expect(offered).toContain('emitPluginEvent("Ui", "open", "{}")')
+    expect(offered).toContain('callOnJsThread("__wearOpen", listOf(WearArg.Str(it)))')
+  })
+
+  it('offers it on every reload, the reload of a test run too (a relaunch of a scenario)', () => {
+    const restart = between(swift, 'func restartScript(', 'private func postErrorEvent')
+    expect(restart).toContain('if !keepSnapshot { offerSnapshot() }')
+    expect(restart).toContain('      offerOpen()\n')
+    expect(restart).not.toContain('if !keepSnapshot { offerOpen() }')
+    expect(restart.indexOf('offerOpen()')).toBeLessThan(
+      restart.indexOf('evaluateScript(source, filename: "app.js"'),
+    )
+  })
+
+  it('answers Ui.takeOpen with the held request once, and no data without one', () => {
+    expect(swift).toContain(
+      'case "takeOpen":\n        // The held open request, handed over once; no data when none is held.\n' +
+        '        if let text = WearOpen.shared.take() {\n          complete(.json(text))\n' +
+        '        } else {\n          complete(.ok)\n        }',
+    )
+    expect(kotlin).toContain(
+      '"takeOpen" -> complete(WearOpen.take()?.let { WearResult.json(it) } ?: WearResult.ok)',
+    )
+    // Taken once: the holder is empty after the take.
+    expect(between(wearOpenSwift, 'func take()', 'private func hold(')).toContain('held = nil')
+    expect(between(wearOpenKt('com.example.a'), 'fun take()', 'private fun hold(')).toContain(
+      'held = null',
+    )
+  })
+
+  it('drops the restored scroll positions above the root when seedLevels says so', () => {
+    expect(swift).toContain('let scroll: String?')
+    expect(swift).toContain(
+      'if seed.scroll == "drop" { self.model.scroll.dropRestored(levelsAbove: 0) }\n        self.model.seed(seed.levels)',
+    )
+    expect(wearSnapshotSwift).toContain('restored = restored.filter { $0.key <= depth }')
+    expect(kotlin).toContain('drop = args.optString("scroll") == "drop"')
+    expect(kotlin).toContain(
+      'if (drop) model.scroll.dropRestored(0)\n        model.seed(levels.filterNotNull())',
+    )
+    expect(wearSnapshotKt('com.example.a')).toContain(
+      'fun dropRestored(levelsAbove: Int) {\n    restored.keys.removeAll { it > levelsAbove }',
+    )
+  })
+
+  it('reads the request of an intent once, with the secret, and holds it for the new runtime', () => {
+    const holder = wearOpenKt('com.example.a')
+    const read = between(holder, 'fun read(', 'fun secret(')
+    const removed = read.indexOf('intent.removeExtra(EXTRA_REQUEST)')
+    expect(removed).toBeGreaterThan(-1)
+    expect(removed).toBeLessThan(read.indexOf('if (!fresh) return'))
+    expect(read.indexOf('secretMatches(secret(context), presented)')).toBeLessThan(
+      read.indexOf('submitRaw(text)'),
+    )
+    expect(kotlin).toContain(
+      'WearOpen.claim(this)\n    onIntent { _, intent, fresh -> WearOpen.read(appContext, intent, fresh) }',
+    )
+    expect(between(kotlin, 'fun shutdown(', 'fun registerPlugin(')).toContain(
+      'WearOpen.detach(this)',
+    )
+    expect(holder).toContain('const val SECRET_PREFERENCES = "wearjs.notifications"')
+    expect(holder).toContain('const val SECRET_KEY = "choiceSecret"')
+  })
+
+  it('submits the request of a test run only while a development channel exists', () => {
+    expect(swift).toContain(
+      'case "devchannel.open":\n      // An open request of a test run on a device session, submitted as a\n' +
+        "      // shell's source submits one; only while a development channel exists.\n" +
+        '      if devChannel != nil { WearOpen.shared.submit(text: payload) }',
+    )
+    const debugOnly = between(swift, 'case "fetch":', 'default:')
+    expect(debugOnly.indexOf('#if DEBUG')).toBeLessThan(
+      debugOnly.indexOf('case "devchannel.open":'),
+    )
+    expect(kotlin).toContain(
+      '"devchannel.open" -> if (devChannel != null) WearOpen.submitRaw(payload)',
+    )
+  })
+
+  it('makes the Wear OS activity single top, so a start while it runs reaches it', () => {
+    const files = getPlatformDefinition('wearos').generate({
+      plugins: workspacePlugins(),
+      projectDir: '/project',
+      platformDir: '/project/platforms/wearos',
+      config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },
+    })
+    const manifest = files.find(file => file.path.endsWith('main/AndroidManifest.xml'))
+    expect(manifest?.content.toString()).toContain('android:launchMode="singleTop"')
+    expect(files.map(file => file.path)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/WearOpen\.kt$/),
+        expect.stringMatching(/WearOpenTest\.kt$/),
+      ]),
+    )
+  })
+
+  it('tests the holder, its JSON and the secret on the JVM', () => {
+    const tests = wearOpenTestKt('com.example.a')
+    for (const name of [
+      'writesTheRawRequest',
+      'refusesAnUnknownSourceAndAnEmptyRoute',
+      'offersTheHeldRequestOnceAndSignalsLaterOnes',
+      'keepsTheNewestRequest',
+      'aNewRuntimeTakesTheHolderFromAnOldOne',
+      'keepsThePreferenceKeyOfTheFirstVersion',
+    ]) {
+      expect(tests).toContain(`fun ${name}()`)
     }
   })
 })

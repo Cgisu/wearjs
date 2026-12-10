@@ -17,8 +17,13 @@
 // every render handed to the shell is answered. What the shell sends on its
 // own (the snapshot and the phase it offers a reloaded script, a tap, a
 // plugin event) does not reach the app: the scenario's steps are its only
-// input. The result is
-// posted as `test` events through the shell's developer-tools channel.
+// input. An open request of a step (t.open) is handed to the shell's holder,
+// and the shell's event and its answer to Ui.takeOpen reach the app. A
+// relaunch (t.relaunch) ends this script with the driver's state and the
+// snapshot the app saved; the request of the relaunch goes to the shell's
+// holder, which offers it to the next script before the app runs, and the
+// next script resumes the run. The result is posted as `test` events
+// through the shell's developer-tools channel.
 ;(function (global) {
   'use strict'
 
@@ -38,6 +43,11 @@
   // Renders handed to the real shell whose answer has not arrived, by callback id.
   var drawing = {}
   var waiting = 0
+  // Open requests of the scenario (t.open) handed to the real shell, whose
+  // Ui event open has not arrived; and events that arrived, whose
+  // Ui.takeOpen goes to the real shell.
+  var opening = 0
+  var taking = 0
 
   // The Wear OS shell's host function is a host object without apply.
   function callReal(args) {
@@ -76,8 +86,11 @@
   // timer, as in a run on Node; the harness posts through the real shell.
   delete global.__wearDevtoolsTransport
   // The app starts fresh, as on Node: a snapshot the shell offered the
-  // reloaded script (the place the app saved when it left the front), and
-  // an open request it offered, stay unused.
+  // reloaded script (the place the app saved when it left the front) stays
+  // unused. The open request the shell offered is the driver's to use: the
+  // request of a relaunch, which the script before this one handed to the
+  // shell's holder.
+  global.__conformanceOffered = global.__WEAR_OPEN__
   delete global.__WEAR_RESTORE__
   delete global.__WEAR_OPEN__
 
@@ -112,7 +125,15 @@
     requestTurn()
     return true
   })
-  gate('__wearNativeEvent')
+  // The shell's Ui event open of a request the scenario handed it.
+  gate('__wearNativeEvent', function (args) {
+    if (opening === 0 || args[0] !== 'Ui' || args[1] !== 'open') return false
+    opening--
+    waiting--
+    taking++
+    requestTurn()
+    return true
+  })
   gate('__wearFetchDone')
   gate('__wearRestore')
 
@@ -182,9 +203,22 @@
     } else if (name === 'conformance.fail') {
       report({ status: 'fail', message: op[1] })
     } else if (name === 'conformance.restart') {
-      report({ status: 'relaunch' })
+      // The request of the relaunch goes to the shell's holder now, which
+      // offers it to the next script before the app runs; a late one is
+      // handed to the holder by that script after its first render.
+      var state = JSON.parse(op[1])
+      if (typeof state.open === 'string' && state.late !== true) real('devchannel.open', state.open)
+      report({ status: 'relaunch', state: op[1], snapshot: op[2] || '' })
+    } else if (name === 'conformance.open') {
+      // A request of the scenario goes to the shell's holder, as a source of
+      // the shell submits one; the turn waits for the shell's event.
+      opening++
+      waiting++
+      real('devchannel.open', op[1])
     } else {
-      if (name === 'bridge' && op[2] === 'Ui' && op[3] === 'render') {
+      var takes = name === 'bridge' && op[2] === 'Ui' && op[3] === 'takeOpen' && taking > 0
+      if (takes) taking--
+      if (takes || (name === 'bridge' && op[2] === 'Ui' && op[3] === 'render')) {
         drawing[op[1]] = true
         waiting++
         callReal(op)

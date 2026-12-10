@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot, sleep } from '../lib/env.mjs'
 import { startDevTarget, wear } from './lib/project.mjs'
-import { ACTIVITY, launch, openProbe, projects, readNumber } from './lib/probe.mjs'
+import { ACTIVITY, launch, openProbe, projects, readNumber, runAs } from './lib/probe.mjs'
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
 
@@ -184,6 +184,93 @@ export const LATE_STEPS = [
         'r10 in view and r01 not, before and after am kill and a launch',
         'Insert put n1 above the rows',
         `r07 counted both taps, before and after the insertion; neighbours: ${after[0]}`,
+      ]
+    },
+  },
+  {
+    name: '26 open requests: offered on a cold start, handed over while running, one activity for each start',
+    needs: [PROBE],
+    // The install's secret is read with run-as.
+    debugOnly: true,
+    run: async context => {
+      const { device } = context
+      const id = app()
+      const request = tag =>
+        JSON.stringify({ v: 1, source: 'test', route: 'opened', params: { tag } })
+      const start = (tag, secret) =>
+        device.shell(
+          `am start -n ${id}/${ACTIVITY} --es wearjs.open.request '${request(tag)}'` +
+            (secret ? ` --es wearjs.open.secret ${secret}` : ''),
+        )
+      // The activities in the back stack: one "Hist" line each (the other
+      // lines of the dump name the same records again).
+      const activities = () =>
+        device
+          .shell('dumpsys activity activities')
+          .split('\n')
+          .filter(line => /^\s*\* Hist\s+#\d+:/.test(line) && line.includes(`${id}/${ACTIVITY}`))
+          .length
+      // A stack two screens deep above home, from whatever place the step
+      // before left: the cold start below must replace it.
+      await openProbe(context, 'life')
+      await device.tapText('Deeper')
+      await device.waitForText(/level 2/, 'the second level')
+      // A request without the secret is ignored; reading one makes the
+      // install's secret, which a debug build lets run-as read.
+      const since = device.now()
+      start('forged')
+      await context.waitFor(
+        () => /ignored an open request/.exec(device.logcat(since, 'wear:W *:S')),
+        'the forged request ignored in logcat',
+        { timeout: 10_000, interval: 500 },
+      )
+      const prefs = runAs(device, id, 'cat shared_prefs/wearjs.notifications.xml')
+      const secret = /name="choiceSecret">([0-9a-f]{64})</.exec(prefs)?.[1]
+      if (!secret) throw new Error(`no secret in the preferences: ${prefs.slice(0, 200)}`)
+      if (/opened forged/.test(await device.screenText()))
+        throw new Error('the forged request opened')
+      // A cold start: the process ends, then a start that carries a request.
+      device.shell(`am force-stop ${id}`)
+      await sleep(1000)
+      start('cold', secret)
+      const cold = await device.waitForText(
+        /opened cold launch/,
+        'the screen of the cold start',
+        20_000,
+      )
+      const pid = device.pid(id)
+      // While running: the start reaches the running activity (single top),
+      // and replaces the screen of the same route with other params.
+      start('warm', secret)
+      const warm = await device.waitForText(
+        /opened warm running/,
+        'the screen of the request while running',
+      )
+      // A second start as the launcher makes it, while the app runs.
+      device.shell(
+        `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${id}/${ACTIVITY}`,
+      )
+      await sleep(1500)
+      const after = await device.waitForText(
+        /opened warm running/,
+        'the same screen after a second start',
+      )
+      const records = activities()
+      if (records !== 1) throw new Error(`${records} MainActivity records after the starts, not 1`)
+      if (device.pid(id) !== pid) throw new Error('the process changed while the app ran')
+      // Back leaves the opened screen for home: the cold start replaced the
+      // restored levels, and the request while running replaced the top.
+      device.key('KEYCODE_BACK')
+      const below = await device.waitForText(
+        /probe \w+|level [12]/,
+        'the screen below the opened one',
+      )
+      if (!/probe \w+/.test(below[0])) throw new Error(`a restored screen is below: ${below[0]}`)
+      return [
+        'a request without the secret ignored',
+        cold[0],
+        warm[0],
+        `${after[0]} after a launcher start; ${records} MainActivity record, same process`,
       ]
     },
   },

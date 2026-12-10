@@ -3,8 +3,10 @@ import {
   getBridge,
   getPlatform,
   isWatch,
+  listenDevOpen,
   onDevtoolsCommand,
   reportError,
+  takeDevOpen,
 } from '@wearjs/core'
 import { DEVTOOLS_PROTOCOL_VERSION, type ActionOutcome } from '@wearjs/core/devtools'
 import {
@@ -368,6 +370,22 @@ const injectedHost = (): UiHost | undefined => {
     : undefined
 }
 
+/** Where a host's open requests come from. */
+type OpenSource = Pick<UiHost, 'onOpen' | 'takeOpen'>
+
+/**
+ * The open requests of a host: its own, or, for a host without them (the
+ * preview page, the console, a test's host) outside a release bundle, the
+ * development holder the fallbacks of plugins submit to (`submitDevOpen`),
+ * so that the app takes a request there as it takes one from a shell.
+ */
+const openSource = (host: UiHost): OpenSource =>
+  (typeof __WEAR_DEV__ === 'undefined' || __WEAR_DEV__ !== false) &&
+  host.onOpen === undefined &&
+  host.takeOpen === undefined
+    ? { onOpen: listenDevOpen, takeOpen: () => Promise.resolve(takeDevOpen()) }
+    : host
+
 const bridgeHost = (): UiHost => {
   const bridge = getBridge()
   // A listener for an event of the Ui plugin, and how to remove it.
@@ -545,8 +563,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     // A request the shell holds now or later is pulled: an event without a
     // listener is lost, and the app may start after the shell has one.
-    this.unsubscribeOpen = started.onOpen?.(() => this.pullOpen(started))
-    this.pullOpen(started)
+    const opens = openSource(started)
+    this.unsubscribeOpen = opens.onOpen?.(() => this.pullOpen(started, opens))
+    this.pullOpen(started, opens)
   }
 
   // Runs app code the runtime calls on its own (a hook): a throw, or the
@@ -877,8 +896,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // Asks the host for the request the shell holds. One that arrives while
   // this host is still the app's is opened, as a launch request while the
   // launch lasts.
-  private pullOpen(host: UiHost): void {
-    host.takeOpen?.().then(
+  private pullOpen(host: UiHost, opens: OpenSource): void {
+    opens.takeOpen?.().then(
       raw => {
         if (raw !== undefined && raw !== null && this.host === host) {
           this.openFrom(raw, !!this.launching)

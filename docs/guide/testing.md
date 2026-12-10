@@ -278,6 +278,6 @@ A run on a device shows the app's logic on the engine as the shell builds it for
 
 - touch, the crown, a hardware button, scrolling and animation: a step enters at the script's boundary, as everywhere else, and what the shell sends on its own (a tap, a phase, a plugin event, the place the app saved before the reload) does not reach the app during the run;
 - the plugins' native handlers and the system's timers: the scenario's answers and clock stay in place;
-- `t.relaunch()`: a scenario that relaunches the app is listed as not run on the device and does not fail.
+- a relaunch of the process: `t.relaunch()` loads the scenario's script again in a new engine in the same process, with the run's state and the snapshot the app saved, and the shell offers it the request of `t.relaunch({ open })` from the shell's own holder before the app runs (with `late: true`, after the first render). `t.open(request)` also goes through that holder.
 
 `wear test` does not set the time zone of the device. `--target` takes `watchos` or `wearos` and starts a simulator or an emulator.

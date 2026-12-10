@@ -88,7 +88,10 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  // An intent for the activity while it is already running (a notification's tap or button).
+  // An intent for the activity while it is already running: a notification's
+  // tap or button, or any other start. The activity is single top
+  // (AndroidManifest.xml), so a start while it runs reaches this instance
+  // and its runtime instead of making a second activity with a second engine.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)

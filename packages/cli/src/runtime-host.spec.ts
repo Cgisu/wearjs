@@ -104,6 +104,13 @@ extension ProcessInfo {
  * is the one of a test run (keepSnapshot), and the snapshot is taken and
  * printed at the new script's first render.
  *
+ * With "open" it runs open requests: one submitted to the holder (WearOpen)
+ * before the runtime exists, which the runtime offers before the app script
+ * runs, and, once its screen is drawn and the app has left the front and come
+ * back, one submitted while the script runs,
+ * which the script takes with Ui.takeOpen. The harness ends at the second
+ * request's screen.
+ *
  * Its third and fourth arguments, when given, are the engine limits of the
  * run (wear_set_limits): the time of one entry in milliseconds and the heap
  * in megabytes.
@@ -242,6 +249,21 @@ let renders = model.$payload.sink { payload in
     "title": payload.screen.title ?? "", "buttons": buttons,
   ]
   print("[host render] \(json(summary))")
+  if mode == "open" {
+    let title = payload.screen.title ?? ""
+    DispatchQueue.main.async {
+      if title == "detail launch" {
+        // The app leaves the front and comes back: the launch is over, so the
+        // next request is one while the app runs.
+        model.reportPhase("inactive")
+        model.reportPhase("active")
+        WearOpen.shared.submit(source: "test", route: "detail", params: ["from": "running"], detail: ["n": 2])
+      } else if title == "detail running" {
+        finish(0)
+      }
+    }
+    return
+  }
   if mode.hasPrefix("reload") {
     let title = payload.screen.title ?? ""
     let renderId = payload.renderId
@@ -313,6 +335,9 @@ do {
 // The intervals the shell marks, in the order they are begun and ended.
 WearPerf.observer = { interval, event, _ in print("[host perf] \(interval.rawValue) \(event)") }
 WearPerf.launch()
+if mode == "open" {
+  WearOpen.shared.submit(source: "test", route: "detail", params: ["from": "launch"], detail: ["n": 1])
+}
 model.startRuntimeIfNeeded()
 model.reportPhase("active")
 dispatchMain()
@@ -620,6 +645,30 @@ report('started', SCREEN)
 app.start()
 `
 
+/**
+ * The app of the open mode: a screen that accepts open requests, titled with
+ * the request's param, and a report of each request the app takes.
+ */
+const OPEN_APP = String.raw`
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+
+defineApp({
+  state: {},
+  onOpen: request => {
+    report('open', request.source + ' ' + request.route + ' ' + request.launch + ' ' + JSON.stringify(request.detail))
+  },
+  screens: {
+    home: () => WScreen({ title: 'home', body: [WText('home')] }),
+    detail: {
+      render: ({ params }) => WScreen({ title: 'detail ' + params.from, body: [WText('detail')] }),
+      open: raw => (typeof raw.from === 'string' ? { from: raw.from } : undefined),
+    },
+  },
+}).start()
+`
+
 /** Copies a package's sources into the project's node_modules, as typescript-entry.spec.ts does. */
 const stagePackage = (project: string, name: string, from: string): void => {
   const target = path.join(project, 'node_modules', '@wearjs', name)
@@ -649,6 +698,7 @@ const SWIFT_SOURCES = [
   'WearBridgeTypes.swift',
   'WearGenerated.swift',
   'WearSnapshot.swift',
+  'WearOpen.swift',
   'WearPerf.swift',
   'WearMeasure.swift',
   'WearDevChannel.swift',
@@ -679,6 +729,7 @@ describe('watchos runtime executed on the host', () => {
   let host: Run = { lines: [], status: null }
   let lowered: Run = { lines: [], status: null }
   let mismatch: Run = { lines: [], status: null }
+  let opened: Run = { lines: [], status: null }
   let reload: Run = { lines: [], status: null }
   let dim: Run = { lines: [], status: null }
   let dimChannel: Run = { lines: [], status: null }
@@ -897,6 +948,7 @@ describe('watchos runtime executed on the host', () => {
       30,
     )
     mismatch = runHost(path.join(dir, 'mismatch'), {}, bundle('mismatch.js', MISMATCH_APP), 30)
+    opened = runHost(path.join(dir, 'open'), {}, bundle('open.js', OPEN_APP), 30, 'open')
     dim = runHost(path.join(dir, 'dim'), {}, bundle('dim.js', DIM_APP), 30, 'dim')
     dimChannel = runHost(
       path.join(dir, 'dim-channel'),
@@ -1507,6 +1559,21 @@ describe('watchos runtime executed on the host', () => {
       expect(dimChannel.lines.filter(line => line.startsWith('[host channel] '))).toEqual([
         '[host channel] dimmed true',
         '[host channel] dimmed false',
+      ])
+    },
+  )
+
+  runIt(
+    named('offers a request held before the app runs, and hands over one that arrives later'),
+    () => {
+      expect(opened.status).toBe(0)
+      expect(reloadEvents(opened)).toEqual([
+        // Offered before app.js: the first render is the request's screen, above home.
+        'open test detail true {"n":1}',
+        'render detail launch @1',
+        // Submitted while the script runs: the Ui event open, then Ui.takeOpen.
+        'open test detail false {"n":2}',
+        'render detail running @1',
       ])
     },
   )

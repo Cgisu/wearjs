@@ -69,6 +69,11 @@
   // relaunch hands over only after the first render.
   var openHeld = null
   var lateOpen = null
+  // Inside a real shell: the held request went to the shell's holder, which
+  // answers Ui.takeOpen. A request the holder refuses stays here.
+  var openInShell = false
+  // The sources the shells' holders take (WearOpen.sources).
+  var SHELL_SOURCES = ['notification', 'surface', 'url', 'session', 'plugin', 'devtools', 'test']
 
   var has = function (object, key) {
     return Object.prototype.hasOwnProperty.call(object, key)
@@ -408,7 +413,9 @@
         var handed = openHeld
         openHeld = null
         record({ call: key, open: routeOf(handed) })
-        call('__wearNativeResponse', callbackId, handed)
+        // Inside a real shell (harness.js) the shell answers with the request it holds.
+        if (!openInShell) call('__wearNativeResponse', callbackId, handed)
+        openInShell = false
         return
       } else {
         recordCall(key)
@@ -616,10 +623,11 @@
     listen()
     if (lateOpen !== null) {
       // The request of a relaunch with `late`: the shell has it only after
-      // the first render, and tells the script.
+      // the first render, and tells the script. On a device it goes to the
+      // shell's holder, as a request of a step does.
       openHeld = lateOpen
       lateOpen = null
-      call('__wearNativeEvent', 'Ui', 'open', '{}')
+      handOpen()
       return
     }
     var due = dueTimer()
@@ -782,7 +790,12 @@
     delete global.__WEAR_OPEN__
     if (typeof state.open === 'string') {
       if (state.late === true) lateOpen = state.open
-      else offerOpen(state.open)
+      else if (global.__conformanceDevice !== true) offerOpen(state.open)
+      else if (typeof global.__conformanceOffered === 'string') {
+        // On a device the shell offered it: the script before this one
+        // handed it to the shell's holder (harness.js).
+        offerOpen(global.__conformanceOffered)
+      } else host('conformance.fail', 'the shell offered no open request to the relaunched app')
     }
   }
 
@@ -820,6 +833,26 @@
 
   // An open request as a shell hands it over, as JSON text: `v` 1 and the
   // source `test` unless the request gives its own.
+  // The held request to the script: inside a real shell through the shell's
+  // holder, when the holder takes it (a request of version 1 from a source
+  // a shell knows); otherwise as a shell does, from here.
+  function handOpen() {
+    var raw = null
+    try {
+      raw = JSON.parse(openHeld)
+      // eslint-disable-next-line no-unused-vars -- ES5 has no catch without a name
+    } catch (unreadable) {
+      raw = null
+    }
+    openInShell =
+      global.__conformanceDevice === true &&
+      raw !== null &&
+      raw.v === 1 &&
+      SHELL_SOURCES.indexOf(raw.source) >= 0
+    if (openInShell) host('conformance.open', openHeld)
+    else call('__wearNativeEvent', 'Ui', 'open', '{}')
+  }
+
   function openText(request) {
     var raw = { v: 1, source: 'test' }
     for (var key in request) if (has(request, key)) raw[key] = request[key]
@@ -1074,9 +1107,11 @@
     },
     // An open request as a shell hands it over while the app runs: the
     // shell holds it, tells the script, and answers Ui.takeOpen with it.
+    // Inside a real shell (harness.js) the shell's holder takes the request:
+    // the shell sends the event and answers Ui.takeOpen.
     open: function (request) {
       openHeld = openText(request || {})
-      call('__wearNativeEvent', 'Ui', 'open', '{}')
+      handOpen()
       return whenIdle()
     },
     navigate: function (screenId, params) {

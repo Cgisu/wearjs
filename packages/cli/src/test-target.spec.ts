@@ -101,6 +101,8 @@ class FakeShell {
   context: Record<string, unknown> = {}
   renders = 0
   loads: string[] = []
+  /** The shell's holder of open requests (WearOpen): offered to the next script, else the script is told. */
+  heldOpen: string | undefined
   private generation = 0
   private timers = new Map<number, NodeJS.Timeout>()
 
@@ -160,6 +162,17 @@ class FakeShell {
         else setTimeout(answer, 3)
       } else if (op === 'devchannel.post') {
         this.options.post(payloads[0])
+      } else if (op === 'devchannel.open') {
+        this.heldOpen = payloads[0]
+        setTimeout(() => {
+          if (current()) this.call('__wearNativeEvent', 'Ui', 'open', '{}')
+        }, 1)
+      } else if (op === 'bridge' && payloads[1] === 'Ui' && payloads[2] === 'takeOpen') {
+        const text = this.heldOpen
+        this.heldOpen = undefined
+        setTimeout(() => {
+          if (current()) this.call('__wearNativeResponse', payloads[0], text ?? 'null')
+        }, 1)
       }
       return null
     }
@@ -168,6 +181,10 @@ class FakeShell {
     vm.runInContext(makeBootstrapJs(this.options.platform), this.context)
     vm.runInContext(devTransportScript, this.context)
     if (this.options.offer !== undefined) this.call('__wearRestore', this.options.offer)
+    if (this.heldOpen !== undefined) {
+      this.call('__wearOpen', this.heldOpen)
+      this.heldOpen = undefined
+    }
     vm.runInContext(code, this.context)
     // What a shell sends on its own: the phase it tells a reloaded script,
     // then a move to the background and a tap.
@@ -195,6 +212,8 @@ interface Result {
   status: string
   transcript?: string
   message?: string
+  state?: string
+  snapshot?: string
 }
 
 /** The result the harness posted for `run`, once each of its parts arrived. */
@@ -304,13 +323,69 @@ describe('a scenario inside a shell', () => {
     expect(result.transcript).not.toBe(record.text)
   })
 
-  it('says that a scenario relaunches the app instead of running it', async () => {
+  it("ends at a relaunch with the run's state, and the next script ends the run", async () => {
     const record = recordOf(project, 'app/relaunch.scenario.js', 'watchos')
     const events: Record<string, unknown>[] = []
     shell = new FakeShell({ platform: 'watchos', post: json => events.push(...JSON.parse(json)) })
     shell.load(deviceScript(record, 'run-3'))
-    expect(await resultOf(events, 'run-3')).toEqual({ status: 'relaunch' })
+    const relaunch = await resultOf(events, 'run-3')
+    expect(relaunch.status).toBe('relaunch')
+    expect(JSON.parse(relaunch.state ?? '{}').transcript).toContainEqual({ restart: true })
+    shell.load(deviceScript(record, 'run-3b', { state: relaunch.state ?? '', snapshot: '' }))
+    expect(await resultOf(events, 'run-3b')).toEqual({ status: 'done', transcript: record.text })
   })
+
+  it.each(['watchos', 'wearos'] as const)(
+    'runs the conformance kit, whose requests (t.open, relaunch with open, late) go through the holder of a shell of %s',
+    async platform => {
+      const conformance = path.resolve(__dirname, '../conformance')
+      const kit = stageProject({
+        files: {
+          'wear.config.json': fs.readFileSync(
+            path.join(conformance, 'apps/contract/wear.config.json'),
+            'utf8',
+          ),
+          'app/app.js': fs.readFileSync(path.join(conformance, 'apps/contract/app/app.js'), 'utf8'),
+          'app/kit.scenario.ts': fs.readFileSync(
+            path.join(conformance, 'scenarios/kit.ts'),
+            'utf8',
+          ),
+        },
+      })
+      try {
+        const record = recordOf(kit, 'app/kit.scenario.ts', platform)
+        const events: Record<string, unknown>[] = []
+        const opened: string[] = []
+        shell = new FakeShell({ platform, post: json => events.push(...JSON.parse(json)) })
+        const load = shell.load.bind(shell)
+        shell.load = code => {
+          if (shell?.heldOpen !== undefined) opened.push(shell.heldOpen)
+          load(code)
+        }
+        let run = 'kit-0'
+        shell.load(deviceScript(record, run))
+        let result = await resultOf(events, run)
+        for (let n = 1; result.status === 'relaunch' && n < 5; n++) {
+          run = `kit-${n}`
+          shell.load(
+            deviceScript(record, run, {
+              state: result.state ?? '',
+              snapshot: result.snapshot ?? '',
+            }),
+          )
+          result = await resultOf(events, run)
+        }
+        expect(result).toEqual({ status: 'done', transcript: record.text })
+        // The relaunch without late found its request in the shell's holder.
+        expect(opened.map(text => (JSON.parse(text) as { route?: string }).route)).toEqual([
+          'detail',
+        ])
+      } finally {
+        fs.rmSync(kit, { recursive: true, force: true })
+      }
+    },
+    60_000,
+  )
 
   it.each(['watchos', 'wearos'] as const)(
     "gives the scenario's answers to a plugin call and a request, and its clock to a timer, in a shell of %s",
@@ -587,25 +662,26 @@ describe('wear test --target watchos', () => {
       'pass  app/app.scenario.js  watchOS  the starter opens a workout',
       'pass  app/app.scenario.js  watchOS, device  the starter opens a workout',
       'pass  app/relaunch.scenario.js  watchOS  a relaunch',
-      'skip  app/relaunch.scenario.js  watchOS, device  a relaunch',
+      'pass  app/relaunch.scenario.js  watchOS, device  a relaunch',
       'fail  app/wrong.scenario.js  watchOS  a wrong title',
       'skip  app/wrong.scenario.js  watchOS, device  a wrong title',
-      '3 passed, 1 failed, 2 skipped',
+      '4 passed, 1 failed, 1 skipped',
     ])
-    expect(run.lines).toContain('      not run on the device: the scenario relaunches the app')
     expect(run.lines).toContain('      not run on the device: it did not pass on Node')
     expect(run.exitCode).toBe(1)
     expect(lines[0]).toMatch(/^Each scenario runs inside the app on the device/)
     expect(lines.some(line => line.startsWith('Type r then Enter'))).toBe(false)
-    // The app ran the two scripts and then its development build again.
+    // The app ran the scenarios' scripts (the relaunch's twice) and then its
+    // development build again.
     const loads = device?.shell.loads ?? []
-    expect(loads).toHaveLength(3)
-    expect(loads[2]).toBe(server?.deviceBundles.current()?.code)
-    expect(loads[2]).toContain('__WEAR_BUNDLE_ID__')
+    expect(loads).toHaveLength(4)
+    expect(loads[3]).toBe(server?.deviceBundles.current()?.code)
+    expect(loads[3]).toContain('__WEAR_BUNDLE_ID__')
     expect(loads[0]).toContain('__wearTestRun')
+    expect(loads[2]).toContain('__conformanceResume(')
     // The scenarios' reloads leave the app's saved snapshot in place; the
     // last reload, of the development build, offers it.
-    expect(device?.reloads.map(item => item.keepSnapshot)).toEqual([true, true, undefined])
+    expect(device?.reloads.map(item => item.keepSnapshot)).toEqual([true, true, true, undefined])
   }, 90_000)
 
   it('refuses another platform, an engine with it, and an unknown target', async () => {

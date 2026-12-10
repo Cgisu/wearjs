@@ -281,6 +281,14 @@ final class WearScrollTracker {
     }
   }
 
+  /// An open request replaced the restored stack: the saved positions of the
+  /// levels above `depth` belong to screens that are no longer there. The
+  /// scroll positions of the levels at or below `depth` stay.
+  func dropRestored(levelsAbove depth: Int) {
+    lock.lock(); defer { lock.unlock() }
+    restored = restored.filter { $0.key <= depth }
+  }
+
   func hasRestored(level: Int) -> Bool {
     lock.lock(); defer { lock.unlock() }
     return restored[level] != nil

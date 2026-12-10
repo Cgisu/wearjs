@@ -40,6 +40,7 @@ import {
   wearEngineKt,
   wearRuntimeKt,
   wearSnapshotKt,
+  wearOpenKt,
 } from './wearos-kotlin'
 import { shellConstants, wearGeneratedKt } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
@@ -52,6 +53,7 @@ import {
   renderTreeCasesKt,
   renderTreeParseTestKt,
   wearSnapshotTestKt,
+  wearOpenTestKt,
   wearDisplayTestKt,
   wearIconsTestKt,
   wearRoundEdgeTestKt,
@@ -513,10 +515,15 @@ ${hasWearosFeature(context, 'backupExclusion') ? `      android:dataExtractionRu
 
     <!-- The UI is Compose only, which recomposes with the new configuration, so
          these changes do not recreate the activity: the script engine lives as
-         long as the activity (developer.android.com/guide/topics/resources/runtime-changes). -->
+         long as the activity (developer.android.com/guide/topics/resources/runtime-changes).
+         Single top: a start while the activity is at the top of its task (a
+         tile, whose intent carries no flags, or the launcher) reaches it in
+         onNewIntent instead of making a second activity with a second engine
+         (developer.android.com/guide/topics/manifest/activity-element). -->
     <activity
         android:name="${ACTIVITY_CLASS}"
         android:exported="true"
+        android:launchMode="singleTop"
         android:configChanges="${ACTIVITY_CONFIG_CHANGES}"
         android:theme="@style/Theme.App.Starting">
       <intent-filter>
@@ -1358,6 +1365,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         },
         { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
         { path: `${sourceDir}/WearSnapshot.kt`, content: wearSnapshotKt() },
+        { path: `${sourceDir}/WearOpen.kt`, content: wearOpenKt() },
         { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
         { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
         { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
@@ -1368,6 +1376,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${testDir}/WearScrollIndicatorTest.kt`, content: wearScrollIndicatorTestKt() },
         { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
         { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
+        { path: `${testDir}/WearOpenTest.kt`, content: wearOpenTestKt() },
         { path: `${testDir}/WearDisplayTest.kt`, content: wearDisplayTestKt() },
         { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
         // The tests that run the engine on the JVM: Rhino only.

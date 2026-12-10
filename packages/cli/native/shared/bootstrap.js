@@ -31,6 +31,14 @@
     } catch (ignored) {}
   }
 
+  // ---- open request ----
+  // The request to open the app at a screen that the shell held when the app
+  // was about to run (a tap on a notification, for one), offered after the
+  // snapshot and before the app runs. It stays text: the app checks it.
+  global.__wearOpen = function (text) {
+    global.__WEAR_OPEN__ = String(text)
+  }
+
   // ---- console ----
   function joinArgs(args) {
     var parts = []

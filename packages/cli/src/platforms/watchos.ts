@@ -36,6 +36,7 @@ import {
   wearPerfSwift,
   wearRuntimeSwift,
   wearSnapshotSwift,
+  wearOpenSwift,
 } from './watchos-swift'
 import {
   renderInteractionUITestsSwift,
@@ -743,6 +744,7 @@ export const watchosPlatform: PlatformDefinition = {
           content: wearRuntimeSwift(),
         },
         { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
+        { path: 'Sources/WearOpen.swift', content: wearOpenSwift },
         { path: 'Sources/WearPerf.swift', content: wearPerfSwift },
         { path: 'Sources/WearMeasure.swift', content: wearMeasureSwift },
         // The enabled plugins' sources, and the files of the host features they

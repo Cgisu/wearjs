@@ -306,7 +306,7 @@ The state must be JSON-serializable and its snapshot at most 256 kB. When serial
 
 ## Opening the app at a screen
 
-An open request asks the app to show a screen: a tap on a notification or on a surface (a complication, a widget, a tile) that should land on the run it names. Requests take effect from outside the app once a shell or a plugin hands them in; until then `app.open`, the [testing kit](testing.md#the-step-object) and the developer tools' `navigate` command with an `open` field make them, through the same path.
+An open request asks the app to show a screen: a tap on a notification or on a surface (a complication, a widget, a tile) that should land on the run it names. The shell holds the newest request that native code hands it. A request it holds when the app is about to run is offered before the app script runs; one that comes while the app runs is handed over at once. `app.open`, the [testing kit](testing.md#the-step-object) and the developer tools' `navigate` command with an `open` field make requests through the same path.
 
 A screen is closed to requests unless it declares `open`: `true` for a route without parameters, or a function that turns the request's raw parameters into the route's parameters and returns `undefined` to refuse them. The raw parameters come from outside the app, so the function checks every value it takes.
 

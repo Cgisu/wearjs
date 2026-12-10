@@ -82,7 +82,10 @@ const app = defineApp({
     keyRows: KEY_ROWS,
     keyTaps: {},
     workoutSeq: '',
+    openedBy: '',
   },
+  // How the last open request came: it opened the app, or the app ran.
+  onOpen: (request, { set }) => set({ openedBy: request.launch ? 'launch' : 'running' }),
   screens: {
     home: ({ navigate }) =>
       WScreen({
@@ -727,6 +730,20 @@ const app = defineApp({
           WChip({ label: 'Refresh', onTap: () => set({ pings: state.pings + 1 }) }),
         ],
       }),
+
+    // Open requests (step 26): reached only by a request, titled with its tag,
+    // whether it opened the app, and the uptime that tells a new process.
+    opened: {
+      render: ({ params, state }) =>
+        WScreen({
+          title: 'opened',
+          body: [WText(`opened ${params.tag} ${state.openedBy} ${uptime()}`)],
+        }),
+      open: raw =>
+        typeof raw.tag === 'string' && /^[a-z0-9]{1,16}$/.test(raw.tag)
+          ? { tag: raw.tag }
+          : undefined,
+    },
 
     // Keyed rows: each row shows its own tap count. Insert puts a row at the
     // top; the rows below keep their keys, their handlers and their counts.

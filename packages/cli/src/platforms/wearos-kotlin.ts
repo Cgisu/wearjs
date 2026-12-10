@@ -136,3 +136,12 @@ export const keystoreCipherKt = (packageName: string = SHELL_PACKAGE): string =>
  */
 export const wearSnapshotKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/main/WearSnapshot.kt'), packageName)
+
+/**
+ * The holder of open requests (a request to open the app at a screen), which
+ * the shell and the plugins submit to and the runtime offers to the script,
+ * with the reading of an intent's request and the install's secret. The
+ * holder and its JSON use org.json only, so \`WearOpenTest\` runs them on the JVM.
+ */
+export const wearOpenKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/main/WearOpen.kt'), packageName)

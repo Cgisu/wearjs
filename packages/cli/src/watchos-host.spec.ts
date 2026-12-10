@@ -34,6 +34,7 @@ const COMPILED = [
   'WearGenerated.swift',
   'WearIconTable.swift',
   'WearMeasure.swift',
+  'WearOpen.swift',
   'WearPerf.swift',
   'WearPolicy.swift',
   'WearShellFingerprint.swift',
