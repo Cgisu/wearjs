@@ -2409,6 +2409,14 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: on the dimmed Wear OS screen, the fields of pickers and
+  picker groups and the slider are drawn as outlines on black, as buttons
+  are, following the always-on guidance to use outlines rather than solid
+  fills; they kept their filled containers before. The slider's selected bar
+  is toned down and the rest of the bar is dark grey (black on a low-bit
+  display). The stepper's buttons,
+  already outlines, are covered by reference images too. The `dimmed` hints
+  apply to these nodes as to every other.
 - `@wearjs/cli`: on Wear OS, the text of an input whose system input was open
   when the activity was recreated (a configuration change the activity does
   not handle, or the system ending the process) is no longer dropped. The

@@ -1024,7 +1024,7 @@ When the screen dims with the always-on display ([The dimmed screen](app-model.m
 - images are drawn at half opacity;
 - nodes keep their place.
 
-On Wear OS the dimmed screen also has a black background, and the current time stays at the top wherever the list is scrolled, also over an open picker. With a low-bit display, colours become white. The renderers do not shift the content against burn-in.
+On Wear OS the fields of inputs, pickers and picker groups, the slider and the stepper's buttons are outlines on black as well, the slider's selected bar in the toned-down colour. The dimmed screen also has a black background, and the current time stays at the top wherever the list is scrolled, also over an open picker. With a low-bit display, colours become white. The renderers do not shift the content against burn-in.
 
 Every node of a body takes an optional `dimmed` hint, applied in the same frame as the dimming, before the app's `onDim` renders:
 

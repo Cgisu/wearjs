@@ -157,6 +157,21 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   fun dimmedLowBit() =
     capture("dimmed-low-bit", DIMMED) { it.dimmed.value = WearDimmed(burnIn = true, lowBit = true) }
 
+  /** The fields of a picker and of a picker group while dimmed: outlines on black, as buttons are. */
+  @Test
+  fun dimmedPickers() =
+    capture("dimmed-pickers", PICKERS) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
+  /** The slider while dimmed: an outline, its container black, the selected bar toned down and the rest dark grey. */
+  @Test
+  fun dimmedSlider() =
+    capture("dimmed-slider", SLIDER) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
+  /** The stepper while dimmed: its round buttons are outlines. */
+  @Test
+  fun dimmedStepper() =
+    capture("dimmed-stepper", STEPPER) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
   /** The time scrolls away as the list's first item goes under it. */
   @Test
   fun scrolledList() = capture("list-scrolled", LONG_LIST, act = {

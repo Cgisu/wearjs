@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -112,6 +113,7 @@ import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Slider
+import androidx.wear.compose.material3.SliderColors
 import androidx.wear.compose.material3.SliderDefaults
 import androidx.wear.compose.material3.SwipeToDismissBox
 import androidx.wear.compose.material3.SwitchButton
@@ -243,6 +245,39 @@ private fun buttonColorsFor(normal: ButtonColors, outline: Color?): ButtonColors
 private fun buttonBorderFor(outline: Color?): BorderStroke? {
   val dimmed = LocalDimmed.current ?: return null
   return ButtonDefaults.outlinedButtonBorder(enabled = true, borderColor = outline ?: dimmedOutline(dimmed))
+}
+
+/**
+ * A slider's colours: the library's with [bar] as the selected bar while the
+ * screen is on. While dimmed, as an outlined button: a transparent container
+ * ([outlinedWhileDimmed] draws the outline), the buttons' glyphs in the dimmed
+ * content colour, the selected bar toned down, the rest of the bar dark grey
+ * (black on a low-bit display).
+ */
+@Composable
+private fun sliderColorsFor(bar: Color): SliderColors {
+  val dimmed = LocalDimmed.current ?: return SliderDefaults.sliderColors(selectedBarColor = bar)
+  val content = dimmedContent(null, dimmed)
+  return SliderDefaults.sliderColors(
+    containerColor = Color.Transparent,
+    buttonIconColor = content,
+    selectedBarColor = dimmedTone(bar, dimmed),
+    // Dark grey, so the bar's whole range stays readable; black on a low-bit display.
+    unselectedBarColor = if (dimmed.lowBit) Color.Black else Color(0xFF2E2E33),
+    selectedBarSeparatorColor = Color.Black,
+    unselectedBarSeparatorColor = Color.Black,
+    disabledContainerColor = Color.Transparent,
+  )
+}
+
+/**
+ * The outline of a control that takes no border of its own (the slider) while
+ * the screen is dimmed: the border of an outlined button, in [shape].
+ */
+@Composable
+private fun Modifier.outlinedWhileDimmed(shape: Shape): Modifier {
+  val border = buttonBorderFor(null) ?: return this
+  return this.border(border, shape)
 }
 
 /** A round button's colours: as given while the screen is on, an outline on black while it is dimmed. */
@@ -806,6 +841,7 @@ private fun InputField(node: BodyNode.Input) {
  * The field of a picker in the screen: a full-width filled tonal Button with
  * the label and, as its secondary label, the value the payload holds. A tap
  * opens the picker's surface. A picker without values cannot be opened.
+ * While dimmed it is an outline on black, as a button is.
  */
 @Composable
 private fun PickerField(node: BodyNode.Picker, model: RenderModel) {
@@ -815,7 +851,8 @@ private fun PickerField(node: BodyNode.Picker, model: RenderModel) {
   Button(
     onClick = { model.openSurface(path) },
     enabled = column.count > 0,
-    colors = ButtonDefaults.filledTonalButtonColors(),
+    colors = buttonColorsFor(ButtonDefaults.filledTonalButtonColors(), null),
+    border = buttonBorderFor(null),
     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("wear-picker:" + node.label),
     label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     secondaryLabel = { Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -851,7 +888,8 @@ private fun rememberSurfacePickerState(open: OpenSurface, node: BodyNode.Picker,
  * shows, with the separator between them (a picker without values keeps its
  * place empty). A tap opens the group's surface with the first picker
  * selected. Under the Button, each child the group cannot hold is drawn as
- * unsupported, as on watchOS and in the preview.
+ * unsupported, as on watchOS and in the preview. While dimmed the Button is
+ * an outline on black, as a button is.
  */
 @Composable
 private fun PickerGroupField(node: BodyNode.PickerGroup, model: RenderModel) {
@@ -861,7 +899,8 @@ private fun PickerGroupField(node: BodyNode.PickerGroup, model: RenderModel) {
     Button(
       onClick = { model.openSurface(path) },
       enabled = pickers.isNotEmpty(),
-      colors = ButtonDefaults.filledTonalButtonColors(),
+      colors = buttonColorsFor(ButtonDefaults.filledTonalButtonColors(), null),
+      border = buttonBorderFor(null),
       modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("wear-picker:" + node.label),
       label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       secondaryLabel = {
@@ -1461,6 +1500,10 @@ private fun ChipFlow(
  * The Int overload runs over the step index 0..highest, and the value sent is
  * the exact decimal text of the grid value at that index, never a float.
  * Rotary input: not described on the Slider page, so none is added here.
+ * While dimmed it is an outline with a black container ([sliderColorsFor]):
+ * the always-on guidance asks for outlines in place of solid fills
+ * (developer.android.com/training/wearables/always-on), and the Slider takes
+ * no border, so the outline is drawn around it.
  */
 @Composable
 private fun SliderRow(
@@ -1489,10 +1532,11 @@ private fun SliderRow(
         valueProgression = 0..highest,
         decreaseIcon = { SliderDefaults.DecreaseIcon(contentDescription = "Decrease " + name) },
         increaseIcon = { SliderDefaults.IncreaseIcon(contentDescription = "Increase " + name) },
-        colors = SliderDefaults.sliderColors(
-          selectedBarColor = if (node.color == null) MaterialTheme.colorScheme.primary else glanceColor(node.color, theme),
+        colors = sliderColorsFor(
+          if (node.color == null) MaterialTheme.colorScheme.primary else glanceColor(node.color, theme),
         ),
         modifier = Modifier
+          .outlinedWhileDimmed(SliderDefaults.shape)
           .testTag("wear-slider:" + name)
           .semantics { contentDescription = name + " " + StepGrid.display(node.value) },
       )
@@ -1506,7 +1550,8 @@ private fun SliderRow(
  * developer.android.com/reference/kotlin/androidx/wear/compose/material3/IconButton.composable),
  * with the slider's glyphs. The Stepper composable of Wear Compose is a
  * whole-screen control and is not used. A button is disabled at its bound;
- * rotary input is not added.
+ * rotary input is not added. While dimmed the buttons are outlines on black,
+ * as a button is.
  */
 @Composable
 private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int?) {
