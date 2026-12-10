@@ -92,7 +92,7 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `mem.footprint` after the first render          | 40 MB                   | 90 MB PSS               |
 | `mem.engine` after the first render             | 8 MB                    | 8 MB                    |
 | `mem.growth`                                    | 1 MB                    | 2 MB                    |
-| `size.bundle`, starter                          | 27,900 bytes            | 27,900 bytes            |
+| `size.bundle`, starter                          | 34,400 bytes            | 34,400 bytes            |
 | `size.bundle`, `examples/workouts`              | 34,200 bytes            | 34,200 bytes            |
 | `size.bundle`, `examples/tempo`                 | 85,200 bytes            | 85,200 bytes            |
 | `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |

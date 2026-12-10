@@ -16,6 +16,9 @@
  * - a phase (`Ui` `lifecycle`) becomes `t.phase`; a display event (`Ui`
  *   `display`) with the phase event a shell sends after it becomes `t.dim`
  *   or `t.wake`.
+ * - an open request becomes `t.open` with the request the shell handed over
+ *   (`Ui` `open` and the answer of `Ui.takeOpen`), or `open` of the scenario
+ *   when the shell offered it before the app ran.
  * - a request's result becomes the `fetch` table, by URL.
  * - the clock, the timers and the time the watch read become `t.advance`.
  * - the script's state and the snapshot it was offered are not copied; the
@@ -1025,6 +1028,23 @@ export function recordingToScenario(recording: Recording, options: ScenarioOptio
           } else {
             skip(entry.n, result.what, result.reason)
           }
+        } else if (plugin === 'Ui' && name === 'open') {
+          // The request is the answer of the Ui.takeOpen the event made.
+          const take = entry.ops.find(
+            op => op[0] === 'bridge' && op[1] === 'Ui' && op[2] === 'takeOpen',
+          )
+          const answer = take === undefined ? undefined : responses.get(String(take[3]))
+          const request = answer?.data === undefined ? undefined : parseJson(answer.data)
+          if (request === undefined || !isRecord(request.value)) {
+            skip(
+              entry.n,
+              'an open request',
+              'The recording holds no request the shell handed over.',
+            )
+          } else {
+            emit(`await t.open(${literal(request.value, 0, INDENT.length + 20)})`)
+            actions++
+          }
         } else if (
           plugin === 'Ui' &&
           name === 'lifecycle' &&
@@ -1266,6 +1286,10 @@ export function recordingToScenario(recording: Recording, options: ScenarioOptio
       )
     }
   }
+  // The open request the shell offered before the app ran.
+  const offeredText = typeof header.open === 'string' ? parseJson(header.open) : undefined
+  const offered =
+    offeredText !== undefined && isRecord(offeredText.value) ? offeredText.value : undefined
   const names = [
     'scenario',
     ...['ok', 'fail', 'hold', 'raw'].filter(name => usesText(tableLines, body, name)),
@@ -1282,6 +1306,7 @@ export function recordingToScenario(recording: Recording, options: ScenarioOptio
     ...(typeof header.seed === 'number' && header.seed !== 1 ? [`  seed: ${header.seed},`] : []),
     ...(timeZone === undefined ? [] : [`  timeZone: ${quote(timeZone)},`]),
     ...(Object.keys(capabilities).length === 0 ? [] : [`  capabilities: ${flat(capabilities)},`]),
+    ...(offered === undefined ? [] : [`  open: ${literal(offered, 2, 8)},`]),
     ...tableLines,
     '  steps: [',
     '    async t => {',

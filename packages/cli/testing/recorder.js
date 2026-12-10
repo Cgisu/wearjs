@@ -377,6 +377,10 @@
     seed: seed,
     restore: global.__WEAR_RESTORE__ === undefined ? null : global.__WEAR_RESTORE__,
   }
+  // The open request the shell offered before the app ran, as its JSON text.
+  var offered = global.__WEAR_OPEN__
+  if (typeof offered === 'string') header.open = offered
+  else if (offered !== undefined && offered !== null) header.open = JSON.stringify(offered)
   if (stage1Form) header.form = 'stage1'
   queue(header)
   post(true)

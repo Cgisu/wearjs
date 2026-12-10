@@ -6,6 +6,7 @@
     "title": "Contract",
     "nodes": ["metric", "button", "button", "list"]
   },
+  { "call": "Ui.takeOpen" },
   {
     "tree": "screen \"Contract\" depth=0\n  metric \"Count\" value=\"0\"\n  button \"Add\" onTap\n  button \"Same\" onTap\n  list onSelect\n    - one \"One\"\n    - two \"Two\""
   },
@@ -56,6 +57,7 @@
   { "restart": true },
   { "call": "Ui.seedLevels" },
   { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  { "call": "Ui.takeOpen" },
   {
     "clock": {
       "now": 1767323046600,
@@ -74,5 +76,44 @@
     "title": "Contract",
     "nodes": ["metric", "button", "button", "list"]
   },
-  { "texts": [] }
+  { "texts": [] },
+  { "call": "Ui.takeOpen", "open": "detail" },
+  { "render": 3, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  { "call": "Ui.takeOpen", "open": "detail" },
+  { "call": "Ui.takeOpen", "open": "detail" },
+  { "render": 4, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  { "call": "Ui.takeOpen", "open": "home" },
+  { "console": "warn: [wear] open request dropped: reason 12" },
+  { "call": "Ui.takeOpen", "open": "detail" },
+  { "console": "warn: [wear] open request dropped: reason 13" },
+  { "call": "Ui.takeOpen", "open": "detail" },
+  { "console": "warn: [wear] open request dropped: reason 3" },
+  { "call": "Ui.saveSnapshot" },
+  { "restart": true, "open": "detail" },
+  { "call": "Ui.seedLevels" },
+  { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  { "call": "Ui.takeOpen" },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "render": 3, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  { "call": "Ui.saveSnapshot" },
+  { "restart": true, "open": "detail", "late": true },
+  { "call": "Ui.seedLevels" },
+  { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  { "call": "Ui.takeOpen" },
+  { "call": "Ui.takeOpen", "open": "detail" },
+  { "call": "Ui.seedLevels" },
+  { "render": 2, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  {
+    "render": 3,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  }
 ]

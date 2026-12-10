@@ -3,8 +3,9 @@
  * app's own scenario drives it: steps that await their actions, the virtual
  * clock and the seeded generator as the app reads them, the app's state
  * from the developer-tools hook, the screen as text, answers given one per
- * call, a held call answered after time has passed, and data kept across a
- * relaunch. The file goes through the stages of a device bundle, so its
+ * call, a held call answered after time has passed, data kept across a
+ * relaunch, and open requests while the app runs and at a relaunch, before
+ * and after the first render. The file goes through the stages of a device bundle, so its
  * `async` steps reach every engine lowered to ES5.
  */
 
@@ -24,6 +25,7 @@ interface Step {
   dev(): boolean
   now(): number
   screen(): { title?: string }
+  renders(): { screen: { title?: string } }[]
   depth(): number
   tree(): string
   text(): string[]
@@ -39,7 +41,8 @@ interface Step {
   dim(details?: { updates?: string; burnIn?: boolean; lowBit?: boolean }): Promise<void>
   advance(ms: number): Promise<void>
   answer(call: Call, answer: unknown): Promise<void>
-  relaunch(): Promise<void>
+  open(request: Record<string, unknown>): Promise<void>
+  relaunch(options?: { open?: Record<string, unknown>; late?: boolean }): Promise<void>
   keep(name: string, value: unknown): void
   kept(name: string): unknown
   note(name: string, value: unknown): void
@@ -116,6 +119,51 @@ __scenario({
       t.equal(t.get('metric', 'Count').value, t.kept('count'))
       t.note('texts', t.text())
       t.equal(t.find('button', 'Remove'), undefined)
+
+      // While the app runs, a request pushes its screen; the same request
+      // again changes nothing, and other params replace the top screen.
+      await t.open({ route: 'detail', params: { id: 'one' } })
+      t.equal(t.screen().title, 'Detail one')
+      t.equal(t.depth(), 1)
+      const shown = t.renders().length
+      await t.open({ route: 'detail', params: { id: 'one' } })
+      t.equal(t.renders().length, shown)
+      await t.open({ route: 'detail', params: { id: 'two' }, detail: { from: 'kit' } })
+      t.equal(t.screen().title, 'Detail two')
+      t.equal(t.depth(), 1)
+      // Dropped, each with a warning line: home declares no open, the
+      // detail screen refuses an id it does not know, and a request of
+      // another version.
+      await t.open({ route: 'home' })
+      await t.open({ route: 'detail', params: { id: 'three' } })
+      await t.open({ v: 2, route: 'detail', params: { id: 'one' } })
+      t.equal(t.screen().title, 'Detail two')
+      await t.phase('active')
+      await t.phase('background')
+      await t.relaunch({ open: { route: 'detail', params: { id: 'one' } } })
+    },
+    async t => {
+      // The request wins over the restored screen (Detail two): the first
+      // render is its screen, with home below it and the state kept.
+      t.equal(t.renders().length, 1)
+      t.equal(t.screen().title, 'Detail one')
+      t.equal(t.depth(), 1)
+      t.equal(t.calls('Ui.seedLevels').length, 1)
+      await t.back()
+      t.equal(t.get('metric', 'Count').value, t.kept('count'))
+      await t.select(t.get('list'), 'two')
+      await t.phase('active')
+      await t.phase('background')
+      await t.relaunch({ open: { route: 'detail', params: { id: 'one' } }, late: true })
+    },
+    async t => {
+      // The request comes after the first render, the restored screen: it
+      // still replaces the restored stack, as nothing was done since.
+      t.equal(t.renders()[0].screen.title, 'Detail two')
+      t.equal(t.screen().title, 'Detail one')
+      t.equal(t.depth(), 1)
+      await t.back()
+      t.equal(t.depth(), 0)
     },
   ],
 })

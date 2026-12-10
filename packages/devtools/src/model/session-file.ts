@@ -364,7 +364,7 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
     renderId: 'keep',
     outcome: 'keep',
   },
-  navigation: { type: 'keep', at: 'keep', stack: 'stack', reason: 'keep' },
+  navigation: { type: 'keep', at: 'keep', stack: 'stack', reason: 'keep', open: 'keep' },
   state: {
     type: 'keep',
     at: 'keep',
@@ -552,7 +552,8 @@ function redactEvent(
  *   the other on/off props stay, and so do the screen id, the timings and the
  *   size.
  * - `navigation`: the params of each screen on the stack become their shape;
- *   the screen ids and the reason stay.
+ *   the screen ids, the reason, and the source, route and outcome of an open
+ *   request stay.
  * - `action`: the value becomes its shape, or the stand-in of the row it
  *   names; the handler id stays, with its keys replaced; the outcome stays.
  * - `bridge`: the arguments of a call and the data of a result or a native

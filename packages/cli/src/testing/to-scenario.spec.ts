@@ -282,6 +282,38 @@ describe('an action, resolved to the node it hit', () => {
     parses(text)
   })
 
+  it('writes an open request the shell handed over as t.open, and one it offered as open', () => {
+    const request = { v: 1, source: 'notification', route: 'run', params: { id: 'r1' } }
+    const screen = drawn(1, 'Run', [button('Go', 'h1')])
+    const { text, skipped } = write(
+      recording(
+        [
+          entry(0, undefined, [], { ops: [screen.op] as never }),
+          entry(1, '__wearNativeEvent', ['Ui', 'open', '{}'], {
+            ops: [['bridge', 'Ui', 'takeOpen', 'Ui.takeOpen.2', '00000000']] as never,
+          }),
+          entry(2, '__wearNativeResponse', ['Ui.takeOpen.2', JSON.stringify(request)]),
+          // An event whose take was answered without a request.
+          entry(3, '__wearNativeEvent', ['Ui', 'open', '{}'], {
+            ops: [['bridge', 'Ui', 'takeOpen', 'Ui.takeOpen.3', '00000000']] as never,
+          }),
+          entry(4, '__wearNativeResponse', ['Ui.takeOpen.3']),
+        ],
+        { open: JSON.stringify({ v: 1, source: 'surface', route: 'summary' }) },
+      ),
+      replayOf([screen.render]),
+    )
+    expect(statements(text)).toEqual([
+      "await t.open({ v: 1, source: 'notification', route: 'run', params: { id: 'r1' } })",
+    ])
+    expect(text).toContain("  open: { v: 1, source: 'surface', route: 'summary' },")
+    expect(comments(text).join('\n')).toContain(
+      'Entry 3: an open request is left out. The recording holds no request the shell handed over.',
+    )
+    expect(skipped).toBe(1)
+    parses(text)
+  })
+
   it('writes a display event and the phase event after it as t.dim or t.wake, and a lone one as t.event', () => {
     const display = (n: number, data: unknown) =>
       entry(n, '__wearNativeEvent', ['Ui', 'display', JSON.stringify(data)])

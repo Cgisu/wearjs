@@ -658,6 +658,40 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- Open requests: a request to open the app at a screen, with the same path
+  for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
+  This release adds the script side; the shells and the notifications
+  plugin hand requests in from a later release.
+  - A screen declares `open` (`true`, or a function that checks the raw
+    params and returns the route's params) and is closed to requests
+    without it; `onOpen(request, ctx)` on the app may ignore a request or
+    choose another place; the target's guard runs. `OpenRequest`,
+    `OpenPlace`, `OpenVerdict` and `OpenContext` are typed against the
+    routes map.
+  - A request that fails its checks (form, sizes, route, the screen's
+    `open`) changes nothing and prints one warning line:
+    `[wear] open request dropped: <reason> (<source>, <route>)`.
+  - A request that opens the app wins over a restored stack: the stack
+    becomes `home` and the target, with the restored state and dimmed flag
+    kept; a refused guard leaves `home`. While the app runs, the target is
+    pushed, kept when it is on top with equal params and replaced with
+    other params.
+  - `app.open({ route, params?, detail? })` returns the outcome. The
+    developer tools' `navigate` command takes an optional `open` field, and
+    the `navigation` event an optional `open` field with the outcome; the
+    protocol versions are unchanged.
+  - The script reads a request a shell offers before it runs
+    (`__WEAR_OPEN__`), listens for the `Ui` event `open` and asks the shell
+    with `Ui.takeOpen` after its first render and on that event; a shell
+    without them answers `NOT_IMPLEMENTED`, read as no request.
+  - Testing kit: `t.open(request)`, `t.relaunch({ open, late })` and the
+    scenario field `open`; recordings keep an offered request in their
+    header and replay offers it, and `wear replay --to-scenario` writes it
+    and each request handed over later.
+  - The release bundle of the starter grows by about 2.9 kB (1.1 kB gzip)
+    in stage 1; its stage 1 size limit is set again from the new size
+    (34,400 bytes). A release bundle prints the number of the reason a
+    request was dropped; other bundles print its text.
 - The motion hint `animate: 'value'` on a text and a metric, through every
   layer: the schema and its specs, the builders and their types, the
   serializer, the validator, the watchOS and Wear OS renderers, the preview

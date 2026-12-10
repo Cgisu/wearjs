@@ -65,6 +65,10 @@
   var waiting = null
   // The actions that wait for the app to be idle.
   var idleWaiters = []
+  // The open request the shell holds for Ui.takeOpen (JSON text), and one a
+  // relaunch hands over only after the first render.
+  var openHeld = null
+  var lateOpen = null
 
   var has = function (object, key) {
     return Object.prototype.hasOwnProperty.call(object, key)
@@ -399,6 +403,13 @@
           title: args.screen.title,
           nodes: nodeTypes(args.screen.body, []),
         })
+      } else if (method === 'takeOpen' && openHeld !== null) {
+        // The held request, handed over once.
+        var handed = openHeld
+        openHeld = null
+        record({ call: key, open: routeOf(handed) })
+        call('__wearNativeResponse', callbackId, handed)
+        return
       } else {
         recordCall(key)
         if (method === 'saveSnapshot') snapshot = args.snapshot
@@ -603,6 +614,14 @@
     queued = 0
     pauseRecorder()
     listen()
+    if (lateOpen !== null) {
+      // The request of a relaunch with `late`: the shell has it only after
+      // the first render, and tells the script.
+      openHeld = lateOpen
+      lateOpen = null
+      call('__wearNativeEvent', 'Ui', 'open', '{}')
+      return
+    }
     var due = dueTimer()
     if (due !== undefined) {
       var timer = timers[due.id]
@@ -759,6 +778,12 @@
     handWritten = state.handWritten || {}
     answerCounts = state.answerCounts || {}
     if (typeof state.random === 'number') generator = global.__wearTrace.seededRandom(state.random)
+    // The request of the first start is not offered again; the relaunch's own is.
+    delete global.__WEAR_OPEN__
+    if (typeof state.open === 'string') {
+      if (state.late === true) lateOpen = state.open
+      else offerOpen(state.open)
+    }
   }
 
   // The project's plugins: each with its name on the bridge, the capability
@@ -787,6 +812,36 @@
       return generator.next()
     }
     api.platform = global.WEAR_PLATFORM
+    // The open request of the first start, offered before the app runs.
+    if (definition.open !== undefined && definition.open !== null) {
+      offerOpen(openText(definition.open))
+    }
+  }
+
+  // An open request as a shell hands it over, as JSON text: `v` 1 and the
+  // source `test` unless the request gives its own.
+  function openText(request) {
+    var raw = { v: 1, source: 'test' }
+    for (var key in request) if (has(request, key)) raw[key] = request[key]
+    return JSON.stringify(raw)
+  }
+
+  function routeOf(text) {
+    try {
+      var route = JSON.parse(text).route
+      return typeof route === 'string' ? route : null
+      // eslint-disable-next-line no-unused-vars -- ES5 has no catch without a name
+    } catch (unreadable) {
+      return null
+    }
+  }
+
+  // A request offered before the app runs: through the shell's entry when
+  // bootstrap.js has it, as a shell offers it, otherwise into the global
+  // that entry fills.
+  function offerOpen(text) {
+    if (typeof global.__wearOpen === 'function') global.__wearOpen(text)
+    else global.__WEAR_OPEN__ = text
   }
 
   // What the harness needs to know of the scenario before the app runs.
@@ -819,13 +874,23 @@
     return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
   }
 
-  function relaunch() {
+  // `options.open`: the request the new engine is offered before the app
+  // runs, or with `late`, only after its first render.
+  function relaunch(options) {
+    var given = options || {}
+    var open = given.open === undefined || given.open === null ? undefined : openText(given.open)
+    var late = open !== undefined && given.late === true
+    var entry = { restart: true }
+    if (open !== undefined) entry.open = routeOf(open)
+    if (late) entry.late = true
     flushRecorder()
     host(
       'conformance.restart',
       JSON.stringify({
         recordings: recordings,
-        transcript: transcript.concat([{ restart: true }]),
+        transcript: transcript.concat([entry]),
+        open: open,
+        late: late,
         stepIndex: stepIndex,
         now: now,
         kept: kept,
@@ -1007,6 +1072,13 @@
       needsHook('t.command()').send(command)
       return whenIdle()
     },
+    // An open request as a shell hands it over while the app runs: the
+    // shell holds it, tells the script, and answers Ui.takeOpen with it.
+    open: function (request) {
+      openHeld = openText(request || {})
+      call('__wearNativeEvent', 'Ui', 'open', '{}')
+      return whenIdle()
+    },
     navigate: function (screenId, params) {
       var command = { type: 'navigate', screenId: screenId }
       if (params !== undefined) command.params = params
@@ -1038,8 +1110,9 @@
       call('__conformanceAfterAdvance')
       return whenIdle()
     },
-    // A new engine runs the next step, with the snapshot the app saved; the
-    // variables of the scenario file start over, and what `keep` kept is there.
+    // A new engine runs the next step, with the snapshot the app saved and
+    // the open request of `options`; the variables of the scenario file
+    // start over, and what `keep` kept is there.
     relaunch: relaunch,
     restart: relaunch,
     keep: function (name, value) {

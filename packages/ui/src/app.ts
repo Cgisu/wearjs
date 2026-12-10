@@ -15,6 +15,19 @@ import {
   type StoreReads,
 } from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
+import {
+  checkOpenRequest,
+  droppedLine,
+  OPEN_REQUEST_VERSION,
+  sortedJson,
+  type CheckedRequest,
+  type OpenContext,
+  type OpenDeclaration,
+  type OpenOutcome,
+  type OpenPlace,
+  type OpenRequest,
+  type OpenVerdict,
+} from './open'
 import { isThenable, reportRejection } from './rejections'
 import { RenderScheduler } from './scheduler'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
@@ -28,10 +41,13 @@ import {
 } from './schema/nodes'
 import {
   encodeSnapshot,
+  has,
+  isRecord,
   readSnapshot,
   restoreWindow,
-  takeSnapshot,
+  takeGlobal,
   type RestoreOptions,
+  type SavedFrame,
 } from './snapshot'
 import { Store, type StateUpdate } from './store'
 import { defineTheme, onThemeChange } from './theme'
@@ -83,7 +99,7 @@ export type NavigateFn<R> = <K extends keyof R & string>(...args: NavigateArgs<R
 
 // The params a screen K receives: the route's declared shape, `RouteParams`
 // in the untyped default, or an empty object for a param-less route.
-type ParamsOf<R, K extends keyof R> = RouteParams extends R[K]
+export type ParamsOf<R, K extends keyof R> = RouteParams extends R[K]
   ? RouteParams
   : R[K] extends RouteParams
     ? R[K]
@@ -212,6 +228,15 @@ export interface ScreenDefinition<
   K extends keyof R = keyof R,
 > {
   render: ScreenFn<S, R, K>
+  /**
+   * Open the screen to open requests (a notification, a surface, `app.open`,
+   * the developer tools, a test): `true` for a route without params, or a
+   * function that turns the request's raw params into the route's params,
+   * or returns `undefined` to refuse the request. The raw params come from
+   * outside the app: check every value. A screen without `open` cannot be
+   * reached by a request.
+   */
+  open?: OpenDeclaration<R, K>
   canEnter?(ctx: ScreenContext<S, R, K>): GuardResult<R>
   onEnter?(ctx: ScreenContext<S, R, K>): void
   onLeave?(ctx: ScreenContext<S, R, K>): void
@@ -263,6 +288,14 @@ export interface AppDefinition<S extends object, R extends RoutesBase = DefaultR
    * `{ maxAgeSeconds }`. The state must be JSON-serializable and holds no secrets.
    */
   restore?: boolean | RestoreOptions
+  /**
+   * Runs for every open request that passed its checks, before the screen
+   * opens. Return nothing or `true` to open the request's route (a request
+   * without a route then changes nothing), `false` to ignore the request,
+   * or `{ route, params }` to open that place instead; its guard still runs.
+   * A hook that throws is reported and ignores the request.
+   */
+  onOpen?(request: OpenRequest<R>, ctx: OpenContext<S>): OpenVerdict<R>
 }
 
 /**
@@ -284,8 +317,17 @@ export interface UiHost {
   onDisplay?(listener: (display: DisplayEvent) => void): () => void
   /** Store a snapshot (JSON text) that a later launch may restore from. */
   saveSnapshot?(snapshot: string, maxAgeSeconds: number): void
-  /** Hand over the render payloads of the screens below the top one before the first render of a restored stack. */
-  seedLevels?(payloads: RenderPayload[]): void
+  /**
+   * Hand over the render payloads of the screens below the top one before
+   * the first render of a restored stack, or of a stack an open request
+   * made. `scroll: 'drop'`: the stack replaced the restored one, so the
+   * restored scroll positions above the root no longer apply.
+   */
+  seedLevels?(payloads: RenderPayload[], options?: { scroll?: 'drop' }): void
+  /** Wire the shell's notice that it holds an open request; returns an unsubscribe. */
+  onOpen?(listener: () => void): () => void
+  /** Take the open request the shell holds: the raw request, or `undefined` when it holds none. */
+  takeOpen?(): Promise<unknown>
 }
 
 const PHASES: readonly string[] = ['active', 'inactive', 'background']
@@ -328,48 +370,69 @@ const injectedHost = (): UiHost | undefined => {
 
 const bridgeHost = (): UiHost => {
   const bridge = getBridge()
+  // A listener for an event of the Ui plugin, and how to remove it.
+  const listen = (event: string, listener: (data: unknown) => void): (() => void) => {
+    const handle = bridge.addListener('Ui', event, listener)
+    return () => handle.remove()
+  }
   return {
     render: payload => {
       bridge.call('Ui', 'render', payload).catch((error: unknown) => {
         reportError(error, `drawing render ${String(payload.renderId)}`)
       })
     },
-    onAction: listener => {
-      const handle = bridge.addListener('Ui', 'action', data => {
-        listener(data as ActionPayload)
-      })
-      return () => handle.remove()
-    },
-    onLifecycle: listener => {
-      const handle = bridge.addListener('Ui', 'lifecycle', data => {
+    onAction: listener => listen('action', data => listener(data as ActionPayload)),
+    onLifecycle: listener =>
+      listen('lifecycle', data => {
         const phase = (data as { phase?: unknown } | undefined)?.phase
         if (isPhase(phase)) {
           listener(phase)
         }
-      })
-      return () => handle.remove()
-    },
-    onDisplay: listener => {
-      const handle = bridge.addListener('Ui', 'display', data => {
+      }),
+    onDisplay: listener =>
+      listen('display', data => {
         const display = displayEvent(data)
         if (display) {
           listener(display)
         }
-      })
-      return () => handle.remove()
-    },
+      }),
     saveSnapshot: (snapshot, maxAgeSeconds) => {
       bridge.call('Ui', 'saveSnapshot', { snapshot, maxAgeSeconds }).catch((error: unknown) => {
         reportError(error, 'saving the app snapshot')
       })
     },
-    seedLevels: payloads => {
-      bridge.call('Ui', 'seedLevels', { levels: payloads }).catch((error: unknown) => {
+    seedLevels: (payloads, options) => {
+      bridge.call('Ui', 'seedLevels', { levels: payloads, ...options }).catch((error: unknown) => {
         reportError(error, 'restoring the navigation stack')
       })
     },
+    onOpen: listener => listen('open', listener),
+    // A shell without open requests answers NOT_IMPLEMENTED: no request, as
+    // every other failure.
+    takeOpen: () => bridge.call('Ui', 'takeOpen').catch(() => undefined),
   }
 }
+
+// The developer tools' navigation event of an open request (development
+// builds only).
+const openEvent = (
+  stack: StackFrame[],
+  { source, route }: { source?: string; route?: string },
+  outcome: OpenOutcome,
+  redirected: boolean,
+): Parameters<typeof emitDevtools>[0] => ({
+  type: 'navigation',
+  stack: stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
+  reason:
+    outcome === 'refused'
+      ? 'blocked'
+      : outcome === 'opened' || outcome === 'replaced'
+        ? redirected
+          ? 'redirect'
+          : 'push'
+        : 'snapshot',
+  open: { source: source ?? '?', ...(route === undefined ? {} : { route }), outcome },
+})
 
 export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private store: Store<S>
@@ -409,6 +472,13 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private paused = false
   private saveFailureReported = false
   private readonly restoreSeconds?: number
+  private unsubscribeOpen?: () => void
+  // Whether an open request the shell hands over now opens the app: from
+  // start until the first user action, and until the first change from
+  // `active` to another phase.
+  private launching?: boolean
+  // The developer tools' event of a request offered at start (dev builds).
+  private heldOpen?: () => void
 
   constructor(private definition: AppDefinition<S, R>) {
     this.store = new Store(definition.state)
@@ -420,13 +490,29 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (this.host) {
       return
     }
-    this.host = host ?? (isWatch() ? bridgeHost() : (injectedHost() ?? consoleHost()))
+    const started = host ?? (isWatch() ? bridgeHost() : (injectedHost() ?? consoleHost()))
+    this.host = started
     this.phase = undefined
     this.paused = false
     this.dimmed = false
     this.dimDetails = undefined
-    // Read before anything renders, so the first render is the restored screen.
+    this.launching = true
+    // Read before anything renders, so the first render is the restored
+    // screen, or the screen of a request the shell offered before the app ran.
+    // Such a request wins over the restored stack: the stack becomes home and
+    // its target, and the restored screens are never entered. The restored
+    // state and dimmed flag stay. A dropped or ignored request leaves the
+    // restore as it is.
+    const offered = takeGlobal('__WEAR_OPEN__')
     const restored = this.takeRestored()
+    if (restored) {
+      this.stack = [restored[0]]
+    }
+    const outcome = offered === undefined ? 'ignored' : this.openFrom(offered, true, true)
+    const opened = outcome !== 'ignored' && outcome !== 'dropped'
+    if (restored && !opened) {
+      this.restoreStack(restored)
+    }
     this.unsubscribeStore = this.store.subscribe(() => {
       if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
         this.emitState()
@@ -434,27 +520,33 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.render()
     })
     this.unsubscribeTheme = onThemeChange(() => this.render())
-    this.unsubscribeActions = this.host.onAction(action => this.dispatch(action))
+    this.unsubscribeActions = started.onAction(action => this.dispatch(action))
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.startDevtools()
     }
-    this.unsubscribeDisplay = this.host.onDisplay?.(display => this.handleDisplay(display))
-    this.unsubscribeLifecycle = this.host.onLifecycle?.(phase => this.handlePhase(phase))
-    if (restored) {
+    this.unsubscribeDisplay = started.onDisplay?.(display => this.handleDisplay(display))
+    this.unsubscribeLifecycle = started.onLifecycle?.(phase => this.handlePhase(phase))
+    if (opened) {
+      // The shell keeps no restored scroll position above home for this stack.
+      if (this.stack.length > 1 || restored) {
+        this.seedLevels({ scroll: 'drop' })
+      }
+    } else if (restored) {
       this.seedLevels()
     }
     // The first render is sent before start returns.
     this.scheduler.renderNow()
-    if (restored) {
-      // What an onEnter started did not survive the process: run each again,
-      // from the bottom of the stack to the top, with its own frame's context.
-      for (const frame of [...this.stack]) {
-        this.runScreenHook('onEnter', frame)
-      }
-      return
-    }
     // home is entered on start, symmetric with a pushed screen's onEnter.
-    this.runScreenHook('onEnter', this.currentFrame())
+    // After a restore, or with the screen of a request, each screen on the
+    // stack is, from the bottom to the top, with its own frame's context:
+    // what an onEnter started did not survive the process.
+    for (const frame of restored || opened ? [...this.stack] : [this.currentFrame()]) {
+      this.runScreenHook('onEnter', frame)
+    }
+    // A request the shell holds now or later is pulled: an event without a
+    // listener is lost, and the app may start after the shell has one.
+    this.unsubscribeOpen = started.onOpen?.(() => this.pullOpen(started))
+    this.pullOpen(started)
   }
 
   // Runs app code the runtime calls on its own (a hook): a throw, or the
@@ -486,31 +578,41 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // the failure is reported.
   private guardVerdict(screenId: string, params: RouteParams): GuardResult<R> {
     const def = this.screenDef(screenId)
-    if (!def.canEnter) {
-      return true
-    }
-    const context = `canEnter of screen "${screenId}"`
-    let verdict: GuardResult<R>
+    const guard = def.canEnter
+    return guard
+      ? this.decide(
+          `canEnter of screen "${screenId}"`,
+          'a guard returned a promise; canEnter decides synchronously',
+          () => guard.call(def, this.contextFor(params)),
+        )
+      : true
+  }
+
+  // Runs a hook that decides synchronously: its verdict, or false when it
+  // throws or returns a promise, which is reported with `context`.
+  private decide<T>(context: string, promised: string, call: () => T): T | false {
+    let verdict: T
     try {
-      verdict = def.canEnter(this.contextFor(params))
+      verdict = call()
     } catch (error) {
       reportError(error, context)
       return false
     }
     if (isThenable(verdict)) {
       reportRejection(verdict, context)
-      reportError(new Error('a guard returned a promise; canEnter decides synchronously'), context)
+      reportError(new Error(promised), context)
       return false
     }
     return verdict
   }
 
-  // The snapshot a shell left in `__WEAR_RESTORE__`, applied when it fits this
-  // app. The global is always cleared: it is good for one start.
-  private takeRestored(): boolean {
-    const snapshot = takeSnapshot()
+  // The snapshot a shell left in `__WEAR_RESTORE__`, when it fits this app:
+  // its state and dimmed flag are applied and its stack is returned. The
+  // global is always cleared: it is good for one start.
+  private takeRestored(): SavedFrame[] | undefined {
+    const snapshot = takeGlobal('__WEAR_RESTORE__')
     if (this.restoreSeconds === undefined) {
-      return false
+      return undefined
     }
     const restored = readSnapshot(
       snapshot,
@@ -518,16 +620,18 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.definition.state as Record<string, unknown>,
     )
     if (!restored) {
-      return false
+      return undefined
     }
-    const stack = restored.stack
     this.store.set(restored.state as Partial<S>)
     // The app saw onDim before this snapshot: it hears onWake once the screen is on.
     this.dimmed = restored.dimmed
-    // Guards run again, since what they read may not be in the snapshot (a
-    // wearx store, for one). The stack ends below the first screen whose
-    // guard refuses or redirects.
-    this.stack = [stack[0]]
+    return restored.stack
+  }
+
+  // The stack holds the restored home. Guards run again, since what they
+  // read may not be in the snapshot (a wearx store, for one). The stack ends
+  // below the first screen whose guard refuses or redirects.
+  private restoreStack(stack: SavedFrame[]): void {
     for (const frame of stack.slice(1)) {
       const verdict = this.guardVerdict(frame.screenId, frame.params)
       if (verdict === false || (verdict && typeof verdict === 'object')) {
@@ -535,13 +639,14 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
       this.stack.push(frame)
     }
-    return true
   }
 
   // The screens below the top, drawn without handlers, so the shell can keep
   // them for back and swipe-back without showing them.
-  private seedLevels(): void {
-    if (this.stack.length < 2 || !this.host?.seedLevels) {
+  // `drop`: the stack replaced a restored one, so the shell drops the
+  // restored scroll positions above the root; sent even with home alone.
+  private seedLevels(options?: { scroll: 'drop' }): void {
+    if ((this.stack.length < 2 && !options) || !this.host?.seedLevels) {
       return
     }
     const payloads: RenderPayload[] = []
@@ -559,7 +664,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
         endCollect()
       }
     }
-    this.host.seedLevels(payloads)
+    this.host.seedLevels(payloads, options)
   }
 
   // The screen dims or comes back on. A report of the state the app is in
@@ -612,6 +717,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       return
     }
     if (previous === 'active') {
+      // The user lowered the wrist or left the app: the launch is over.
+      this.launching = false
       this.paused = true
       this.runAppHook('onPause', next)
       this.saveSnapshot()
@@ -658,6 +765,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.unsubscribeLifecycle = undefined
     this.unsubscribeDisplay?.()
     this.unsubscribeDisplay = undefined
+    this.unsubscribeOpen?.()
     this.unsubscribeTheme?.()
     this.registries.clear()
     this.lastSent = undefined
@@ -686,22 +794,40 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private go(screenId: string, params: RouteParams): void {
-    this.enter(screenId, params, [])
+    const frame = this.resolve({ screenId, params }, true)
+    if (frame) {
+      this.stack.push(frame)
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+        this.emitNavigation('push')
+      }
+      this.render()
+      // onEnter loads the screen's data. The render asked for above waits for
+      // the end of the action or of the turn, so what onEnter sets before it
+      // returns is drawn with the screen; what it sets later renders again.
+      this.runScreenHook('onEnter', frame)
+    }
   }
 
-  // `chain` is the screen ids visited so far through guard redirects.
-  private enter(screenId: string, params: RouteParams, chain: string[]): void {
+  // The frame that entering `frame` leads to: the entry guard sees the
+  // target's params and can refuse (undefined) or redirect, before anything
+  // is pushed. An unknown screen or a redirect loop throws. `navigating`:
+  // navigate's own path, which tells the developer tools of a refusal and
+  // of each redirect. `chain` is the screen ids visited so far.
+  private resolve(
+    frame: StackFrame,
+    navigating: boolean,
+    chain: string[] = [],
+  ): StackFrame | undefined {
+    const { screenId, params } = frame
     if (!(this.definition.screens as Record<string, unknown>)[screenId]) {
       throw new Error(`Unknown screen "${screenId}"`)
     }
-    // The entry guard sees the target's params and can block or redirect
-    // before anything is pushed.
     const verdict = this.guardVerdict(screenId, params)
     if (verdict === false) {
-      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true && navigating) {
         this.emitNavigation('blocked')
       }
-      return
+      return undefined
     }
     if (verdict && typeof verdict === 'object') {
       const next = [...chain, screenId]
@@ -710,22 +836,16 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
           `Guard redirect loop: more than ${MAX_REDIRECTS} redirects (${next.join(' -> ')} -> ${verdict.redirect})`,
         )
       }
-      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true && navigating) {
         this.emitNavigation('redirect')
       }
-      this.enter(verdict.redirect, verdict.params ?? {}, next)
-      return
+      return this.resolve(
+        { screenId: verdict.redirect, params: verdict.params ?? {} },
+        navigating,
+        next,
+      )
     }
-    const frame = { screenId, params }
-    this.stack.push(frame)
-    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-      this.emitNavigation('push')
-    }
-    this.render()
-    // onEnter loads the screen's data. The render asked for above waits for
-    // the end of the action or of the turn, so what onEnter sets before it
-    // returns is drawn with the screen; what it sets later renders again.
-    this.runScreenHook('onEnter', frame)
+    return frame
   }
 
   back(): void {
@@ -740,6 +860,143 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
       this.render()
     }
+  }
+
+  /**
+   * Open the app at a screen from app code, as a request from outside does:
+   * the screen must declare `open`, which checks the params, `onOpen` runs,
+   * then the guard. The screen is pushed; when the top screen is already
+   * the target, it stays with equal params and is replaced with other
+   * params. For a place that a phone message or a plugin event names.
+   * Returns what became of the request; never throws.
+   */
+  open(request: OpenPlace<R> & { detail?: Record<string, unknown> }): OpenOutcome {
+    return this.openFrom({ ...request, v: OPEN_REQUEST_VERSION, source: 'script' }, false)
+  }
+
+  // Asks the host for the request the shell holds. One that arrives while
+  // this host is still the app's is opened, as a launch request while the
+  // launch lasts.
+  private pullOpen(host: UiHost): void {
+    host.takeOpen?.().then(
+      raw => {
+        if (raw !== undefined && raw !== null && this.host === host) {
+          this.openFrom(raw, !!this.launching)
+        }
+      },
+      () => undefined,
+    )
+  }
+
+  // One request: the checks (a dropped request leaves one warning line),
+  // then onOpen, then the target's guard with its redirects (an unknown
+  // screen or a redirect loop is reported and refuses), then its place on
+  // the stack.
+  private openFrom(raw: unknown, launch: boolean, start = false): OpenOutcome {
+    const screens = this.definition.screens as Record<string, unknown>
+    const checked = checkOpenRequest(raw, screens)
+    let outcome: OpenOutcome = 'dropped'
+    let place: StackFrame | undefined
+    let target: StackFrame | undefined
+    if ('dropped' in checked) {
+      // eslint-disable-next-line no-console -- the one line a dropped request leaves
+      console.warn(droppedLine(checked.dropped, checked.source, checked.route))
+    } else {
+      const request: CheckedRequest = checked.request
+      const hook = this.definition.onOpen
+      const context = 'onOpen of the app'
+      const verdict = hook
+        ? this.decide(context, 'onOpen returned a promise; it decides synchronously', () =>
+            hook.call(
+              this.definition,
+              { ...request, launch } as unknown as OpenRequest<R>,
+              this.contextFor({}),
+            ),
+          )
+        : true
+      outcome = 'ignored'
+      if (isRecord(verdict) || (verdict !== false && request.route !== undefined)) {
+        // The place onOpen chose, or the request's own.
+        const { route, params } = isRecord(verdict) ? verdict : request
+        if (typeof route === 'string' && has(screens, route)) {
+          place = { screenId: route, params: (params ?? {}) as RouteParams }
+          try {
+            target = this.resolve(place, false)
+          } catch (error) {
+            reportError(error, 'opening the app at a screen')
+          }
+          outcome = this.place(target, launch, start)
+        } else {
+          reportError(new Error(`Unknown screen "${String(route)}"`), context)
+        }
+      }
+    }
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      // The navigation event of the request. The event of a request offered
+      // at start waits for the developer tools' first picture of the app.
+      const from = 'request' in checked ? checked.request : checked
+      const redirected = target !== undefined && target !== place
+      const emit = () => emitDevtools(openEvent(this.stack, from, outcome, redirected))
+      if (this.devtoolsUnsubs.length === 0) {
+        this.heldOpen = emit
+      } else {
+        emit()
+      }
+    }
+    return outcome
+  }
+
+  // Puts the target of a request on the stack. While the app runs it is
+  // pushed; a top screen of the same route stays with equal params and is
+  // replaced with other params. A launch request leaves the stack home and
+  // the target, or home alone when a guard refused: the screens above home
+  // are left from the top, and a stack that is already that stays. Before
+  // the first render (`start`) nothing has been entered or drawn, and start
+  // does both.
+  private place(target: StackFrame | undefined, launch: boolean, start: boolean): OpenOutcome {
+    const stack = this.stack
+    // The same screen with equal params: frames compared as JSON.
+    const same = (frame: StackFrame): boolean => sortedJson(frame) === sortedJson(target)
+    if (launch && stack.length === 2 && same(stack[1])) {
+      return 'unchanged'
+    }
+    let left = start
+    while (launch && stack.length > 1) {
+      left = true
+      this.runScreenHook('onLeave', this.currentFrame())
+      stack.pop()
+    }
+    const top = this.currentFrame()
+    const replace = top.screenId === target?.screenId
+    const enter = target !== undefined && !same(top)
+    if (enter) {
+      if (replace) {
+        if (!start) {
+          this.runScreenHook('onLeave', top)
+        }
+        stack.pop()
+      }
+      stack.push(target)
+    }
+    if (!start && (enter || left)) {
+      if (launch && stack.length > 1) {
+        // home below the target, for back, and no restored scroll position above it.
+        this.seedLevels({ scroll: 'drop' })
+      }
+      this.render()
+      if (enter) {
+        this.runScreenHook('onEnter', target)
+      }
+    }
+    return !target
+      ? 'refused'
+      : !enter
+        ? left
+          ? 'opened'
+          : 'unchanged'
+        : replace && !launch
+          ? 'replaced'
+          : 'opened'
   }
 
   /**
@@ -936,6 +1193,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       // The whole starting picture, not only the greeting: a tool that reads
       // the event buffer later sees the stack and the state without asking.
       this.emitSnapshot()
+      const held = this.heldOpen
+      this.heldOpen = undefined
       this.devtoolsUnsubs = [
         observeStores(change =>
           emitDevtools({
@@ -961,13 +1220,27 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
           }
           target.store.setState(command.partial)
         }),
-        onDevtoolsCommand('navigate', command =>
-          this.go(command.screenId, (command.params ?? {}) as RouteParams),
-        ),
+        onDevtoolsCommand('navigate', command => {
+          if (command.open) {
+            this.openFrom(
+              {
+                v: OPEN_REQUEST_VERSION,
+                source: 'devtools',
+                route: command.screenId,
+                params: command.params ?? {},
+                detail: command.open.detail ?? {},
+              },
+              false,
+            )
+            return
+          }
+          this.go(command.screenId, (command.params ?? {}) as RouteParams)
+        }),
         onDevtoolsCommand('back', () => this.back()),
         onDevtoolsCommand('setTheme', command => defineTheme(command.theme as GlanceTheme)),
         onDevtoolsCommand('requestSnapshot', () => this.emitSnapshot()),
       ]
+      held?.()
     }
   }
 
@@ -989,6 +1262,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private dispatch(action: ActionPayload): void {
+    // A user action ends the launch: a request from now on opens over what
+    // the user sees.
+    this.launching = false
     // Renders caused by the handler are sent once, when it returns.
     this.scheduler.runAction(() => this.run(action))
   }

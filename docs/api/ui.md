@@ -8,9 +8,9 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 - Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`inputText`](#inputtext), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WInput`](#winput), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WPickerGroup`](#wpickergroup), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
-- Constants: [`ANIMATE_HINTS`](#animate_hints), [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`INPUT_MAX_LENGTH`](#input_max_length), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredInput`](#authoredinput), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`InputNode`](#inputnode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AnimateHint`](#animatehint), [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`KeyedMotion`](#keyedmotion), [`MetricProps`](#metricprops), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextChangeHandler`](#textchangehandler), [`TextProps`](#textprops), [`TextRole`](#textrole)
+- Constants: [`ANIMATE_HINTS`](#animate_hints), [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`INPUT_MAX_LENGTH`](#input_max_length), [`MAX_OPEN_DETAIL_BYTES`](#max_open_detail_bytes), [`MAX_OPEN_PARAMS_BYTES`](#max_open_params_bytes), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredInput`](#authoredinput), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`InputNode`](#inputnode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`OpenContext`](#opencontext), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AnimateHint`](#animatehint), [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`KeyedMotion`](#keyedmotion), [`MetricProps`](#metricprops), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OpenDeclaration`](#opendeclaration), [`OpenOutcome`](#openoutcome), [`OpenPlace`](#openplace), [`OpenRequest`](#openrequest), [`OpenSource`](#opensource), [`OpenVerdict`](#openverdict), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RawParams`](#rawparams), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextChangeHandler`](#textchangehandler), [`TextProps`](#textprops), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -435,6 +435,7 @@ class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   stop(): void
   navigate<K extends keyof R & string>(...args: NavigateArgs<R, K>): void
   back(): void
+  open(request: OpenPlace<R> & { detail?: Record<string, unknown> }): OpenOutcome
   setState(update: StateUpdate<S>): void
   getState(): Readonly<S>
   currentScreen(): string
@@ -445,6 +446,12 @@ class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
 - `navigate`: Push a screen onto the navigation stack, optionally with route params,
   from outside a screen; typed against the app's routes map like the
   `navigate` of a screen's context.
+- `open`: Open the app at a screen from app code, as a request from outside does:
+  the screen must declare `open`, which checks the params, `onOpen` runs,
+  then the guard. The screen is pushed; when the top screen is already
+  the target, it stays with equal params and is replaced with other
+  params. For a place that a phone message or a plugin event names.
+  Returns what became of the request; never throws.
 - `setState`: Merge state from outside a screen handler and re-render — for async
   sources like sensor streams, timers, and fetch. The render runs once the
   code that called it has returned, and draws every change made until
@@ -542,6 +549,22 @@ const INPUT_MAX_LENGTH = 1000
 ```
 
 The largest `maxLength` of an input node.
+
+### `MAX_OPEN_DETAIL_BYTES`
+
+```ts
+const MAX_OPEN_DETAIL_BYTES = 8192
+```
+
+The largest `detail` of a request, in bytes of UTF-8 of its JSON text.
+
+### `MAX_OPEN_PARAMS_BYTES`
+
+```ts
+const MAX_OPEN_PARAMS_BYTES = 4096
+```
+
+The largest `params` of a request, in bytes of UTF-8 of its JSON text.
 
 ### `MAX_SNAPSHOT_BYTES`
 
@@ -654,6 +677,7 @@ interface AppDefinition<S extends object, R extends RoutesBase = DefaultRoutes> 
   onDim?(ctx: AppContext<S, R>, details: DisplayDetails): void
   onWake?(ctx: AppContext<S, R>): void
   restore?: boolean | RestoreOptions
+  onOpen?(request: OpenRequest<R>, ctx: OpenContext<S>): OpenVerdict<R>
 }
 ```
 
@@ -681,6 +705,11 @@ interface AppDefinition<S extends object, R extends RoutesBase = DefaultRoutes> 
 - `restore`: Opt in to returning to the screen the user left when the system ended the
   app's process while it was not in front: `true` (600 seconds) or
   `{ maxAgeSeconds }`. The state must be JSON-serializable and holds no secrets.
+- `onOpen`: Runs for every open request that passed its checks, before the screen
+  opens. Return nothing or `true` to open the request's route (a request
+  without a route then changes nothing), `false` to ignore the request,
+  or `{ route, params }` to open that place instead; its guard still runs.
+  A hook that throws is reported and ignores the request.
 
 ### `AuthoredButton`
 
@@ -1038,6 +1067,22 @@ Props every body node may carry.
   draws `--` in place of the value. Without it the node is drawn as the
   renderer dims every node. Optional.
 
+### `OpenContext`
+
+```ts
+interface OpenContext<S extends object> {
+  state: Readonly<S>
+  getState(): Readonly<S>
+  set(update: StateUpdate<S>): void
+}
+```
+
+What `onOpen` receives besides the request.
+
+- `state`: The state when the hook was called.
+- `getState`: The current state, which a `set` since the hook was called has changed.
+- `set`: Merge state.
+
 ### `PickerGroupNode`
 
 ```ts
@@ -1209,6 +1254,7 @@ What a screen function receives.
 ```ts
 interface ScreenDefinition<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> {
   render: ScreenFn<S, R, K>
+  open?: OpenDeclaration<R, K>
   canEnter?(ctx: ScreenContext<S, R, K>): GuardResult<R>
   onEnter?(ctx: ScreenContext<S, R, K>): void
   onLeave?(ctx: ScreenContext<S, R, K>): void
@@ -1226,6 +1272,13 @@ to a screen via back does not re-fire `onEnter`: it was never left, only
 covered. A hook that throws, or whose promise rejects when it is async, is
 reported with the screen id, and the navigation goes on; a guard that
 throws is reported and refuses entry.
+
+- `open`: Open the screen to open requests (a notification, a surface, `app.open`,
+  the developer tools, a test): `true` for a route without params, or a
+  function that turns the request's raw params into the route's params,
+  or returns `undefined` to refuse the request. The raw params come from
+  outside the app: check every value. A screen without `open` cannot be
+  reached by a request.
 
 ### `ScreenNode`
 
@@ -1381,7 +1434,9 @@ interface UiHost {
   onLifecycle?(listener: (phase: AppPhase) => void): () => void
   onDisplay?(listener: (display: DisplayEvent) => void): () => void
   saveSnapshot?(snapshot: string, maxAgeSeconds: number): void
-  seedLevels?(payloads: RenderPayload[]): void
+  seedLevels?(payloads: RenderPayload[], options?: { scroll?: 'drop' }): void
+  onOpen?(listener: () => void): () => void
+  takeOpen?(): Promise<unknown>
 }
 ```
 
@@ -1397,7 +1452,12 @@ host. A watch never reads the global.
 - `onLifecycle`: Wire native → JS phase changes; returns an unsubscribe. A host without it never pauses.
 - `onDisplay`: Wire native → JS display changes (dimmed, on); returns an unsubscribe. A host without it never dims.
 - `saveSnapshot`: Store a snapshot (JSON text) that a later launch may restore from.
-- `seedLevels`: Hand over the render payloads of the screens below the top one before the first render of a restored stack.
+- `seedLevels`: Hand over the render payloads of the screens below the top one before
+  the first render of a restored stack, or of a stack an open request
+  made. `scroll: 'drop'`: the stack replaced the restored one, so the
+  restored scroll positions above the root no longer apply.
+- `onOpen`: Wire the shell's notice that it holds an open request; returns an unsubscribe.
+- `takeOpen`: Take the open request the shell holds: the raw request, or `undefined` when it holds none.
 
 ## Types
 
@@ -1580,6 +1640,81 @@ type NumberChangeHandler = (value: number) => void
 
 Receives the new value of a slider or stepper, already parsed and snapped to the step grid.
 
+### `OpenDeclaration`
+
+```ts
+type OpenDeclaration<R, K extends keyof R> = [R[K]] extends [undefined]
+  ? true
+  : undefined extends R[K]
+    ? true | ((raw: RawParams) => Extract<R[K], RouteParams> | undefined)
+    : (raw: RawParams) => R[K] | undefined
+```
+
+How a screen accepts open requests: `true` for a route without params;
+otherwise a function that turns the request's raw params into the route's
+params, or returns `undefined` to refuse the request. A screen without
+`open` cannot be reached by a request.
+
+### `OpenOutcome`
+
+```ts
+type OpenOutcome = 'opened' | 'replaced' | 'unchanged' | 'ignored' | 'refused' | 'dropped'
+```
+
+What became of an open request: its screen was pushed or opened the app
+(`opened`), it replaced the top screen of the same route (`replaced`),
+the top screen was already its screen with equal params (`unchanged`),
+`onOpen` ignored it or it named no place (`ignored`), a guard refused it
+(`refused`), or it failed its checks (`dropped`).
+
+### `OpenPlace`
+
+```ts
+type OpenPlace<R = DefaultRoutes> = {
+  [K in keyof R & string]: undefined extends R[K]
+    ? { route: K; params?: Extract<R[K], RouteParams> }
+    : { route: K; params: R[K] }
+}[keyof R & string]
+```
+
+A place in the app: a route and its params, typed against the routes map.
+
+### `OpenRequest`
+
+```ts
+type OpenRequest<R = DefaultRoutes> = {
+  source: OpenSource
+  detail: Record<string, unknown>
+  launch: boolean
+} & (OpenTarget<R> | { route?: undefined; params: Record<string, never> })
+```
+
+A request to open the app at a screen, from outside the app's code or from
+`app.open`, after its checks: the route and its params as the screen's
+`open` returned them, or no route ("open the app" without a place).
+
+### `OpenSource`
+
+```ts
+type OpenSource =
+  'notification' | 'surface' | 'url' | 'session' | 'plugin' | 'devtools' | 'test' | 'script'
+```
+
+Where an open request came from: a tap on a notification or one of its
+buttons, a tap on a surface (complication, widget, tile), a URL, an
+ongoing session, a plugin, the developer tools, the testing kit, or the
+app's own code (`app.open`).
+
+### `OpenVerdict`
+
+```ts
+type OpenVerdict<R = DefaultRoutes> = void | boolean | OpenPlace<R>
+```
+
+What `onOpen` returns: nothing or `true` for the default (open the
+request's route, if it has one), `false` to ignore the request, or a place
+to open instead.
+
 ### `OptionChangeHandler`
 
 ```ts
@@ -1617,6 +1752,14 @@ type PickerProps =
 The props of `WPicker`: the options form, with an option id as value, or
 the range form, with a number. The forms do not mix: options with a
 number handler, or `min` beside `options`, do not compile.
+
+### `RawParams`
+
+```ts
+type RawParams = Record<string, unknown>
+```
+
+The params of a request as they arrive, before the screen's `open` checks them.
 
 ### `RouteParams`
 

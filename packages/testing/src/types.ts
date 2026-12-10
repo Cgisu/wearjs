@@ -107,6 +107,25 @@ export type FetchAnswer =
   | { hold: true }
   | ((request: FetchCall, t: Step) => { status: number; body?: string } | { error: string })
 
+/**
+ * An open request as a shell hands it to the app: the route, its raw params
+ * and the source's facts. `v` is 1 and `source` is `test` unless given; a
+ * test can give others to check how the app drops a request.
+ */
+export interface OpenRequestInput {
+  /** A screen id of the app's routes; without it, the request names no place. */
+  route?: string
+  /** The raw params, which the screen's `open` checks. */
+  params?: Record<string, unknown>
+  /** Facts of the source: for a notification `{ id, actionId, data }`. */
+  detail?: Record<string, unknown>
+  /** `notification`, `surface`, `url`, `test` (the default) and the other sources. */
+  source?: string
+  /** The version of the raw request; 1 by default. */
+  v?: number
+  [field: string]: unknown
+}
+
 /** What a scenario and a launched app share. */
 export interface RunDefinition {
   /** The answers of plugin calls, by `Plugin.method`. A call without one fails the run. */
@@ -119,6 +138,8 @@ export interface RunDefinition {
   seed?: number
   /** Capabilities over those of wear.config.json, by key: `{ health: false }`. */
   capabilities?: Record<string, boolean>
+  /** The open request of the first start, offered before the app runs, as a tap that opened the app. */
+  open?: OpenRequestInput
 }
 
 /** A scenario of the app: the definition a scenario file hands to {@link scenario}. */
@@ -201,6 +222,13 @@ export interface Step {
   advance(ms: number): Promise<void>
   /** Answers a call that a {@link hold} answer keeps waiting. */
   answer(call: PluginCall | string, answer: Answer): Promise<void>
+  /**
+   * An open request while the app runs, as a shell hands it over: the shell
+   * tells the app, which takes the request. Right after the start, before
+   * any action and any phase other than `active`, it opens the app as a
+   * launch request does.
+   */
+  open(request: OpenRequestInput): Promise<void>
   /** Opens a screen through the developer tools (a development bundle). */
   navigate(screenId: string, params?: Record<string, unknown>): Promise<void>
   /** A command of the developer tools (a development bundle), such as `setState`. */
@@ -208,9 +236,11 @@ export interface Step {
   /**
    * Starts the app again in a new engine, with the snapshot it saved. In a
    * scenario file it is the last action of a step: the next step runs in the
-   * new engine.
+   * new engine. `open`: the request that opens the app, offered before it
+   * runs; with `late: true` the app gets it only after its first render, as
+   * a shell that has it later hands it over.
    */
-  relaunch(): Promise<void>
+  relaunch(options?: { open?: OpenRequestInput; late?: boolean }): Promise<void>
 
   /** Fails the step with `message` unless `condition` holds. */
   expect(condition: unknown, message: string): void

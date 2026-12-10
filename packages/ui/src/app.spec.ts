@@ -6,7 +6,15 @@ import {
   setErrorReporter,
   type BridgeGlobals,
 } from '@wearjs/core'
-import { fail, fakeHost } from '../../../test-support/fake-host'
+import {
+  answer,
+  answerJson,
+  emit,
+  fail,
+  fakeHost,
+  installFakeHost,
+  removeFakeHosts,
+} from '../../../test-support/fake-host'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createStore, endCollect } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
@@ -1231,6 +1239,98 @@ describe('developer tools', () => {
     expect(only('navigation')[2].stack.map(f => f.screenId)).toEqual(['home', 'details'])
   })
 
+  it('opens a screen as an open request when navigate carries open, and reports the outcome', () => {
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        details: {
+          render: () => screen({ title: 'Details', body: [] }),
+          open: raw => (typeof raw.a === 'number' ? { a: raw.a } : undefined),
+        },
+        closed: () => screen({ title: 'Closed', body: [] }),
+      },
+    })
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      track(app).start(makeHost().host)
+      send({ type: 'navigate', screenId: 'details', params: { a: 1 }, open: {} })
+      send({
+        type: 'navigate',
+        screenId: 'details',
+        params: { a: 1 },
+        open: { source: 'devtools' },
+      })
+      send({ type: 'navigate', screenId: 'details', params: { a: 2 }, open: { detail: { k: 1 } } })
+      send({ type: 'navigate', screenId: 'closed', open: {} })
+      // Without `open`, navigate pushes as before, closed screen or not.
+      send({ type: 'navigate', screenId: 'closed' })
+      const navigation = only('navigation')
+      expect(navigation.map(event => [event.reason, event.open])).toEqual([
+        ['snapshot', undefined],
+        ['push', { source: 'devtools', route: 'details', outcome: 'opened' }],
+        ['snapshot', { source: 'devtools', route: 'details', outcome: 'unchanged' }],
+        ['push', { source: 'devtools', route: 'details', outcome: 'replaced' }],
+        ['snapshot', { source: 'devtools', route: 'closed', outcome: 'dropped' }],
+        ['push', undefined],
+      ])
+      expect(navigation[3].stack).toEqual([
+        { screenId: 'home', params: {} },
+        { screenId: 'details', params: { a: 2 } },
+      ])
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('reports an open request a guard refuses or redirects', () => {
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        locked: {
+          render: () => screen({ title: 'Locked', body: [] }),
+          open: true,
+          canEnter: () => false,
+        },
+        moved: {
+          render: () => screen({ title: 'Moved', body: [] }),
+          open: true,
+          canEnter: () => ({ redirect: 'details' }),
+        },
+        details: () => screen({ title: 'Details', body: [] }),
+      },
+    })
+    track(app).start(makeHost().host)
+    expect(app.open({ route: 'locked' })).toBe('refused')
+    expect(app.open({ route: 'moved' })).toBe('opened')
+    expect(only('navigation').map(event => [event.reason, event.open])).toEqual([
+      ['snapshot', undefined],
+      ['blocked', { source: 'script', route: 'locked', outcome: 'refused' }],
+      ['redirect', { source: 'script', route: 'moved', outcome: 'opened' }],
+    ])
+    expect(app.currentScreen()).toBe('details')
+  })
+
+  it('reports a request offered before the app ran after the greeting', () => {
+    const offered = globalThis as { __WEAR_OPEN__?: unknown }
+    offered.__WEAR_OPEN__ = { v: 1, source: 'notification', route: 'details' }
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        details: { render: () => screen({ title: 'Details', body: [] }), open: true },
+      },
+    })
+    track(app).start(makeHost().host)
+    expect(types().slice(0, 2)).toEqual(['hello', 'navigation'])
+    expect(only('navigation').map(event => [event.reason, event.open])).toEqual([
+      ['snapshot', undefined],
+      ['push', { source: 'notification', route: 'details', outcome: 'opened' }],
+    ])
+  })
+
   it('answers commands from tools', async () => {
     const { host, last } = makeHost()
     const app = makeApp()
@@ -1634,6 +1734,178 @@ describe('state updates', () => {
     expect(app.currentScreen()).toBe('details')
     await flush()
     expect(last().screen.title).toBe('Details')
+    app.stop()
+  })
+})
+
+describe('open requests through the bridge', () => {
+  const g = globalThis as { __WEAR_OPEN__?: unknown; __WEAR_RESTORE__?: unknown }
+  const openApp = () =>
+    defineApp<State>({
+      state: { hr: 60 },
+      restore: true,
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        details: {
+          render: ({ params }) => screen({ title: `Details ${String(params.id)}`, body: [] }),
+          open: raw => (typeof raw.id === 'string' ? { id: raw.id } : undefined),
+        },
+      },
+    })
+  let reported: string[]
+
+  beforeEach(() => {
+    reported = []
+    setErrorReporter((error, context) => reported.push(`${context}: ${String(error)}`))
+    resetBridge()
+  })
+  afterEach(() => {
+    removeFakeHosts()
+    resetBridge()
+    delete g.__WEAR_OPEN__
+    delete g.__WEAR_RESTORE__
+  })
+
+  it('asks the shell for a held request once the first render is sent, and reads NOT_IMPLEMENTED as none', async () => {
+    const requests = installFakeHost('watchos', request => {
+      if (request.method === 'takeOpen') {
+        setTimeout(() =>
+          fail(request.callbackId, 'NOT_IMPLEMENTED', 'Ui.takeOpen is not supported'),
+        )
+      } else {
+        setTimeout(() => answer(request.callbackId))
+      }
+    })
+    const app = openApp()
+    app.start()
+    expect(requests.map(request => `${request.plugin}.${request.method}`)).toEqual([
+      'Ui.render',
+      'Ui.takeOpen',
+    ])
+    expect(requests[1].args).toEqual({})
+    await flush()
+    await flush()
+    expect(app.currentScreen()).toBe('home')
+    expect(reported).toEqual([])
+    app.stop()
+  })
+
+  it('opens the request the shell hands over after the Ui open event, seeding home with scroll drop', async () => {
+    const held: string[] = []
+    const requests = installFakeHost('wearos', request => {
+      if (request.method === 'takeOpen') {
+        const next = held.shift()
+        setTimeout(() => answerJson(request.callbackId, next))
+      } else {
+        setTimeout(() => answer(request.callbackId))
+      }
+    })
+    const app = openApp()
+    app.start()
+    await flush()
+    held.push(
+      JSON.stringify({ v: 1, source: 'notification', route: 'details', params: { id: 'a' } }),
+    )
+    emit('Ui', 'open', {})
+    await flush()
+    await flush()
+    expect(app.currentScreen()).toBe('details')
+    const seed = requests.find(request => request.method === 'seedLevels')
+    expect(seed?.args).toMatchObject({ scroll: 'drop' })
+    expect((seed?.args as { levels: { screen: { title: string } }[] }).levels).toHaveLength(1)
+    expect(requests.filter(request => request.method === 'takeOpen')).toHaveLength(2)
+    app.stop()
+  })
+
+  it('sends seedLevels without scroll for a plain restore', () => {
+    const requests = installFakeHost('watchos')
+    g.__WEAR_RESTORE__ = {
+      v: 1,
+      state: { hr: 70 },
+      stack: [
+        { screenId: 'home', params: {} },
+        { screenId: 'details', params: { id: 'b' } },
+      ],
+    }
+    const app = openApp()
+    app.start()
+    const seed = requests.find(request => request.method === 'seedLevels')
+    expect(Object.keys(seed?.args as object)).toEqual(['levels'])
+    app.stop()
+  })
+})
+
+describe('restore with and without an open request', () => {
+  const g = globalThis as { __WEAR_OPEN__?: unknown; __WEAR_RESTORE__?: unknown }
+  const saved = {
+    v: 1,
+    state: { hr: 99, selected: 'run' },
+    stack: [
+      { screenId: 'home', params: {} },
+      { screenId: 'details', params: {} },
+    ],
+  }
+  const restoring = () =>
+    defineApp<State>({
+      state: { hr: 60 },
+      restore: true,
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        details: ({ state }) => screen({ title: `Details ${state.hr}`, body: [] }),
+        summary: {
+          render: ({ state }) => screen({ title: `Summary ${state.hr}`, body: [] }),
+          open: true,
+        },
+      },
+    })
+  afterEach(() => {
+    delete g.__WEAR_OPEN__
+    delete g.__WEAR_RESTORE__
+  })
+
+  it('returns to the saved stack without a request', () => {
+    const { host, payloads } = makeHost()
+    g.__WEAR_RESTORE__ = saved
+    const app = restoring()
+    app.start(host)
+    expect(payloads.map(payload => payload.screen.title)).toEqual(['Details 99'])
+    expect(app.currentScreen()).toBe('details')
+    app.stop()
+  })
+
+  it('opens the request over the saved stack, with the saved state', async () => {
+    const { host, payloads, act, last } = makeHost()
+    g.__WEAR_RESTORE__ = saved
+    g.__WEAR_OPEN__ = JSON.stringify({ v: 1, source: 'surface', route: 'summary' })
+    const app = restoring()
+    app.start(host)
+    expect(payloads.map(payload => payload.screen.title)).toEqual(['Summary 99'])
+    expect(payloads[0].depth).toBe(1)
+    act({ handlerId: BACK_ACTION })
+    await flush()
+    expect(last().screen.title).toBe('Home')
+    // The restored state, by the keys of the initial state.
+    expect(app.getState()).toEqual({ hr: 99 })
+    app.stop()
+  })
+
+  it('opens the request on a plain start when the app does not restore', () => {
+    const { host, payloads } = makeHost()
+    g.__WEAR_RESTORE__ = saved
+    g.__WEAR_OPEN__ = JSON.stringify({ v: 1, source: 'surface', route: 'summary' })
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        summary: {
+          render: ({ state }) => screen({ title: `Summary ${state.hr}`, body: [] }),
+          open: true,
+        },
+      },
+    })
+    app.start(host)
+    expect(payloads.map(payload => payload.screen.title)).toEqual(['Summary 60'])
+    expect(g.__WEAR_RESTORE__).toBeUndefined()
     app.stop()
   })
 })

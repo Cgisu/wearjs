@@ -7,6 +7,7 @@
     "nodes": ["metric", "progressRing", "toggle", "list"]
   },
   { "call": "Storage.get" },
+  { "call": "Ui.takeOpen" },
   { "call": "Storage.set" },
   { "saved": "[\"run\"]" },
   {
@@ -71,10 +72,12 @@
       "bridge",
       "bridge",
       "bridge",
+      "bridge",
       "state",
       "bridge",
       "bridge",
       "render",
+      "bridge",
       "bridge",
       "bridge",
       "bridge",

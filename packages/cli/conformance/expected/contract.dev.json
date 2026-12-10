@@ -6,6 +6,7 @@
     "title": "Contract",
     "nodes": ["metric", "button", "button", "list"]
   },
+  { "call": "Ui.takeOpen" },
   { "call": "Contract.echo" },
   { "resolve": { "echoed": "plain" } },
   { "call": "Contract.fail" },
@@ -56,6 +57,8 @@
       "state",
       "bridge",
       "render",
+      "bridge",
+      "bridge",
       "bridge",
       "bridge",
       "bridge",
@@ -161,6 +164,7 @@
   { "restart": true },
   { "call": "Ui.seedLevels" },
   { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  { "call": "Ui.takeOpen" },
   {
     "render": 2,
     "depth": 0,
@@ -177,6 +181,8 @@
       "bridge",
       "bridge",
       "render",
+      "bridge",
+      "bridge",
       "bridge",
       "bridge",
       "bridge",

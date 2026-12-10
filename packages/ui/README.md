@@ -51,6 +51,32 @@ JSON-serializable (at most 256 kB) and hold no secrets; timers and requests are 
 `onEnter` runs again for each restored screen. Each screen comes back scrolled to the row the user left it at, as long as its list still has that row. The guide's app model page has the
 details.
 
+## Opening the app at a screen
+
+An open request asks the app to show a screen, from a tap outside the app or from `app.open`. A
+screen is closed to requests unless it declares `open`: `true` for a route without params, or a
+function that checks the raw params and returns the route's params (or `undefined` to refuse).
+
+```ts
+const app = defineApp({
+  state: {},
+  screens: {
+    home: () => WScreen({ title: 'Runs', body: [] }),
+    run: {
+      render: ({ params }) => WScreen({ title: `Run ${params.id}`, body: [] }),
+      open: raw => (typeof raw.id === 'string' ? { id: raw.id } : undefined),
+    },
+  },
+  onOpen: request => (request.source === 'url' ? false : undefined), // optional
+})
+app.open({ route: 'run', params: { id: 'r7' } }) // 'opened'
+```
+
+A request that fails its checks changes nothing and prints one warning line. A request that
+opens the app wins over a restored stack (`home` and the target; the restored state stays); while
+the app runs the target is pushed, or kept or replaced when it is already on top. The guide's app
+model page has the details.
+
 ## Render-tree reference
 
 Everything below is generated from the schema specs, which are also exported for tooling as

@@ -4,7 +4,9 @@
  *
  * - `bridge`: the plugin bridge: the host funnel, `postMessage`,
  *   `__wearNativeResponse`, `__wearNativeEvent` and the entry points of
- *   bootstrap.js.
+ *   bootstrap.js. An added entry point or `Ui` method that the side which
+ *   does not know it ignores (an older shell answers `NOT_IMPLEMENTED`, an
+ *   older script never calls it) does not move the number.
  * - `schema`: the render-tree payload (`@wearjs/ui` schema).
  * - `devtools`: the developer-tools event and command stream, and the
  *   device hello.

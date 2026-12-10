@@ -163,15 +163,18 @@ export class LaunchedApp {
   answer(held: unknown, answer: unknown): Promise<void> {
     return this.act('answer', held, answer)
   }
+  open(request: unknown): Promise<void> {
+    return this.act('open', request)
+  }
   navigate(screenId: string, params?: unknown): Promise<void> {
     return this.act('navigate', screenId, params)
   }
   command(command: unknown): Promise<void> {
     return this.act('command', command)
   }
-  /** A new engine with the snapshot the app saved, run until it is idle. */
-  relaunch(): Promise<void> {
-    return this.act('relaunch')
+  /** A new engine with the snapshot the app saved and the open request of `options`, run until it is idle. */
+  relaunch(options?: { open?: unknown; late?: boolean }): Promise<void> {
+    return this.act('relaunch', options)
   }
 
   expect(condition: unknown, message: string): void {

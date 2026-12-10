@@ -196,7 +196,8 @@ describe('a recording with its events, and a recording that began from a snapsho
   it('says where the snapshot of the second script start of a run is left out, and still parses', () => {
     for (const name of ['contract', 'kit']) {
       const run = record(name, 'watchos')
-      expect(run.segments.length).toBe(2)
+      // The kit scenario relaunches three times, the contract scenario once.
+      expect(run.segments.length).toBe(name === 'kit' ? 4 : 2)
       const source = run.segments[1]
       expect(source.header.restore).not.toBeNull()
       const scenario = recordingToScenario(source, {
@@ -281,13 +282,13 @@ describe('wear replay --to-scenario', () => {
     const made = runReplay(run.project, {
       recording: source.name,
       toScenario: 'app/chosen.scenario.js',
-      until: 9,
+      until: 10,
     })
     expect(made.lines[0]).toMatch(
       /^wrote app\/chosen\.scenario\.js: 4 actions, 1 left out as a comment$/,
     )
     expect(fs.readFileSync(path.join(run.project, 'app', 'chosen.scenario.js'), 'utf8')).toContain(
-      'up to entry 9',
+      'up to entry 10',
     )
     expect(() =>
       runReplay(run.project, { recording: source.name, toScenario: 'app/recorded.js' }),

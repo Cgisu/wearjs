@@ -19,6 +19,7 @@
   { "call": "Storage.get" },
   { "call": "SecureStorage.get" },
   { "call": "Speech.getAvailability" },
+  { "call": "Ui.takeOpen" },
   { "call": "Sessions.getState" },
   {
     "render": 2,
@@ -143,6 +144,7 @@
       "bridge",
       "bridge",
       "bridge",
+      "bridge",
       "state",
       "bridge",
       "render",
@@ -150,6 +152,7 @@
       "state",
       "bridge",
       "state",
+      "bridge",
       "bridge",
       "bridge",
       "bridge",

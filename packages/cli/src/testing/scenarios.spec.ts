@@ -537,6 +537,90 @@ app.start()
   })
 })
 
+describe('open requests', () => {
+  const openingApp = `import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const app = defineApp({
+  state: {},
+  restore: true,
+  screens: {
+    home: () => WScreen({ title: 'Home', body: [WText('home')] }),
+    run: {
+      open: raw => (typeof raw.id === 'string' ? { id: raw.id } : undefined),
+      render: ({ params }) => WScreen({ title: 'Run ' + params.id, body: [WText('run')] }),
+    },
+  },
+})
+app.start()
+`
+  let openProject = ''
+
+  beforeAll(() => {
+    openProject = stageProject({
+      files: {
+        'wear.config.json': JSON.stringify({
+          appId: 'com.example.open',
+          appName: 'Open',
+          appDir: 'app',
+        }),
+        'app/app.js': openingApp,
+      },
+    })
+  })
+
+  afterAll(() => fs.rmSync(openProject, { recursive: true, force: true }))
+
+  it('opens the first start at the screen of the scenario field, and a plain relaunch does not get it again', () => {
+    const file = path.join(openProject, 'app', 'open.scenario.js')
+    fs.writeFileSync(
+      file,
+      define(`{
+        name: 'open',
+        open: { route: 'run', params: { id: 'r1' } },
+        steps: [
+          async function (t) {
+            t.equal(t.screen().title, 'Run r1')
+            t.equal(t.depth(), 1)
+            await t.back()
+            t.equal(t.screen().title, 'Home')
+            await t.open({ route: 'run', params: { id: 'r2' } })
+            t.equal(t.screen().title, 'Run r2')
+            await t.relaunch()
+          },
+          async function (t) {
+            // No snapshot was saved: home, without the request of the first start.
+            t.equal(t.screen().title, 'Home')
+            t.equal(t.depth(), 0)
+          },
+        ],
+      }`),
+    )
+    const runs = ['watchos', 'wearos'].map(platform =>
+      runScenario(openProject, file, platform as 'watchos'),
+    )
+    expect(runs.map(run => [run.status, run.message])).toEqual([
+      ['pass', undefined],
+      ['pass', undefined],
+    ])
+  })
+
+  it('launches the app with a request and drops one that fails its checks', async () => {
+    const t = launchApp(
+      { open: { route: 'run', params: { id: 'r3' } } },
+      {
+        project: openProject,
+        platform: 'wearos',
+      },
+    )
+    expect((t.screen() as { title: string }).title).toBe('Run r3')
+    await t.open({ route: 'run', params: {} })
+    expect((t.screen() as { title: string }).title).toBe('Run r3')
+    await t.relaunch({ open: { route: 'run', params: { id: 'r4' } }, late: true })
+    expect((t.screen() as { title: string }).title).toBe('Run r4')
+    expect(t.depth()).toBe(1)
+  })
+})
+
 describe('launchApp', () => {
   it('runs the app until it is idle and drives it from this process', async () => {
     const t = launchApp({}, { project, platform: 'wearos' })

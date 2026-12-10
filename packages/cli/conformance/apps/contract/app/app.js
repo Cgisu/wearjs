@@ -204,7 +204,8 @@ bridge.addListener('Contract', 'text', data => {
   report('textEvent', { same: data.text === TEXT, length: data.text.length })
 })
 
-// Screens for navigation, store updates and the snapshot a relaunch restores.
+// Screens for navigation, store updates, the snapshot a relaunch restores,
+// and open requests, which reach the detail screen only.
 const app = defineApp({
   state: { count: 0, picked: '' },
   restore: true,
@@ -228,11 +229,14 @@ const app = defineApp({
           }),
         ],
       }),
-    detail: ({ params, state }) =>
-      WScreen({
-        title: `Detail ${params.id}`,
-        body: [WMetric({ label: 'Picked', value: state.picked })],
-      }),
+    detail: {
+      render: ({ params, state }) =>
+        WScreen({
+          title: `Detail ${params.id}`,
+          body: [WMetric({ label: 'Picked', value: state.picked })],
+        }),
+      open: raw => (raw.id === 'one' || raw.id === 'two' ? { id: raw.id } : undefined),
+    },
   },
 })
 

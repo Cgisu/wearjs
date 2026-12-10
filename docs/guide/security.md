@@ -87,6 +87,10 @@ Do not hand a `wear dev --devices` line or a development bundle to anyone outsid
 
 A tap or a button on a notification opens the app's launcher activity, which other apps on the watch can also start, with extras of their choosing. The shell puts a random secret, created once per install and kept in the app's private preferences, into the intents of its own notifications, and passes a choice to the script only when the secret matches (compared in constant time). Notifications posted by a build without the secret, before an update, open the app without reporting a choice.
 
+## Open requests
+
+A request to open the app at a screen ([Opening the app at a screen](app-model.md#opening-the-app-at-a-screen)) can come from outside the app's code, and its parameters are untrusted. The runtime checks the request's form and its route before any app code sees it, and a screen is closed to requests unless it declares `open`. The screen's `open` function is the place to check each parameter against what the app expects (a known id, a length, a range) and to refuse anything else; the `canEnter` guard still runs with the current state, and `onOpen` can refuse a request by its `source`. A request that fails a check changes nothing and leaves one warning line. Do not let a request delete data or show what needs sign-in without a guard that checks it.
+
 ## What is not covered
 
 - A compromised device, a debugger attached to the app, or a rooted watch.

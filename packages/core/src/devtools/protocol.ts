@@ -68,10 +68,35 @@ export interface NavigationStackEntry {
 
 export type NavigationReason = 'push' | 'back' | 'redirect' | 'blocked' | 'snapshot'
 
+/**
+ * What became of an open request: its screen was pushed (`opened`), it
+ * replaced the top screen of the same route (`replaced`), the top screen
+ * was already its screen with equal params (`unchanged`), the app's
+ * `onOpen` ignored it or it named no place (`ignored`), a guard refused it
+ * (`refused`), or it failed the checks (`dropped`).
+ */
+export type OpenOutcome = 'opened' | 'replaced' | 'unchanged' | 'ignored' | 'refused' | 'dropped'
+
+/** The open request a navigation event reports. */
+export interface NavigationOpen {
+  /** Where the request came from: `notification`, `surface`, `url`, `devtools`, `test`, `script` and others. */
+  source: string
+  /** The route the request named, if any. */
+  route?: string
+  outcome: OpenOutcome
+}
+
 export interface NavigationEvent extends EventBase {
   type: 'navigation'
   stack: NavigationStackEntry[]
+  /**
+   * For an open request: `push` when it opened or replaced a screen,
+   * `redirect` when a guard redirected it, `blocked` when a guard refused
+   * it, and `snapshot` (the stack as it is) when it changed no stack.
+   */
   reason: NavigationReason
+  /** Present when an open request caused the event. */
+  open?: NavigationOpen
 }
 
 export interface StateEvent extends EventBase {
@@ -339,6 +364,13 @@ export interface NavigateCommand {
   type: 'navigate'
   screenId: string
   params?: Record<string, unknown>
+  /**
+   * Open the screen as an open request instead of a push: the screen must
+   * declare `open`, the app's `onOpen` runs, and a top screen of the same
+   * route is kept or replaced. The `navigation` event that follows carries
+   * the outcome.
+   */
+  open?: { source?: 'devtools'; detail?: Record<string, unknown> }
 }
 export interface BackCommand {
   type: 'back'

@@ -66,6 +66,17 @@ export { defineTheme } from './theme'
 export { defineApp, WearApp } from './app'
 export { DEFAULT_RESTORE_SECONDS, MAX_SNAPSHOT_BYTES } from './snapshot'
 export type { RestoreOptions } from './snapshot'
+export { MAX_OPEN_DETAIL_BYTES, MAX_OPEN_PARAMS_BYTES } from './open'
+export type {
+  OpenContext,
+  OpenDeclaration,
+  OpenOutcome,
+  OpenPlace,
+  OpenRequest,
+  OpenSource,
+  OpenVerdict,
+  RawParams,
+} from './open'
 export type {
   AppDefinition,
   AppContext,

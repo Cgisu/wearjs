@@ -37,7 +37,7 @@ app.start()
 | `navigate` | Pushes a screen, optionally with parameters.                                                                                  |
 | `back`     | Pops the stack; does nothing at the root.                                                                                     |
 
-The app object has `start(host?)`, `stop()`, `navigate(id, params?)` (typed against the routes like the context's `navigate`), `back()`, `setState(update)` (the same store as `set`, reachable from outside a screen, for example from a timer or a sensor stream; it takes a partial object or a function too), `getState()`, and `currentScreen()`.
+The app object has `start(host?)`, `stop()`, `navigate(id, params?)` (typed against the routes like the context's `navigate`), `open(request)` ([Opening the app at a screen](#opening-the-app-at-a-screen)), `back()`, `setState(update)` (the same store as `set`, reachable from outside a screen, for example from a timer or a sensor stream; it takes a partial object or a function too), `getState()`, and `currentScreen()`.
 
 ```js
 // run
@@ -303,6 +303,81 @@ The limits: a row is identified by its place in the list, not by its content. Wh
 What is not restored: timers, requests in flight, subscriptions and wearx stores. Make `onEnter` start again what a screen needs.
 
 The state must be JSON-serializable and its snapshot at most 256 kB. When serializing throws or the snapshot is larger, the runtime reports one error, `[wear] saving the app snapshot: ...`, and saves nothing; the app starts normally at the next launch. Do not keep secrets in app state: the file is private to the app but is not encrypted. Use the SecureStorage plugin for those. The browser preview keeps the snapshot in the page across a reload after a source edit, and not across the toolbar's Reload or a reload by the browser.
+
+## Opening the app at a screen
+
+An open request asks the app to show a screen: a tap on a notification or on a surface (a complication, a widget, a tile) that should land on the run it names. Requests take effect from outside the app once a shell or a plugin hands them in; until then `app.open`, the [testing kit](testing.md#the-step-object) and the developer tools' `navigate` command with an `open` field make them, through the same path.
+
+A screen is closed to requests unless it declares `open`: `true` for a route without parameters, or a function that turns the request's raw parameters into the route's parameters and returns `undefined` to refuse them. The raw parameters come from outside the app, so the function checks every value it takes.
+
+```js
+// run
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const app = defineApp({
+  state: { signedIn: true },
+  screens: {
+    home: () => WScreen({ title: 'Runs', body: [] }),
+    run: {
+      render: ({ params }) => WScreen({ title: `Track ${params.id}`, body: [WText('Pace')] }),
+      open: raw =>
+        typeof raw.id === 'string' && /^[a-z0-9]{1,16}$/.test(raw.id) ? { id: raw.id } : undefined,
+      canEnter: ({ getState }) => getState().signedIn,
+    },
+    summary: { render: () => WScreen({ title: 'Summary', body: [] }), open: true },
+  },
+  onOpen(request) {
+    // A request without a route: the app chooses the place from its details.
+    const run = request.detail.run
+    if (request.route === undefined && typeof run === 'string') {
+      return { route: 'run', params: { id: run } }
+    }
+  },
+})
+
+app.start()
+console.log(app.open({ route: 'run', params: { id: 'r7' } }))
+// expect: Track r7
+```
+
+A request carries `source` (`notification`, `surface`, `url`, `session`, `plugin`, `devtools`, `test` or `script`), `route` when it names a screen, `params`, `detail` (what the source tells about it, as JSON data), and `launch`, `true` when the request opened the app. It goes through these steps, in order:
+
+1. Its form: a known `source`, and `params` and `detail` JSON objects of at most 4096 and 8192 bytes.
+2. Its route, when it has one: a screen of `screens`.
+3. The screen's `open`, which must accept the parameters. A function that throws refuses them.
+4. `onOpen(request, ctx)`, when the app has it. `ctx` holds `state`, `getState` and `set`. Returning nothing or `true` opens the request's route; a request without a route then changes nothing. `false` ignores the request, and `{ route, params }` opens that place instead, as app code: it does not go through that screen's `open`. A hook that throws is reported and ignores the request.
+5. The guard of the target, with the request's parameters. A redirect is followed as `navigate` follows it.
+
+A request that fails one of the first three steps is dropped: it changes nothing, as if it never came, and the runtime prints one warning line. A notification posted by an older version of the app may name a screen that no longer exists, so this is not reported as an error.
+
+```text message
+[wear] open request dropped: <reason> (<source>, <route>)
+```
+
+A development build prints the reason, the source and the route, each name as it is when it is a plain name and `?` otherwise. A release build prints the number of the reason only:
+
+```text message
+[wear] open request dropped: reason <n>
+```
+
+| Number | Reason                                                     |
+| ------ | ---------------------------------------------------------- |
+| 1      | not JSON                                                   |
+| 2      | not a request object                                       |
+| 3      | version is not 1                                           |
+| 4      | unknown source                                             |
+| 5–7    | `params` is not an object, is not JSON, is over 4096 bytes |
+| 8–10   | `detail` is not an object, is not JSON, is over 8192 bytes |
+| 11     | unknown route                                              |
+| 12     | the screen does not declare open                           |
+| 13     | the screen refused the params                              |
+
+What a request does depends on when it comes:
+
+- A request that opens the app, taken before the first user action and before the first phase other than `active` after the first `active`, wins over a restored stack: the stack becomes `home` and the target, the restored screens are not entered, and the restored state and the dimmed flag stay. When the shell offers the request before the app script runs, the first render is the target; when it hands the request over later, the restored screens are left from the top first. When the guard refuses, the app shows `home` alone. A request that is dropped or ignored leaves the restore as it is.
+- A request while the app runs pushes the target. When the screen on top is already the target with equal parameters, nothing changes; with other parameters the top screen is replaced, so a second tap on the same notification does not stack the screen twice.
+
+No screen is placed between `home` and the target. `app.open({ route, params?, detail? })` makes a request with the source `script` while the app runs, for a place that a message from the phone or a plugin event names, and returns what became of it: `opened`, `replaced`, `unchanged`, `ignored`, `refused` or `dropped`. In a development build each request also sends a `navigation` event to the developer tools with that outcome.
 
 ## What a render is
 

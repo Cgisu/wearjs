@@ -6,6 +6,7 @@
     "title": "Workouts",
     "nodes": ["metric", "progressRing", "list"]
   },
+  { "call": "Ui.takeOpen" },
   { "heartRate": "72" },
   { "render": 2, "depth": 1, "canGoBack": true, "title": "Workout", "nodes": ["metric", "button"] },
   { "selected": "swim" },
@@ -32,6 +33,8 @@
       "state",
       "bridge",
       "render",
+      "bridge",
+      "bridge",
       "bridge",
       "bridge",
       "navigation",

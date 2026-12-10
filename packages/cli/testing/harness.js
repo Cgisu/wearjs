@@ -76,9 +76,10 @@
   // timer, as in a run on Node; the harness posts through the real shell.
   delete global.__wearDevtoolsTransport
   // The app starts fresh, as on Node: a snapshot the shell offered the
-  // reloaded script (the place the app saved when it left the front) stays
-  // unused.
+  // reloaded script (the place the app saved when it left the front), and
+  // an open request it offered, stay unused.
   delete global.__WEAR_RESTORE__
+  delete global.__WEAR_OPEN__
 
   // An entry point the shell calls by name. The function the app installs
   // under it is called from a turn; a call of the shell outside a turn is

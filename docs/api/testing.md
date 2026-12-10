@@ -7,7 +7,7 @@ This page lists what `packages/testing/src/index.ts` exports, with the signature
 ## Contents
 
 - Functions: [`fail`](#fail), [`hold`](#hold), [`ok`](#ok), [`prepareDefinition`](#preparedefinition), [`raw`](#raw), [`resolveAnswer`](#resolveanswer), [`scenario`](#scenario)
-- Interfaces: [`Fail`](#fail-1), [`FailAnswer`](#failanswer), [`FetchCall`](#fetchcall), [`HoldAnswer`](#holdanswer), [`OkAnswer`](#okanswer), [`PluginCall`](#plugincall), [`RawAnswer`](#rawanswer), [`Render`](#render), [`RunDefinition`](#rundefinition), [`ScenarioDefinition`](#scenariodefinition), [`Screen`](#screen), [`Step`](#step), [`TableFailure`](#tablefailure), [`TreeNode`](#treenode)
+- Interfaces: [`Fail`](#fail-1), [`FailAnswer`](#failanswer), [`FetchCall`](#fetchcall), [`HoldAnswer`](#holdanswer), [`OkAnswer`](#okanswer), [`OpenRequestInput`](#openrequestinput), [`PluginCall`](#plugincall), [`RawAnswer`](#rawanswer), [`Render`](#render), [`RunDefinition`](#rundefinition), [`ScenarioDefinition`](#scenariodefinition), [`Screen`](#screen), [`Step`](#step), [`TableFailure`](#tablefailure), [`TreeNode`](#treenode)
 - Types: [`Answer`](#answer), [`AnswerRule`](#answerrule), [`FailureCode`](#failurecode), [`FetchAnswer`](#fetchanswer), [`NodeMatch`](#nodematch), [`Platform`](#platform)
 
 ## Functions
@@ -154,6 +154,29 @@ interface OkAnswer {
 
 Success, with `data` as the result.
 
+### `OpenRequestInput`
+
+```ts
+interface OpenRequestInput {
+  route?: string
+  params?: Record<string, unknown>
+  detail?: Record<string, unknown>
+  source?: string
+  v?: number
+  [field: string]: unknown
+}
+```
+
+An open request as a shell hands it to the app: the route, its raw params
+and the source's facts. `v` is 1 and `source` is `test` unless given; a
+test can give others to check how the app drops a request.
+
+- `route`: A screen id of the app's routes; without it, the request names no place.
+- `params`: The raw params, which the screen's `open` checks.
+- `detail`: Facts of the source: for a notification `{ id, actionId, data }`.
+- `source`: `notification`, `surface`, `url`, `test` (the default) and the other sources.
+- `v`: The version of the raw request; 1 by default.
+
 ### `PluginCall`
 
 ```ts
@@ -206,6 +229,7 @@ interface RunDefinition {
   clock?: number
   seed?: number
   capabilities?: Record<string, boolean>
+  open?: OpenRequestInput
 }
 ```
 
@@ -216,6 +240,7 @@ What a scenario and a launched app share.
 - `clock`: The virtual clock at the start, in milliseconds since 1970; 2026-01-01T00:00Z by default.
 - `seed`: The seed of `Math.random`; 1 by default.
 - `capabilities`: Capabilities over those of wear.config.json, by key: `{ health: false }`.
+- `open`: The open request of the first start, offered before the app runs, as a tap that opened the app.
 
 ### `ScenarioDefinition`
 
@@ -282,9 +307,10 @@ interface Step {
   wake(): Promise<void>
   advance(ms: number): Promise<void>
   answer(call: PluginCall | string, answer: Answer): Promise<void>
+  open(request: OpenRequestInput): Promise<void>
   navigate(screenId: string, params?: Record<string, unknown>): Promise<void>
   command(command: { type: string; [field: string]: unknown }): Promise<void>
-  relaunch(): Promise<void>
+  relaunch(options?: { open?: OpenRequestInput; late?: boolean }): Promise<void>
   expect(condition: unknown, message: string): void
   equal(actual: unknown, expected: unknown, message?: string): void
   snapshot(name: string): void
@@ -325,11 +351,17 @@ no timer due at the virtual time.
 - `wake`: The dimmed screen comes back on: the display event, then the phase `active`; `onWake`, then `onResume`.
 - `advance`: Moves the virtual clock and fires the timers that come due, in order.
 - `answer`: Answers a call that a [`hold`](#hold) answer keeps waiting.
+- `open`: An open request while the app runs, as a shell hands it over: the shell
+  tells the app, which takes the request. Right after the start, before
+  any action and any phase other than `active`, it opens the app as a
+  launch request does.
 - `navigate`: Opens a screen through the developer tools (a development bundle).
 - `command`: A command of the developer tools (a development bundle), such as `setState`.
 - `relaunch`: Starts the app again in a new engine, with the snapshot it saved. In a
   scenario file it is the last action of a step: the next step runs in the
-  new engine.
+  new engine. `open`: the request that opens the app, offered before it
+  runs; with `late: true` the app gets it only after its first render, as
+  a shell that has it later hands it over.
 - `expect`: Fails the step with `message` unless `condition` holds.
 - `equal`: Fails the step unless `actual` deeply equals `expected`, naming the first difference.
 - `snapshot`: Stores the screen as text under `name` (a scenario file); compared on later runs.

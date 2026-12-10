@@ -19,6 +19,7 @@
   { "call": "Storage.get" },
   { "call": "SecureStorage.get" },
   { "call": "Speech.getAvailability" },
+  { "call": "Ui.takeOpen" },
   { "call": "Sessions.getState" },
   {
     "render": 2,

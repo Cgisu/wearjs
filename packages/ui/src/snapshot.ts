@@ -27,8 +27,21 @@ export interface RestoredApp {
   dimmed: boolean
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+/** Whether a value is a plain JSON object (not null, not an array). */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Whether `key` is an own property of `object`. */
+export const has = (object: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(object, key)
+
+/** Reads and clears a global a shell set for one start. */
+export function takeGlobal(name: '__WEAR_RESTORE__' | '__WEAR_OPEN__'): unknown {
+  const holder = globalThis as Record<string, unknown>
+  const value = holder[name]
+  delete holder[name]
+  return value
+}
 
 /**
  * The window of the `restore` option in seconds, or `undefined` when the app
@@ -50,10 +63,7 @@ export function restoreWindow(restore: boolean | RestoreOptions | undefined): nu
 
 /** The snapshot a shell left in `__WEAR_RESTORE__`. The global is cleared: it is good for one start. */
 export function takeSnapshot(): unknown {
-  const holder = globalThis as { __WEAR_RESTORE__?: unknown }
-  const snapshot = holder.__WEAR_RESTORE__
-  delete holder.__WEAR_RESTORE__
-  return snapshot
+  return takeGlobal('__WEAR_RESTORE__')
 }
 
 /**
@@ -78,7 +88,7 @@ export function readSnapshot(
     if (
       !isRecord(frame) ||
       typeof frame.screenId !== 'string' ||
-      !Object.prototype.hasOwnProperty.call(screens, frame.screenId) ||
+      !has(screens, frame.screenId) ||
       (frame.params !== undefined && !isRecord(frame.params))
     ) {
       return undefined
@@ -94,7 +104,7 @@ export function readSnapshot(
   const saved = snapshot.state
   const state: Record<string, unknown> = {}
   for (const key of Object.keys(initial)) {
-    if (Object.prototype.hasOwnProperty.call(saved, key)) {
+    if (has(saved, key)) {
       state[key] = saved[key]
     }
   }

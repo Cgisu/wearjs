@@ -59,6 +59,7 @@ The fields of a scenario:
 | `seed`         | The seed of `Math.random`. By default `1`.                                                                                                |
 | `timeZone`     | The time zone of the run, such as `Europe/Berlin`. `wear test` runs in UTC otherwise.                                                     |
 | `capabilities` | Capabilities over those of `wear.config.json`, by key: `{ health: false }` runs the app as a build with the capability off.               |
+| `open`         | An open request that opens the app at its first start, offered before the app runs: `{ route, params?, detail?, source? }`.               |
 
 The variables of a scenario file do not outlive `t.relaunch()`, as the app's do not: the next step runs in a new engine. `t.keep(name, value)` keeps JSON data for the steps after it, and `t.kept(name)` reads it.
 
@@ -66,11 +67,11 @@ The variables of a scenario file do not outlive `t.relaunch()`, as the app's do 
 
 Reads are synchronous. An action returns a promise that settles when the app is idle again: nothing queued and no timer due at the virtual time. A step that awaits an action goes on as a promise job of that turn. The run ends when the app is idle after the last step, so a warning the last step logged without awaiting anything is in the run's transcript.
 
-| Kind         | Members                                                                                                                                                                                                                                         |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reads        | `platform`, `now()`, `screen()`, `render()`, `renders()`, `depth()`, `get(type, match?)`, `find(type, match?)`, `all(type, match?)`, `text()`, `tree()`, `calls(key?)`, `fetches()`, `state()`, `store(name)`, `console()`, `errors()`          |
-| Actions      | `tap(node)`, `select(node, id)`, `change(node, value)`, `back()`, `event(plugin, name, data)`, `phase(name)`, `dim(details?)`, `wake()`, `advance(ms)`, `answer(call, answer)`, `navigate(screenId, params?)`, `command(command)`, `relaunch()` |
-| Expectations | `expect(condition, message)`, `equal(actual, expected, message?)`, `snapshot(name)`, `note(name, value)`, `keep(name, value)`, `kept(name)`                                                                                                     |
+| Kind         | Members                                                                                                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reads        | `platform`, `now()`, `screen()`, `render()`, `renders()`, `depth()`, `get(type, match?)`, `find(type, match?)`, `all(type, match?)`, `text()`, `tree()`, `calls(key?)`, `fetches()`, `state()`, `store(name)`, `console()`, `errors()`                                   |
+| Actions      | `tap(node)`, `select(node, id)`, `change(node, value)`, `back()`, `event(plugin, name, data)`, `phase(name)`, `dim(details?)`, `wake()`, `advance(ms)`, `answer(call, answer)`, `open(request)`, `navigate(screenId, params?)`, `command(command)`, `relaunch(options?)` |
+| Expectations | `expect(condition, message)`, `equal(actual, expected, message?)`, `snapshot(name)`, `note(name, value)`, `keep(name, value)`, `kept(name)`                                                                                                                              |
 
 - `get`, `find` and `all` search the screen of the last render, cards, rows and stacks included, for nodes of a type. `match` is a name (the node's `label`, its `title`, or the `value` of a `text`), a key as `#key`, an object of props that must be equal, or a function. `get` throws when no node matches and names the ones of that type on the screen; `find` returns `undefined`.
 - `text()` is the values of the text nodes on the screen, in order. `tree()` is the screen as text ([The screen as text](#the-screen-as-text)).
@@ -83,7 +84,8 @@ Reads are synchronous. An action returns a promise that settles when the app is 
   <call> needs a development bundle, whose developer-tools hook reports it; this run has a release bundle
   ```
 
-- `relaunch()` starts the app again in a new engine with the snapshot it saved ([The app model](app-model.md)). In a scenario file it is the last action of a step.
+- `open(request)` hands the app an open request as a shell does while the app runs ([Opening the app at a screen](app-model.md#opening-the-app-at-a-screen)). `request` is `{ route, params?, detail?, source? }`; the source is `test` unless given, and `v: 1` is added unless given, so a test can also check how the app drops a request. Right after the start, before any action and any phase other than `active`, the request opens the app as a tap that launched it does.
+- `relaunch()` starts the app again in a new engine with the snapshot it saved ([The app model](app-model.md)). In a scenario file it is the last action of a step. `relaunch({ open })` also offers the new engine an open request before the app runs, and `relaunch({ open, late: true })` hands the request over only after the first render, as a shell that has it later does.
 - `equal` compares deeply and names the first difference: `at .items[0].label, "Easy" is not "Easy run"`.
 
 A step that awaits something no action settles fails:

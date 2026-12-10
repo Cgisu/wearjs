@@ -33,6 +33,8 @@ export interface RecordingHeader {
   zone: number
   seed: number
   restore: unknown
+  /** The open request the shell offered before the app ran, as JSON text. */
+  open?: string
   device?: string | null
   [field: string]: unknown
 }
@@ -323,6 +325,15 @@ export function replayRecording(
   ]
   if (header.restore !== null && header.restore !== undefined) {
     setup.push(['restore.js', `__wearRestore(${JSON.stringify(JSON.stringify(header.restore))})\n`])
+  }
+  if (typeof header.open === 'string') {
+    // Through the shell's entry when the recorded bootstrap.js has it, as
+    // the shell offered it; otherwise into the global that entry fills.
+    const text = JSON.stringify(header.open)
+    setup.push([
+      'open.js',
+      `if (typeof __wearOpen === 'function') __wearOpen(${text})\nelse globalThis.__WEAR_OPEN__ = ${text}\n`,
+    ])
   }
   const result = runInNode({
     id: recording.name,
