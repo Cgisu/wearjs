@@ -2422,6 +2422,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: on the dimmed Wear OS screen, the placeholder of an empty
+  input is drawn in the dimmed secondary colour, the colour of a muted text,
+  and a value in the dimmed content colour, as the screen tells them apart
+  while it is on; both were drawn in the content colour, so only the text
+  told a placeholder from a value. A low-bit display draws both in white, as
+  it draws muted text. watchOS already draws the placeholder in the
+  secondary style and the value in the primary style, dimmed or not.
 - `@wearjs/cli`: on the dimmed Wear OS screen, the fields of pickers and
   picker groups and the slider are drawn as outlines on black, as buttons
   are, following the always-on guidance to use outlines rather than solid

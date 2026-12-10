@@ -167,6 +167,11 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   fun dimmedSlider() =
     capture("dimmed-slider", SLIDER) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
 
+  /** The inputs while dimmed: outlines, the value in the content colour and the placeholder in the secondary one. */
+  @Test
+  fun dimmedInputs() =
+    capture("dimmed-inputs", INPUTS) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
   /** The stepper while dimmed: its round buttons are outlines. */
   @Test
   fun dimmedStepper() =

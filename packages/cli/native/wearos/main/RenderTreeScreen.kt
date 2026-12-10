@@ -797,7 +797,9 @@ internal object TextEntry {
  * label, the value or the placeholder is the Button's label). A tap opens the system's remote input
  * ([TextEntry]); its confirmed text is sent once, as [inputText] makes it, and
  * a cancel sends nothing ([RenderModel.finishInput]). While dimmed it is an
- * outline on black, as a button is.
+ * outline on black, as a button is, with the value in the dimmed content
+ * colour and the placeholder in the dimmed secondary colour, the one of a
+ * muted text ([glanceColor]); a low-bit display draws both in white.
  */
 @Composable
 private fun InputField(node: BodyNode.Input) {
@@ -806,6 +808,10 @@ private fun InputField(node: BodyNode.Input) {
   val empty = node.value.isEmpty()
   val shown = if (empty) node.placeholder ?: "" else node.value
   val colors = buttonColorsFor(ButtonDefaults.filledTonalButtonColors(), null)
+  // A dimmed button draws its secondary label in its content colour; the
+  // placeholder keeps the secondary colour of the dimmed theme instead.
+  val placeholderColor =
+    if (LocalDimmed.current == null) colors.secondaryContentColor else MaterialTheme.colorScheme.onSurfaceVariant
   // The value in the content colour and the placeholder in the secondary one,
   // in either slot, so a filled field never reads as an empty one.
   val shownText = @Composable { lines: Int ->
@@ -813,7 +819,7 @@ private fun InputField(node: BodyNode.Input) {
       shown,
       maxLines = lines,
       overflow = TextOverflow.Ellipsis,
-      color = if (empty) colors.secondaryContentColor else colors.contentColor,
+      color = if (empty) placeholderColor else colors.contentColor,
     )
   }
   Button(

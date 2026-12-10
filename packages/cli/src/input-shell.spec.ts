@@ -116,9 +116,12 @@ describe('the input on Wear OS', () => {
     expect(field).toContain(
       'val colors = buttonColorsFor(ButtonDefaults.filledTonalButtonColors(), null)',
     )
+    // While dimmed the button colours draw the secondary label in the content
+    // colour; the placeholder keeps the dimmed theme's secondary colour.
     expect(field).toContain(
-      'color = if (empty) colors.secondaryContentColor else colors.contentColor,',
+      'if (LocalDimmed.current == null) colors.secondaryContentColor else MaterialTheme.colorScheme.onSurfaceVariant',
     )
+    expect(field).toContain('color = if (empty) placeholderColor else colors.contentColor,')
   })
 
   it('sends the text with the handler and render of the latest payload, and nothing after a cancel', () => {
