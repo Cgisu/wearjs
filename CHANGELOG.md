@@ -2422,6 +2422,14 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: on a square Wear OS screen the time at the top of the
+  screen is one straight line, as the time text guidance draws it on a
+  rectangular screen
+  ([time text](https://developer.android.com/training/wearables/compose/time-text)).
+  The Material 3 `TimeText` draws a curve on every screen, so the renderer
+  draws the time itself there, in the style, colour and top padding of
+  `TimeTextDefaults`. A round screen keeps the curved time; the scroll-away
+  with the list and the dimmed time are unchanged.
 - `@wearjs/cli`: on the dimmed Wear OS screen, the placeholder of an empty
   input is drawn in the dimmed secondary colour, the colour of a muted text,
   and a value in the dimmed content colour, as the screen tells them apart

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.TimeSource
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -235,7 +237,24 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
 
 /** The screens on a 192 dp square watch. */
 @Config(sdk = [ROBOLECTRIC_SDK], qualifiers = "w192dp-h192dp-small-notlong-notround-watch-xhdpi-keyshidden-nonav")
-class RenderTreeScreenshotSquareTest : RenderTreeScreenshotTest("square")
+class RenderTreeScreenshotSquareTest : RenderTreeScreenshotTest("square") {
+
+  /** The square qualifier reaches Compose: the configuration is not round. */
+  @Test
+  fun theSquareQualifierReachesCompose() {
+    var round: Boolean? = null
+    compose.setContent { round = LocalConfiguration.current.isScreenRound }
+    compose.runOnIdle { assertEquals(false, round) }
+  }
+
+  /** On a square screen the time is one straight line of text. */
+  @Test
+  fun theTimeIsATextOnASquareScreen() {
+    show(TEXT)
+    compose.onNodeWithTag(TIME_TAG).assertExists()
+    compose.onNodeWithText("10:08").assertExists()
+  }
+}
 
 /**
  * The API level the tests run on. Robolectric downloads its Android runtime

@@ -246,7 +246,12 @@ describe('Wear OS', () => {
       'ScreenTime(TIME_TAG, Modifier.scrollAwayWith(scroll))',
     )
     expect(screen.match(/ScreenTime\(/g)).toHaveLength(5)
-    expect(screen.match(/TimeText\(/g)).toHaveLength(2)
+    // Curved on a round screen; Material 3's TimeText curves on every screen,
+    // so a square one draws the time as one straight line.
+    expect(screen.match(/TimeText\(/g)).toHaveLength(1)
+    expect(between(screen, 'private fun ScreenTime(', '\n}\n')).toContain(
+      'if (LocalConfiguration.current.isScreenRound) {\n    TimeText(modifier = time, timeSource = source)\n  } else {\n    StraightTime(source.currentTime(), time)\n  }',
+    )
     // The time follows the first item's top edge as the list's start measures it.
     const away = between(screen, 'private fun Modifier.scrollAwayWith(', '\n}\n')
     // A list away from its first item hides the time before the item's top is

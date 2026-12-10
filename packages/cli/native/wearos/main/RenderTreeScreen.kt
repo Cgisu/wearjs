@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.alpha
@@ -122,6 +123,7 @@ import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.Typography
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
@@ -552,7 +554,8 @@ private fun RenderTreeBody(model: RenderModel) {
   val list = levelList(lists, model, depth, payload)
   // Every screen shows the current time at the top, drawn over the top edge,
   // where the list keeps its padding (TimeText: "the current time and a label
-  // at the top of the screen"). While the screen is on, the time scrolls away
+  // at the top of the screen"), curved on a round screen and straight on a
+  // square one ([ScreenTime]). While the screen is on, the time scrolls away
   // as the list scrolls, as the guidance asks for a screen with a list
   // (developer.android.com/training/wearables/compose/time-text). While dimmed
   // the screen keeps every node in its place and the time stays, as the
@@ -580,12 +583,51 @@ internal const val TIME_TAG = "wear-time"
 /** The test tag of the time while the screen is dimmed. */
 internal const val DIMMED_TIME_TAG = "wear-dimmed-time"
 
-/** The current time at the top of the screen, from [LocalWearTimeSource]. */
+/**
+ * The current time at the top of the screen, from [LocalWearTimeSource]:
+ * curved on a round screen and straight on a square one, as the time text
+ * guidance draws it ("When the device has a round screen time text is
+ * curved. When the device has a rectangular screen, time text is straight.",
+ * developer.android.com/training/wearables/compose/time-text). The TimeText
+ * of Wear Material 3 is "drawn in a curve, following the top edge of the
+ * screen" on every screen
+ * (developer.android.com/reference/kotlin/androidx/wear/compose/material3/package-summary),
+ * so a square screen draws [StraightTime].
+ */
 @Composable
 private fun ScreenTime(tag: String, modifier: Modifier = Modifier) {
   val time = modifier.testTag(tag)
-  val source = LocalWearTimeSource.current
-  if (source == null) TimeText(modifier = time) else TimeText(modifier = time, timeSource = source)
+  val source = LocalWearTimeSource.current ?: TimeTextDefaults.rememberTimeSource(TimeTextDefaults.timeFormat())
+  if (LocalConfiguration.current.isScreenRound) {
+    TimeText(modifier = time, timeSource = source)
+  } else {
+    StraightTime(source.currentTime(), time)
+  }
+}
+
+/**
+ * The time on one straight line, centred at the top of the screen, in the
+ * style, colour, background and top padding of the curved TimeText
+ * ([TimeTextDefaults]).
+ */
+@Composable
+private fun StraightTime(time: String, modifier: Modifier) {
+  val style = TimeTextDefaults.timeTextStyle()
+  Box(
+    modifier.fillMaxWidth().padding(TimeTextDefaults.ContentPadding),
+    contentAlignment = Alignment.TopCenter,
+  ) {
+    Text(
+      time,
+      modifier = Modifier.background(TimeTextDefaults.backgroundColor(), CircleShape).padding(horizontal = 6.dp),
+      color = style.color,
+      fontSize = style.fontSize,
+      fontFamily = style.fontFamily,
+      fontWeight = style.fontWeight,
+      letterSpacing = style.letterSpacing,
+      maxLines = 1,
+    )
+  }
 }
 
 /**
