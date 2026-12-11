@@ -83,6 +83,7 @@ import {
   wearEngineCallTestKt,
   wearBundleSmokeTestKt,
   wearQuickJsBundleSmokeTestKt,
+  wearQuickJsEngineLimitsTestKt,
   wearEngineTestKt,
   wearPolicyKt,
   wearPolicyTestKt,
@@ -1367,13 +1368,18 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           content: rhino ? wearEngineKt() : wearQuickJsEngineKt(),
         },
         ...(rhino ? [] : quickjsNativeFiles()),
-        // The smoke test of the project's own script: on the JVM for Rhino, on a device for QuickJS.
+        // The smoke test of the project's own script: on the JVM for Rhino, on a device for QuickJS,
+        // and the probe of the QuickJS limits on a device.
         ...(rhino
           ? []
           : [
               {
                 path: `${androidTestDir}/WearBundleSmokeTest.kt`,
                 content: wearQuickJsBundleSmokeTestKt(),
+              },
+              {
+                path: `${androidTestDir}/WearEngineLimitsTest.kt`,
+                content: wearQuickJsEngineLimitsTestKt(),
               },
             ]),
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },

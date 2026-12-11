@@ -14,7 +14,8 @@ import {
 import { wearQuickJsC, wearShimC, wearShimH } from './platforms/watchos-shim'
 import { QUICKJS_DIR, buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
-import { wearEngineKt } from './platforms/wearos-kotlin'
+import { wearEngineKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { wearQuickJsEngineKt } from './platforms/wearos-quickjs'
 import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
@@ -747,6 +748,13 @@ describe('watchos engine stack', () => {
     expect(swift).toContain('private let jsQueue = WearJsThread(name: "wear-js")')
     expect(swift).not.toContain('DispatchQueue(label: "wear-js")')
     expect(wearPolicySwift).toContain('thread.stackSize = WearJsThread.stackSize')
+  })
+
+  it('runs the Wear OS QuickJS engine on a thread with the same 4 MiB stack', () => {
+    // The shim stops QuickJS at 3 MiB on the thread that enters it, so the
+    // thread needs the 4 MiB the watchOS engine thread has.
+    expect(wearQuickJsEngineKt()).toContain('const val ENGINE_STACK_BYTES = 4L * 1024 * 1024\n')
+    expect(wearRuntimeKt()).toContain('    }, "wear-js", ENGINE_STACK_BYTES).start()\n')
   })
 
   it('compiles the policy into the app and the unit tests', () => {

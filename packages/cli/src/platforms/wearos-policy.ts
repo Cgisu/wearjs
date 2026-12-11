@@ -63,3 +63,11 @@ export const wearBundleSmokeTestKt = (packageName: string = SHELL_PACKAGE): stri
  */
 export const wearQuickJsBundleSmokeTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/quickjs/WearBundleSmokeTest.kt'), packageName)
+
+/**
+ * The execution limits of QuickJS through JNI (recursion, time, heap, nested
+ * JSON) and the engine's use after each, for a QuickJS project; instrumented
+ * like the smoke test, since the engine's native library cannot run on the JVM.
+ */
+export const wearQuickJsEngineLimitsTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/quickjs/WearEngineLimitsTest.kt'), packageName)
