@@ -17,6 +17,7 @@ import type { FieldSpec } from './config-spec'
 import { FULL_CONFIG } from './config-spec.type-test'
 import { alwaysOnFor, configWarnings, loadConfig, validateConfig, writeConfig } from './config'
 import { wearosEngine } from './engine-facts'
+import { linkSchemeProblem, linkSchemes } from './links'
 import { normalizeAllowList } from './network-policy'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
 import { getPlatformDefinition } from './platforms'
@@ -303,6 +304,12 @@ describe('config spec defaults', () => {
     },
     'network.allow': () => {
       expect(normalizeAllowList(undefined)).toEqual(def('network.allow'))
+    },
+    'links.schemes': () => {
+      expect(linkSchemes(validateConfig(MINIMAL))).toEqual(def('links.schemes'))
+      expect(generated(dir, 'wearos', 'app/src/main/AndroidManifest.xml')).not.toContain(
+        'android.intent.action.VIEW',
+      )
     },
   }
 
@@ -613,11 +620,14 @@ describe('values written into generated build files', () => {
     )
   })
 
-  it.each(['watchos', 'wearos', 'network'])('rejects a %s section that is not an object', key => {
-    for (const value of ['x', 3, [], null]) {
-      expect(() => validateConfig(withValue(key, value))).toThrow(`${key} must be an object`)
-    }
-  })
+  it.each(['watchos', 'wearos', 'network', 'links'])(
+    'rejects a %s section that is not an object',
+    key => {
+      for (const value of ['x', 3, [], null]) {
+        expect(() => validateConfig(withValue(key, value))).toThrow(`${key} must be an object`)
+      }
+    },
+  )
 
   it('rejects ids that are not strings', () => {
     expect(() => validateConfig(withValue('watchos.bundleId', 42))).toThrow(/watchos\.bundleId/)
@@ -625,6 +635,56 @@ describe('values written into generated build files', () => {
       /wearos\.applicationId/,
     )
     expect(() => validateConfig(withValue('watchos.teamId', 1234567890))).toThrow(/watchos\.teamId/)
+  })
+})
+
+describe('links.schemes', () => {
+  it.each(['myapp', 'my-app', 'my.app', 'x+y', 'a1', 'web', 'wear'])('accepts %s', scheme => {
+    expect(() => validateConfig(withValue('links.schemes', [scheme]))).not.toThrow()
+    expect(linkSchemeProblem(scheme)).toBeUndefined()
+    expect(check(configJsonSchema() as Json, withValue('links.schemes', [scheme]), '')).toEqual([])
+  })
+
+  it.each([
+    [
+      'https',
+      'links.schemes entry "https" is a web scheme; links take a custom scheme of the app, such as "myapp"',
+    ],
+    ['http', 'links.schemes entry "http" is a web scheme'],
+    [
+      'wearjs',
+      'links.schemes entry "wearjs" starts with "wearjs", which the shells keep for their own URIs',
+    ],
+    ['wearjs-notification', 'starts with "wearjs"'],
+    [
+      'MyApp',
+      'links.schemes entry "MyApp" must start with a lowercase letter and hold only lowercase letters, digits, "+", "-" and "."',
+    ],
+    ['1app', 'must start with a lowercase letter'],
+    ['my_app', 'must start with a lowercase letter'],
+    ['my app', 'must start with a lowercase letter'],
+    ['myapp:', 'must start with a lowercase letter'],
+    ['', 'must start with a lowercase letter'],
+  ])('refuses %p', (scheme, message) => {
+    expect(() => validateConfig(withValue('links.schemes', [scheme]))).toThrow(message)
+    expect(check(configJsonSchema() as Json, withValue('links.schemes', [scheme]), '')).not.toEqual(
+      [],
+    )
+  })
+
+  it('refuses a list that is not one of strings', () => {
+    expect(() => validateConfig(withValue('links.schemes', 'myapp'))).toThrow(
+      'links.schemes must be an array of URL schemes, e.g. ["myapp"]',
+    )
+    expect(() => validateConfig(withValue('links.schemes', [7]))).toThrow(
+      'links.schemes entry "7" must be a string',
+    )
+  })
+
+  it('keeps each scheme once, in the order written', () => {
+    expect(linkSchemes({ links: { schemes: ['b', 'a', 'b'] } })).toEqual(['b', 'a'])
+    expect(linkSchemes({ links: {} })).toEqual([])
+    expect(linkSchemes({})).toEqual([])
   })
 })
 

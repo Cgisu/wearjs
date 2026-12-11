@@ -3,7 +3,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot, sleep } from '../lib/env.mjs'
 import { startDevTarget, wear } from './lib/project.mjs'
-import { ACTIVITY, launch, openProbe, projects, readNumber, runAs } from './lib/probe.mjs'
+import {
+  ACTIVITY,
+  launch,
+  openProbe,
+  probeHome,
+  projects,
+  readNumber,
+  runAs,
+} from './lib/probe.mjs'
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
 
@@ -271,6 +279,75 @@ export const LATE_STEPS = [
         cold[0],
         warm[0],
         `${after[0]} after a launcher start; ${records} MainActivity record, same process`,
+      ]
+    },
+  },
+  {
+    name: '28 links: a VIEW intent of a declared scheme opens a screen, on a cold start and while running',
+    needs: [PROBE],
+    run: async context => {
+      const { device } = context
+      const id = app()
+      // The probe declares the scheme wearprobe (links.schemes). An implicit
+      // VIEW intent, as developer.android.com/training/app-links/deep-linking
+      // tests one; the package keeps another app of the scheme out of it.
+      const view = url =>
+        device.shell(`am start -W -a android.intent.action.VIEW -d '${url}' ${id}`)
+      const resolved = device.shell(
+        `cmd package query-activities -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'wearprobe://open/opened' ${id}`,
+      )
+      if (!resolved.includes(ACTIVITY)) {
+        throw new Error(`no activity resolves the link: ${resolved.slice(0, 300)}`)
+      }
+      // A cold start: the process ends, then the link starts the app.
+      await probeHome(context)
+      device.shell(`am force-stop ${id}`)
+      await sleep(1000)
+      view('wearprobe://open/opened?tag=urlcold')
+      const cold = await device.waitForText(
+        /opened urlcold launch url/,
+        'the screen of the link that started the app',
+        20_000,
+      )
+      const pid = device.pid(id)
+      // While running: the link reaches the running activity (single top).
+      view('wearprobe://open/opened?tag=urlwarm&extra=%C3%A9')
+      const warm = await device.waitForText(
+        /opened urlwarm running url/,
+        'the screen of the link while running',
+      )
+      if (device.pid(id) !== pid) throw new Error('the process changed while the app ran')
+      // A link that is not of the form is refused by the shell, and one for
+      // a screen without open is dropped by the runtime: the screen stays.
+      const since = device.now()
+      view('wearprobe://open/opened/x?tag=bad')
+      const refused = await context.waitFor(
+        () => /ignored a link: its path is not one route/.exec(device.logcat(since, 'wear:W *:S')),
+        'the malformed link ignored in logcat',
+        { timeout: 10_000, interval: 500 },
+      )
+      view('wearprobe://open/home?tag=home')
+      const dropped = await context.waitFor(
+        () => /open request dropped: [^\n]*/.exec(device.logcat(since)),
+        'the link to a screen without open dropped in logcat',
+        { timeout: 10_000, interval: 500 },
+      )
+      await sleep(1000)
+      const still = await device.waitForText(/opened urlwarm running url/, 'the screen unchanged')
+      const records = device
+        .shell('dumpsys activity activities')
+        .split('\n')
+        .filter(
+          line => /^\s*\* Hist\s+#\d+:/.test(line) && line.includes(`${id}/${ACTIVITY}`),
+        ).length
+      if (records !== 1) throw new Error(`${records} MainActivity records after the links, not 1`)
+      return [
+        `the VIEW filter resolves to ${ACTIVITY}`,
+        cold[0],
+        warm[0],
+        refused[0],
+        dropped[0],
+        `${still[0]} after both, ${records} MainActivity record`,
       ]
     },
   },

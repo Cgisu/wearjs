@@ -362,6 +362,45 @@ describe('reviewConfig', () => {
     })
   })
 
+  describe('links', () => {
+    const wearos = { watchos: false, wearos: true }
+    const schemes = { links: { schemes: ['myapp', 'tempo'] } }
+
+    it('notes that another app can declare the same scheme when the project has Wear OS', () => {
+      const findings = review({ config: schemes, platforms: wearos })
+      expect(ids(findings)).toEqual(['links-scheme-shared'])
+      expect(find(findings, 'links-scheme-shared')).toMatchObject({
+        level: 'note',
+        path: ['links', 'schemes'],
+        message:
+          'links.schemes declares "myapp", "tempo"; another app can declare the same scheme, so a link may reach that app or offer a choice.',
+      })
+    })
+
+    it('notes that only the Wear OS shell reads links without that platform', () => {
+      for (const platforms of [
+        { watchos: false, wearos: false },
+        { watchos: true, wearos: false },
+      ]) {
+        const findings = review({ config: schemes, platforms })
+        expect(ids(findings).filter(id => id.startsWith('links-'))).toEqual(['links-wear-os-only'])
+        expect(find(findings, 'links-wear-os-only')).toMatchObject({
+          level: 'note',
+          path: ['links', 'schemes'],
+          message:
+            'links.schemes is set and the project has no Wear OS platform; only the Wear OS shell reads links.',
+        })
+      }
+    })
+
+    it('says nothing without schemes', () => {
+      for (const links of [{ schemes: [] }, {}]) {
+        expect(review({ config: { links }, platforms: wearos })).toEqual([])
+        expect(review({ config: { links } })).toEqual([])
+      }
+    })
+  })
+
   it('folds unknown keys in as warnings', () => {
     const findings = review({ unknownKeys: ['a.b is not a known wear.config.json key'] })
     expect(findings).toEqual([

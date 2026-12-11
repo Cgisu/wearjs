@@ -175,6 +175,15 @@ object WearOpen {
    * system restored, or brought back from recents) was read before.
    */
   fun read(context: Context, intent: Intent, fresh: Boolean) {
+//#wear if links
+    // A link of one of the app's schemes (wear.config.json links.schemes):
+    // a VIEW intent, which an app sends. Only its URL is read (WearLinks);
+    // the extras of such an intent never are.
+    if (intent.action == Intent.ACTION_VIEW) {
+      WearLinks.receive(intent.dataString, fresh)
+      return
+    }
+//#wear end
     val text = intent.getStringExtra(EXTRA_REQUEST) ?: return
     val presented = intent.getStringExtra(EXTRA_SECRET)
     // Read once: the same intent is never submitted twice.

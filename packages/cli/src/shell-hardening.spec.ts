@@ -309,3 +309,54 @@ describe('script text is never built from data', () => {
     )
   })
 })
+
+describe('links of the app schemes on Wear OS', () => {
+  const linked = generate('wearos', { ...base, links: { schemes: ['myapp', 'my-app.dev'] } })
+  const links = text(linked, 'WearLinks.kt')
+  const open = text(linked, 'WearOpen.kt')
+
+  it('reach the script only as an open request of the source url', () => {
+    expect(links).not.toMatch(/evaluateOnJsThread|evaluateScript|callGlobal|WearRuntime/)
+    expect(links).toContain(
+      'return WearOpen.submit("url", link.route, link.params, JSONObject().put("url", url))',
+    )
+    expect(links).toContain('val SCHEMES: Set<String> = setOf("myapp", "my-app.dev")')
+  })
+
+  it('read a VIEW intent by its URL alone, never by the request extras', () => {
+    const view = open.indexOf('if (intent.action == Intent.ACTION_VIEW) {')
+    const extras = open.indexOf('intent.getStringExtra(EXTRA_REQUEST)')
+    expect(view).toBeGreaterThan(0)
+    expect(view).toBeLessThan(extras)
+    expect(open.slice(view, extras)).toContain(
+      'WearLinks.receive(intent.dataString, fresh)\n      return\n    }',
+    )
+  })
+
+  it('declare one VIEW filter per scheme, for the host open', () => {
+    const manifest = text(linked, 'AndroidManifest.xml')
+    for (const scheme of ['myapp', 'my-app.dev']) {
+      expect(manifest).toContain(
+        [
+          '      <intent-filter>',
+          '        <action android:name="android.intent.action.VIEW" />',
+          '        <category android:name="android.intent.category.DEFAULT" />',
+          '        <category android:name="android.intent.category.BROWSABLE" />',
+          `        <data android:scheme="${scheme}" android:host="open" />`,
+          '      </intent-filter>',
+        ].join('\n'),
+      )
+    }
+    expect(manifest.match(/android\.intent\.action\.VIEW/g)).toHaveLength(2)
+  })
+
+  it('are not read without schemes, and an empty list is no schemes', () => {
+    for (const config of [base, { ...base, links: { schemes: [] } }, { ...base, links: {} }]) {
+      const files = generate('wearos', config)
+      expect(files.some(f => f.path.endsWith('/WearLinks.kt'))).toBe(false)
+      expect(files.some(f => f.path.endsWith('/WearLinksTest.kt'))).toBe(false)
+      expect(text(files, 'WearOpen.kt')).not.toContain('ACTION_VIEW')
+      expect(text(files, 'AndroidManifest.xml')).not.toContain('android.intent.action.VIEW')
+    }
+  })
+})

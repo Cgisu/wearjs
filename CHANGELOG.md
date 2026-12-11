@@ -821,6 +821,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
     entries. The model exports `openRequestCommand` and
     `describeOpenOutcome`. A cold start from the inspector is not offered;
     `t.relaunch({ open })` covers it.
+  - Links, Wear OS: `links.schemes` in wear.config.json lists custom URL
+    schemes, and a link `<scheme>://open/<route>?<key>=<value>…` makes a
+    request with the source `url`, the query values as strings and
+    `detail.url` ([Links](docs/guide/configuration.md#links)). The
+    activity gets one `VIEW`/`DEFAULT`/`BROWSABLE` intent filter per
+    scheme for the host `open`; `WearLinks.kt` checks the scheme and the
+    form again, reads only the link from a `VIEW` intent, never its
+    extras, and refuses anything else with a log line without the link.
+    A scheme is lower case and is not `http`, `https` or one that starts
+    with `wearjs`. With the Wear OS platform, `wear doctor` notes
+    `links-scheme-shared`: another app can declare the same scheme; without
+    it, `links-wear-os-only`. Without the key, or with an empty list, the
+    generated projects are unchanged. The watchOS shell does not read
+    links.
   - The release bundle of the starter grows by about 2.9 kB (1.1 kB gzip)
     in stage 1; its stage 1 size limit is set again from the new size
     (34,400 bytes). A release bundle prints the number of the reason a

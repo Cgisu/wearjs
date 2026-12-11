@@ -377,6 +377,8 @@ What a request does depends on when it comes:
 - A request that opens the app, taken before the first user action and before the first phase other than `active` after the first `active`, wins over a restored stack: the stack becomes `home` and the target, the restored screens are not entered, and the restored state and the dimmed flag stay. When the shell offers the request before the app script runs, the first render is the target; when it hands the request over later, the restored screens are left from the top first. When the guard refuses, the app shows `home` alone. A request that is dropped or ignored leaves the restore as it is.
 - A request while the app runs pushes the target. When the screen on top is already the target with equal parameters, nothing changes; with other parameters the top screen is replaced, so a second tap on the same notification does not stack the screen twice.
 
+On Wear OS, a link of one of the app's own schemes, `<scheme>://open/<route>?<key>=<value>…`, makes a request with the source `url` when `links.schemes` lists the scheme ([Links](configuration.md#links)). The query values arrive as strings, so `open` converts them, and `detail.url` holds the whole link. The watchOS shell does not read links.
+
 No screen is placed between `home` and the target. `app.open({ route, params?, detail? })` makes a request with the source `script` while the app runs, for a place that a message from the phone or a plugin event names, and returns what became of it: `opened`, `replaced`, `unchanged`, `ignored`, `refused` or `dropped`. In a development build each request also sends a `navigation` event to the developer tools with that outcome.
 
 ## What a render is

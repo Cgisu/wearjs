@@ -6,6 +6,7 @@ import { CONFIG_FILE, ConfigError, loadConfig, USAGE_PLACEHOLDERS, WearConfig } 
 import type { UsageDescriptionKey } from '../config'
 import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
+import { linkSchemes } from '../links'
 import type { CommandChecker } from '../exec'
 import { missingPluginMessage, resolveCapabilities } from '../platforms/capabilities'
 import {
@@ -307,6 +308,28 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       `network.allow has ${broad.length === 1 ? 'an entry' : 'entries'} that cover${broad.length === 1 ? 's' : ''} a whole top-level domain: ${broad.map(entry => `"${entry}"`).join(', ')}.`,
       'Replace each wildcard in "network.allow" with the host or the "*.<domain>" of the service the app uses.',
       ['network', 'allow'],
+    )
+  }
+
+  // Links: only the Wear OS shell reads them. Any app can declare the same
+  // custom scheme, and Android may then offer a choice
+  // (developer.android.com/training/app-links/deep-linking).
+  const schemes = linkSchemes(config)
+  if (schemes.length > 0 && platforms.wearos) {
+    add(
+      'links-scheme-shared',
+      'note',
+      `links.schemes declares ${schemes.map(scheme => `"${scheme}"`).join(', ')}; another app can declare the same scheme, so a link may reach that app or offer a choice.`,
+      'Keep secrets and actions that need a check out of links: a screen that declares open checks each parameter, and a link carries no proof of who sent it.',
+      ['links', 'schemes'],
+    )
+  } else if (schemes.length > 0) {
+    add(
+      'links-wear-os-only',
+      'note',
+      'links.schemes is set and the project has no Wear OS platform; only the Wear OS shell reads links.',
+      'Add the Wear OS platform with "wear add wearos" to open the app from a link, or remove "links.schemes".',
+      ['links', 'schemes'],
     )
   }
 

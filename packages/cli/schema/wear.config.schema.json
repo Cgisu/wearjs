@@ -269,6 +269,24 @@
       },
       "additionalProperties": false
     },
+    "links": {
+      "type": "object",
+      "description": "Links that open the app at a screen: URLs of the form `<scheme>://open/<route>?<key>=<value>…` with a scheme of the app.",
+      "properties": {
+        "schemes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!https?$)(?!wearjs)[a-z][a-z0-9+.-]*$"
+          },
+          "description": "Custom URL schemes whose links open the app (`myapp://open/run?id=r7`): lowercase letters, digits, `+`, `-` and `.`, starting with a letter; not `http`, `https`, or a scheme that starts with `wearjs`. On Wear OS each gets an intent filter on the activity, so an app that sends a `VIEW` intent with such a URI reaches the activity; a link reaches only a screen that declares `open`, which receives the query values as strings. The watchOS shell does not read links. Another app can claim the same scheme. Empty turns links off.",
+          "default": [],
+          "examples": [["myapp"]]
+        }
+      },
+      "additionalProperties": false
+    },
     "display": {
       "type": "object",
       "description": "The always-on display: while the wrist is down and the app stays in front, the screen dims and keeps showing the app.",

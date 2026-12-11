@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_SPEC, describeUnknownKey, unknownConfigKeys } from './config-spec'
+import { linkSchemeProblem } from './links'
 import { allowEntryProblem } from './network-policy'
 import { BUILTIN_PACKAGES, type CapabilityKey } from './plugins/builtin'
 
@@ -91,6 +92,14 @@ export interface WearConfig {
    */
   network?: {
     allow?: string[]
+  }
+  /**
+   * Links that open the app at a screen: URLs of the app's own schemes, of
+   * the form `<scheme>://open/<route>?<key>=<value>…`.
+   */
+  links?: {
+    /** Custom URL schemes (`myapp`); empty or absent turns links off. */
+    schemes?: string[]
   }
   /**
    * The always-on display: while the wrist is down and the app stays in
@@ -292,7 +301,7 @@ export function validateConfig(raw: unknown): WearConfig {
       'icon',
     ])
   }
-  for (const section of ['watchos', 'wearos', 'network', 'display', 'push'] as const) {
+  for (const section of ['watchos', 'wearos', 'network', 'links', 'display', 'push'] as const) {
     const value = config[section] as unknown
     if (
       value !== undefined &&
@@ -545,6 +554,25 @@ export function validateConfig(raw: unknown): WearConfig {
         throw new ConfigError(`network.allow entry "${String(entry)}" ${problem}`, [
           'network',
           'allow',
+          index,
+        ])
+      }
+    }
+  }
+  const schemes = (config.links as { schemes?: unknown } | undefined)?.schemes
+  if (schemes !== undefined) {
+    if (!Array.isArray(schemes)) {
+      throw new ConfigError('links.schemes must be an array of URL schemes, e.g. ["myapp"]', [
+        'links',
+        'schemes',
+      ])
+    }
+    for (const [index, entry] of schemes.entries()) {
+      const problem = linkSchemeProblem(entry)
+      if (problem !== undefined) {
+        throw new ConfigError(`links.schemes entry "${String(entry)}" ${problem}`, [
+          'links',
+          'schemes',
           index,
         ])
       }

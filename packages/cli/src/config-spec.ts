@@ -1,3 +1,4 @@
+import { LINK_SCHEME_PATTERN } from './links'
 import { code, markdownTable } from './markdown'
 import {
   BUILTIN_CAPABILITIES,
@@ -30,7 +31,7 @@ export interface FieldSpec {
   readonly derivedDefault?: string
   /** One sentence. */
   readonly description: string
-  /** ECMAScript regular expression the (string) value must match, unanchored unless it says so. */
+  /** ECMAScript regular expression the (string) value, or each string of a list, must match; unanchored unless it says so. */
   readonly pattern?: string
   readonly enum?: readonly string[]
   readonly minimum?: number
@@ -48,6 +49,9 @@ export interface FieldSpec {
 
 /** A string with at least one non-whitespace character. */
 const NON_BLANK = '\\S'
+
+const LINK_SCHEMES_DESCRIPTION =
+  'Custom URL schemes whose links open the app (`myapp://open/run?id=r7`): lowercase letters, digits, `+`, `-` and `.`, starting with a letter; not `http`, `https`, or a scheme that starts with `wearjs`. On Wear OS each gets an intent filter on the activity, so an app that sends a `VIEW` intent with such a URI reaches the activity; a link reaches only a screen that declares `open`, which receives the query values as strings. The watchOS shell does not read links. Another app can claim the same scheme. Empty turns links off.'
 
 type ConfigKeysOf<D> = D extends { readonly config: readonly (infer C)[] } ? C : never
 type ConfigPathsOf<D> = ConfigKeysOf<D> extends { readonly path: infer P } ? P : never
@@ -246,6 +250,20 @@ export const CONFIG_SPEC = {
       },
     },
   },
+  links: {
+    type: 'object',
+    description:
+      'Links that open the app at a screen: URLs of the form `<scheme>://open/<route>?<key>=<value>…` with a scheme of the app.',
+    fields: {
+      schemes: {
+        type: 'string[]',
+        default: [],
+        description: LINK_SCHEMES_DESCRIPTION,
+        pattern: LINK_SCHEME_PATTERN,
+        example: ['myapp'],
+      },
+    },
+  },
   display: {
     type: 'object',
     description:
@@ -338,12 +356,20 @@ export function specPaths(fields: Fields = rootFields, prefix = ''): string[] {
 }
 
 const fieldSchema = (field: FieldSpec): Record<string, unknown> => {
+  // The pattern of a list applies to each of its strings.
   const schema: Record<string, unknown> =
     field.type === 'string[]'
-      ? { type: 'array', items: { type: 'string', minLength: 1 } }
+      ? {
+          type: 'array',
+          items: {
+            type: 'string',
+            minLength: 1,
+            ...(field.pattern === undefined ? {} : { pattern: field.pattern }),
+          },
+        }
       : { type: field.type }
   schema.description = field.description
-  if (field.pattern !== undefined) schema.pattern = field.pattern
+  if (field.pattern !== undefined && field.type !== 'string[]') schema.pattern = field.pattern
   if (field.enum !== undefined) schema.enum = field.enum
   if (field.minimum !== undefined) schema.minimum = field.minimum
   if (field.default !== undefined) schema.default = field.default

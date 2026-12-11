@@ -91,6 +91,8 @@ A tap or a button on a notification opens the app's launcher activity, which oth
 
 A request to open the app at a screen ([Opening the app at a screen](app-model.md#opening-the-app-at-a-screen)) can come from outside the app's code, and its parameters are untrusted. The runtime checks the request's form and its route before any app code sees it, and a screen is closed to requests unless it declares `open`. The screen's `open` function is the place to check each parameter against what the app expects (a known id, a length, a range) and to refuse anything else; the `canEnter` guard still runs with the current state, and `onOpen` can refuse a request by its `source`. A request that fails a check changes nothing and leaves one warning line. Do not let a request delete data or show what needs sign-in without a guard that checks it.
 
+On Wear OS a link of one of the app's schemes (`links.schemes`, [Links](configuration.md#links)) is such a request, with the source `url`. Any app on the watch can send one, and another app can declare the same scheme, so a link proves nothing about who sent it. The shell checks the scheme and the form of the link again after the intent filter, reads only the link from the intent, never its extras, and hands the route and the parameters, as strings, to the same checks as every request; no part of a link becomes script text.
+
 ## What is not covered
 
 - A compromised device, a debugger attached to the app, or a rooted watch.
@@ -145,6 +147,8 @@ network.allow is not set, so release builds can reach any HTTPS host.
 | `google-services-tracked`                     | warning | git tracks `platforms/wearos/app/google-services.json`.                                                                                                                    |
 | `watchos-team-missing`                        | note    | `platforms/watchos` exists and `watchos.teamId` is not set.                                                                                                                |
 | `watchos-encryption-declared`                 | note    | `watchos.usesNonExemptEncryption` is `true`.                                                                                                                               |
+| `links-scheme-shared`                         | note    | `links.schemes` lists a scheme and `platforms/wearos` exists: another app can declare the same scheme.                                                                     |
+| `links-wear-os-only`                          | note    | `links.schemes` lists a scheme and `platforms/wearos` does not exist: only the Wear OS shell reads links.                                                                  |
 | `watchos-usage-description-missing`           | problem | `platforms/watchos` exists, `capabilities.motion` or `capabilities.location` is on, and `watchos.motionUsageDescription` or `watchos.locationUsageDescription` is not set. |
 | `unknown-config-key`                          | warning | The file has a key the CLI does not know.                                                                                                                                  |
 | `config-invalid`                              | problem | `wear.config.json` fails validation.                                                                                                                                       |

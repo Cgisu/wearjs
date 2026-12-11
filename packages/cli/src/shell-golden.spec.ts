@@ -200,6 +200,10 @@ const CONFIGURATIONS: Configuration[] = [
   // declares WAKE_LOCK), and turned off (watchOS writes the plist key).
   { name: 'always-on', config: { ...base(), display: { alwaysOn: true } } },
   { name: 'always-on-off', config: { ...base(), display: { alwaysOn: false } } },
+  // Links of the app's schemes: Wear OS gets the VIEW filters, WearLinks.kt
+  // and its test; an empty list generates what no key does.
+  { name: 'links-schemes', config: { ...base(), links: { schemes: ['tempo', 'tempo-dev'] } } },
+  { name: 'links-schemes-empty', config: { ...base(), links: { schemes: [] } } },
   {
     name: 'network-allow',
     config: {

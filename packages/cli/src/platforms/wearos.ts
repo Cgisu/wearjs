@@ -40,6 +40,7 @@ import {
   wearEngineKt,
   wearRuntimeKt,
   wearSnapshotKt,
+  wearLinksKt,
   wearOpenKt,
 } from './wearos-kotlin'
 import { shellConstants, wearGeneratedKt } from './shell-constants'
@@ -53,6 +54,7 @@ import {
   renderTreeCasesKt,
   renderTreeParseTestKt,
   wearSnapshotTestKt,
+  wearLinksTestKt,
   wearOpenTestKt,
   wearDisplayTestKt,
   wearIconsTestKt,
@@ -99,6 +101,7 @@ import {
   wearPhoneLinkCodecTestKt,
 } from './wearos-phonelink'
 import { readNativeFile } from './native-files'
+import { LINK_HOST, linkSchemes } from '../links'
 import { wearosEngine } from '../engine-facts'
 import {
   engineLibraryProblems,
@@ -492,6 +495,29 @@ const componentXml = (
   }${children.length === 0 ? ' />\n' : `>\n${children.join('')}    </${component.kind}>\n`}`
 }
 
+/**
+ * One intent filter per scheme of `links.schemes`, for links of the form
+ * `<scheme>://open/<route>?…`: VIEW with DEFAULT (an implicit intent) and
+ * BROWSABLE (a link in a browser), as developer.android.com/training/app-links/deep-linking
+ * shows. Android matches the scheme case-sensitively, so the schemes are
+ * lower case (developer.android.com/guide/topics/manifest/data-element).
+ * The filter is not a boundary: WearLinks checks the URL again.
+ */
+const linkFilters = (schemes: readonly string[]): string =>
+  schemes.length === 0
+    ? ''
+    : `      <!-- Links of the app's schemes (wear.config.json links.schemes). -->\n${schemes
+        .map(
+          scheme => `      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="${scheme}" android:host="${LINK_HOST}" />
+      </intent-filter>
+`,
+        )
+        .join('')}`
+
 const androidManifest = (context: WhenContext, appName: string): string => {
   // The texts and settings the enabled plugins need, such as the session's
   // subtype text, which Google Play reviews.
@@ -530,7 +556,7 @@ ${hasWearosFeature(context, 'backupExclusion') ? `      android:dataExtractionRu
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
-    </activity>
+${linkFilters(linkSchemes(context.config))}    </activity>
 ${contributions('wearosComponents', context, descriptor => descriptor.wearos?.components)
   .map(({ entry, plugin }) => componentXml(entry, context.config, plugin))
   .join('')}  </application>
@@ -1254,6 +1280,7 @@ export const wearosPlatform: PlatformDefinition = {
     requirePluginPackages(ctx.config, ctx.plugins, cliVersion())
     const context = whenContext(ctx)
     const rhino = wearosEngine(ctx.config) === 'rhino'
+    const schemes = linkSchemes(ctx.config)
     const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
     const testDir = `app/src/test/java/${packagePath}`
@@ -1365,7 +1392,17 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         },
         { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
         { path: `${sourceDir}/WearSnapshot.kt`, content: wearSnapshotKt() },
-        { path: `${sourceDir}/WearOpen.kt`, content: wearOpenKt() },
+        {
+          path: `${sourceDir}/WearOpen.kt`,
+          content: wearOpenKt(SHELL_PACKAGE, schemes.length > 0),
+        },
+        // Links of the app's schemes (links.schemes), and their tests: only with schemes.
+        ...(schemes.length > 0
+          ? [
+              { path: `${sourceDir}/WearLinks.kt`, content: wearLinksKt(schemes) },
+              { path: `${testDir}/WearLinksTest.kt`, content: wearLinksTestKt() },
+            ]
+          : []),
         { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
         { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
         { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },

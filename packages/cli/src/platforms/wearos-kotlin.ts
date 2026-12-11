@@ -143,5 +143,21 @@ export const wearSnapshotKt = (packageName: string = SHELL_PACKAGE): string =>
  * with the reading of an intent's request and the install's secret. The
  * holder and its JSON use org.json only, so \`WearOpenTest\` runs them on the JVM.
  */
-export const wearOpenKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('wearos/main/WearOpen.kt'), packageName)
+export const wearOpenKt = (packageName: string = SHELL_PACKAGE, links = false): string =>
+  withKotlinPackage(renderNativeFile('wearos/main/WearOpen.kt', { flags: { links } }), packageName)
+
+/**
+ * Links of the app's schemes (`links.schemes`), read from a VIEW intent into
+ * an open request of the source `url`; only in a project with schemes. Plain
+ * JVM apart from the intent, so \`WearLinksTest\` runs the parsing on the JVM.
+ */
+export const wearLinksKt = (
+  schemes: readonly string[],
+  packageName: string = SHELL_PACKAGE,
+): string =>
+  withKotlinPackage(
+    renderNativeFile('wearos/main/WearLinks.kt', {
+      tokens: { LINK_SCHEMES: schemes.map(scheme => JSON.stringify(scheme)).join(', ') },
+    }),
+    packageName,
+  )

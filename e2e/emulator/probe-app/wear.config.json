@@ -28,5 +28,6 @@
     "signIn": true,
     "attestation": true
   },
-  "network": { "allow": ["connectivitycheck.gstatic.com", "google.com"] }
+  "network": { "allow": ["connectivitycheck.gstatic.com", "google.com"] },
+  "links": { "schemes": ["wearprobe"] }
 }
