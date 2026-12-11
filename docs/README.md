@@ -38,7 +38,7 @@ The README of each package, [`@wearjs/core`](../packages/core/README.md), [`@wea
 
 ## How the examples are kept true
 
-The guide is plain Markdown, and a test reads it. `npx jest --selectProjects docs` runs `docs/api-reference.spec.ts`, which compares the pages under `docs/api/` with what `docs/api-reference.ts` generates, and `docs/guide.spec.ts`, which
+The guide is plain Markdown, and a test reads it. `npx vitest run --project docs` runs `docs/api-reference.spec.ts`, which compares the pages under `docs/api/` with what `docs/api-reference.ts` generates, and `docs/guide.spec.ts`, which
 
 - runs every `js` block whose first line is `// run`, with the developer-tools hook off and the plugins' development fallbacks, and checks that it renders payloads that pass `validatePayload` (a block may end with `// expect: <screen title>`). Other `js`, `ts`, and `swift` blocks are fragments and are not run;
 - runs the [tutorial](guide/tutorial.md) step by step, checks that the last step equals the files of `examples/workouts`, and drives the finished app through its flow;
@@ -46,6 +46,6 @@ The guide is plain Markdown, and a test reads it. `npx jest --selectProjects doc
 - bundles `examples/tempo` for each shell the same way and drives each bundle through a coached run, a breathing session and an accent change with every plugin answering, and through the same screens with every plugin turned off;
 - checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
 
-The unit tests beside the sources of `examples/tempo` run in a jest project of their own, `npx jest --selectProjects examples`, and `pnpm typecheck` checks its types.
+The unit tests beside the sources of `examples/tempo` run in a test project of their own, `npx vitest run --project examples`, and `pnpm typecheck` checks its types.
 
 Code fences carry these markers in their info string: `// run` on the first line of a runnable block, `file=<path>` for a tutorial file, `wear.config.json` (with `fragment` for a partial one) for a configuration block, `payload` for a render payload, and `message` (with `external` for another tool's text) for a quoted message.

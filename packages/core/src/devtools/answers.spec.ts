@@ -59,8 +59,8 @@ const SENSOR_FAILURES = defineFailures('Sensor', {
 /** The fallback of the Sensor plugin in the preview: its permission state, which a denial records. */
 class DevSensor {
   permission = 'prompt'
-  read = jest.fn(async () => ({ value: 1 }))
-  requestPermissions = jest.fn(async () => {
+  read = vi.fn(async () => ({ value: 1 }))
+  requestPermissions = vi.fn(async () => {
     if (this.permission === 'prompt') this.permission = 'granted'
     return { sensor: this.permission }
   })

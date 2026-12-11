@@ -32,9 +32,9 @@ describe('session registry', () => {
   beforeEach(() => {
     clock = 1000
     counter = 0
-    jest.useFakeTimers()
+    vi.useFakeTimers()
   })
-  afterEach(() => jest.useRealTimers())
+  afterEach(() => vi.useRealTimers())
 
   it('creates a connected session on hello', () => {
     const registry = make()
@@ -60,7 +60,7 @@ describe('session registry', () => {
     const first = registry.hello(info('c1'))
     registry.pushEvents(first.id, [ev(1), ev(2)])
     registry.sendCommand(first.id, { type: 'back' })
-    const ended = jest.fn()
+    const ended = vi.fn()
     registry.subscribeEvents(first.id, () => undefined, { onEnd: ended })
     clock = 5000
     const second = registry.hello(info('c1', { name: 'Relaunched' }))
@@ -225,14 +225,14 @@ describe('session registry', () => {
       const registry = make()
       const { id } = registry.hello(info())
       const pending = registry.takeCommands(id, 5000)
-      jest.advanceTimersByTime(4999)
+      vi.advanceTimersByTime(4999)
       let settled = false
       void pending.then(() => {
         settled = true
       })
       await Promise.resolve()
       expect(settled).toBe(false)
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
       expect(await pending).toEqual([])
       registry.close()
     })
@@ -282,7 +282,7 @@ describe('session registry', () => {
       expect(await waitA).toEqual([])
       expect(await waitB).toEqual([])
       expect(await registry.takeCommands(a.id, 1000)).toBeNull()
-      expect(jest.getTimerCount()).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
     })
 
     it('does not sweep a session while a poll is waiting', async () => {
@@ -320,7 +320,7 @@ describe('session registry', () => {
     it('removes a session after 10 minutes and ends its subscribers', () => {
       const registry = make()
       const { id } = registry.hello(info())
-      const ended = jest.fn()
+      const ended = vi.fn()
       registry.subscribeEvents(id, () => undefined, { onEnd: ended })
       const lists: number[] = []
       registry.subscribe(sessions => lists.push(sessions.length))
@@ -406,7 +406,7 @@ describe('session registry', () => {
     it('ends event subscribers on close', () => {
       const registry = make()
       const { id } = registry.hello(info())
-      const ended = jest.fn()
+      const ended = vi.fn()
       registry.subscribeEvents(id, () => undefined, { onEnd: ended })
       registry.close()
       registry.close()

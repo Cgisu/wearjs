@@ -363,7 +363,7 @@ describe('in the browser preview', () => {
     try {
       // A copy of the plugin and of the runtime of its own, resolved in the
       // preview whatever the tests before it resolved the exported one to.
-      jest.resetModules()
+      vi.resetModules()
       const preview = (await import('./index')).Attestation
       await preview.createKey()
       await preview.getDeviceToken()

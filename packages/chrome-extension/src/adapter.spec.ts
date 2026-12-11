@@ -77,7 +77,7 @@ const setup = (options: { failEval?: () => EvalException | null | Error } = {}) 
     onProblem: m => problems.push(m),
   })
   const connect = () => adapter.connect(e => events.push(e))
-  const tick = (ms = 250) => jest.advanceTimersByTime(ms)
+  const tick = (ms = 250) => vi.advanceTimersByTime(ms)
   const installs = () => expressions.filter(e => e.includes('opts.limit')).length
   return {
     page,
@@ -94,8 +94,8 @@ const setup = (options: { failEval?: () => EvalException | null | Error } = {}) 
   }
 }
 
-beforeEach(() => jest.useFakeTimers())
-afterEach(() => jest.useRealTimers())
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
 
 describe('bridge install and replay', () => {
   it('installs once, reports no-hook, then picks up a late hook and replays buffered events once', () => {
@@ -335,7 +335,7 @@ describe('errors, polling and lifecycle', () => {
     t.tick(1)
     connection.disconnect()
     expect(t.navigated.size).toBe(0)
-    expect(jest.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
     const before = t.expressions.length
     t.tick(10000)
     expect(t.expressions.length).toBe(before)
@@ -565,7 +565,7 @@ describe('device sessions through the dev page', () => {
     page.install()
     page.installPage()
     page.run(devicePage)
-    jest.advanceTimersByTime(1)
+    vi.advanceTimersByTime(1)
     return { page, adapter, connection, events, resets, targets, lost, navigated }
   }
 
@@ -586,13 +586,13 @@ describe('device sessions through the dev page', () => {
     t.adapter.attach('s1')
     expect(t.resets).toEqual([1])
     expect(t.targets[t.targets.length - 1]).toEqual([['s1'], 's1'])
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     expect(t.page.run<string>('sources[0].url')).toBe('/events?token=t&session=s1')
     t.page.run(
       "deliver({ type: 'hello', platform: 'wearos', protocolVersion: 1, schemaVersion: 1, bundleId: 'b7', at: 5 })",
     )
     t.page.emit(event(6))
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(t.events.map(e => [e.type, e.at])).toEqual([['hello', 5]])
 
     t.connection.send({ type: 'back' })
@@ -608,7 +608,7 @@ describe('device sessions through the dev page', () => {
     )
     const answer = t.adapter.resolveFrames?.([{ file: 'app.js', line: 4 }])
     await flush()
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     await expect(answer).resolves.toEqual([null])
     expect(t.page.run<unknown[]>('__WEAR_PAGE__.deviceAsk')).toEqual([
       's1',
@@ -624,7 +624,7 @@ describe('device sessions through the dev page', () => {
       'globalThis.ownPosts = []; __WEAR_DEV_SESSIONS__.fetch = function (url, init) { ownPosts.push({ url: url, init: init }); return Promise.resolve({ ok: true }); };',
     )
     t.adapter.attach('s1')
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     t.connection.send({ type: 'back' })
     const own = t.page.run<{ url: string; init: { body: string } }[]>('ownPosts')
     expect(own.map(post => [post.url, JSON.parse(post.init.body).type])).toContainEqual([
@@ -639,14 +639,14 @@ describe('device sessions through the dev page', () => {
     const picked: string[] = []
     t.adapter.onPreviewSelect?.(p => picked.push(p))
     t.adapter.attach('s1')
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     t.adapter.highlight?.('body.1')
     expect(t.page.run<string[]>('__WEAR_PAGE__.marks')).toEqual([])
     t.page.run('__WEAR_PAGE__.pick("body.2")')
     t.page.run("__WEAR_PAGE__.target = { kind: 'device', session: { id: 's1' } }")
     t.adapter.highlight?.('body.3')
     t.page.run('__WEAR_PAGE__.pick("body.4")')
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(t.page.run<string[]>('__WEAR_PAGE__.marks')).toEqual(['body.3'])
     expect(picked).toEqual(['body.4'])
   })
@@ -658,7 +658,7 @@ describe('device sessions through the dev page', () => {
     t.page.run(
       "deliver({ type: 'hello', platform: 'wearos', protocolVersion: 1, schemaVersion: 1, at: 5 })",
     )
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     const asked = () =>
       t.page
         .run<{ init: { body: string } }[]>('posts')
@@ -666,7 +666,7 @@ describe('device sessions through the dev page', () => {
     expect(asked()).toEqual([])
     // Back to the page: its hook replays a buffer without a hello, so the panel asks.
     t.adapter.attach(null)
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(t.page.run<unknown[]>('__WEAR_DEVTOOLS__.sent')).toEqual([{ type: 'requestSnapshot' }])
     // The session list goes out again after a change of target.
     t.page.run('__wearDevtoolsBridge.follow(null)')
@@ -678,21 +678,21 @@ describe('device sessions through the dev page', () => {
   it('starts over when the app on the device starts again, and returns to the page when it is gone', () => {
     const t = deviceSetup()
     t.adapter.attach('s1')
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     t.page.run('listed[0].connectedAt = 2')
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(t.resets).toEqual([1, 1])
     expect(t.page.run<number>('sources.length')).toBe(2)
     expect(t.page.run<boolean>('sources[0].closed')).toBe(true)
 
     t.page.run('listed.length = 0')
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(t.lost).toEqual(['Pixel Watch'])
     expect(t.resets).toEqual([1, 1, 1])
     expect(t.targets[t.targets.length - 1]).toEqual([[], null])
     expect(t.page.run<boolean>('sources[1].closed')).toBe(true)
     t.page.emit(event(9))
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(t.events.map(e => e.at)).toContain(9)
   })
 

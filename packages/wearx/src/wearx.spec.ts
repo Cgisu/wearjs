@@ -311,7 +311,7 @@ describe('named stores', () => {
   })
 
   it('does not report unnamed stores', () => {
-    const observer = jest.fn()
+    const observer = vi.fn()
     const off = observeStores(observer)
     const before = getNamedStores().length
     const store = createStore({ state: { n: 0 } })
@@ -378,11 +378,11 @@ describe('named stores', () => {
 describe('a read in a collection', () => {
   it('subscribes through the store', () => {
     const store = makeStore()
-    const subscribe = jest.spyOn(store, 'subscribe')
+    const subscribe = vi.spyOn(store, 'subscribe')
     beginReads()
     store.select(s => s.hr)
     const [read] = endReads()
-    const listener = jest.fn()
+    const listener = vi.fn()
     const off = read.subscribe(listener)
     store.setState({ hr: 1 })
     off()

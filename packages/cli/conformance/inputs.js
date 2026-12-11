@@ -2,7 +2,7 @@
 'use strict'
 // What every conformance run evaluates, built once and written out for the
 // harness of each engine. The CLI's own functions build the bundles and the
-// bootstrap: the jest specs pass the sources' functions, the script that
+// bootstrap: the specs pass the sources' functions, the script that
 // prepares a Wear OS project passes those of the built CLI.
 
 const { spawnSync } = require('child_process')

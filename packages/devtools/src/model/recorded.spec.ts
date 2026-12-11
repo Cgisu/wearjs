@@ -56,8 +56,8 @@ async function recordSession(): Promise<DevtoolsEvent[]> {
   const nextTurn = () => new Promise(resolve => setImmediate(resolve))
   const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
   let clock = 1_760_000_000_000
-  const now = jest.spyOn(Date, 'now').mockImplementation(() => (clock += 7))
-  const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 7))
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
   g.__WEAR_DEV__ = true
   setPlatform('dev')
   // Any dev-build call attaches the hook.

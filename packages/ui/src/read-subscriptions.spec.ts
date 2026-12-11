@@ -116,7 +116,7 @@ describe('the subscriptions of a screen', () => {
       state: { hr: 60, mode: 'run', laps: [] as number[] },
       computed: { lapCount: (s: { laps: number[] }) => s.laps.length },
     })
-    const subscribe = jest.fn(watch.subscribe)
+    const subscribe = vi.fn(watch.subscribe)
     watch.subscribe = subscribe
     const other = loggedStore('o', { v: 1 }, log)
     const app = defineApp<{ x: number }>({
@@ -149,7 +149,7 @@ describe('the subscriptions of a screen', () => {
 
 describe('a render that throws', () => {
   it('keeps the subscriptions of the last good render and drops its own reads', async () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const log: string[] = []
     const a = loggedStore('a', { v: 1, other: 0 }, log)

@@ -410,6 +410,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `StepsReading` and `AltitudeReading` have doc comments, and the READMEs of
   the buttons, health, location, motion and sign-in plugins state the limits
   an app is likely to reach. The API reference shows them.
+- The unit tests run with Vitest 5 instead of Jest. The projects keep their
+  names: `npx vitest run --project <name>` runs one project (it replaces
+  `npx jest --selectProjects <name>`), a part of a file path after it runs
+  only the files whose path contains it
+  (`npx vitest run --project cli shell-golden`), and `-t <pattern>` runs the
+  tests whose name matches the regular expression, which now tells upper
+  from lower case.
+  `pnpm test` runs every project once and `pnpm test:watch` keeps watching.
+  The configuration is `vitest.config.mts`; each spec file runs in a child
+  process of its own. Working in the repository needs Node 22.12 or later
+  (the root `engines`); the published packages still state Node 22.
 - `pnpm knip` reports unused dependencies, unlisted dependencies and unused
   files, and CI runs it. `@wearjs/testing` lists the plugin packages its
   tests import as development dependencies, and `create-wear` lists
@@ -1926,7 +1937,7 @@ params?)` answers with an entry of a plugin's failure table, checked with
   `defineTheme`, wearx stores with computed values, node keys and
   `error.code`, and the health, speech, haptics, sessions, storage, sign-in
   and secure-storage plugins behind their capabilities; each feature checks
-  availability and shows a note when a watch lacks it. A jest project
+  availability and shows a note when a watch lacks it. A test project
   `examples` runs its unit tests, `pnpm typecheck` checks its types, and the
   `docs` project bundles it for each shell and drives a run, a breathing
   session and an accent change with every plugin answering, and the same

@@ -9,7 +9,7 @@ pnpm install
 pnpm test
 ```
 
-Node 22+ and pnpm 10+ required. `wear doctor` (from
+Node 22.12+ and pnpm 10+ required. `wear doctor` (from
 `packages/cli/bin/wear.js`) shows which watch toolchains you have.
 
 ## Repository layout

@@ -139,7 +139,7 @@ describe('DevSpeech', () => {
   })
 
   it('ends a speech by itself after a time that follows the length and the rate', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const dev = new DevSpeech()
       let result: unknown
@@ -148,14 +148,14 @@ describe('DevSpeech', () => {
       }
       void dev.speak({ text: 'abcd', rate: 2 }).then(r => (result = r))
       await settled()
-      jest.advanceTimersByTime(99)
+      vi.advanceTimersByTime(99)
       await settled()
       expect(result).toBeUndefined()
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
       await settled()
       expect(result).toEqual({ completed: true })
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

@@ -156,7 +156,7 @@ describe('a replay under the debugger', () => {
 
   it('attaches once, to the address split across chunks', async () => {
     const { session, children, configurations } = make()
-    const done = jest.fn()
+    const done = vi.fn()
     session.start('/work/app', '', 'rec', 'error', done)
     expect(session.running).toBe(true)
     children[0].stdout.emit('data', 'Waiting for a debugger on ws://127.0.0.1:4')
@@ -186,7 +186,7 @@ describe('a replay under the debugger', () => {
 
   it('reports a process that cannot start', () => {
     const { session, children } = make()
-    const done = jest.fn()
+    const done = vi.fn()
     session.start('/work/app', '', 'rec', 'error', done)
     children[0].emit('error', new Error('spawn npx ENOENT'))
     expect(done).toHaveBeenCalledWith('spawn npx ENOENT')

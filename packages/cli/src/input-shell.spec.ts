@@ -10,8 +10,8 @@ import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
  * The input node in the native renderers. The decoder tests of each shell
  * run its `inputText` on the shared table (`inputTexts`); this spec runs the
  * one of @wearjs/ui, which the serializer and the preview use, on the same
- * table, and pins how each view opens the system's text input. Jest does not
- * compile the shells; the Swift and Gradle builds of a generated project do.
+ * table, and pins how each view opens the system's text input. This spec does
+ * not compile the shells; the Swift and Gradle builds of a generated project do.
  */
 
 const PKG = 'com.example.input'

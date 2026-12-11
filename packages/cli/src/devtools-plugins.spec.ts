@@ -27,7 +27,7 @@ describe('the built-in plugins described to the developer tools', () => {
     // A development build: the plugins describe themselves at load, and the
     // runtime publishes events while the flag is on.
     g.__WEAR_DEV__ = true
-    jest.resetModules()
+    vi.resetModules()
     const core = await import('@wearjs/core')
     core.setPlatform('dev')
     failures = { Ui: core.BRIDGE_FAILURES }

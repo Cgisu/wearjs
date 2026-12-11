@@ -37,9 +37,9 @@ const makeHook = (buffer: DevtoolsEvent[] = []) => {
 }
 
 describe('page hook adapter', () => {
-  beforeEach(() => jest.useFakeTimers())
+  beforeEach(() => vi.useFakeTimers())
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
     delete g.__WEAR_DEVTOOLS__
   })
 
@@ -47,16 +47,16 @@ describe('page hook adapter', () => {
     const adapter = createPageHookAdapter({ retryDelayMs: 100, maxAttempts: 10 })
     const received: number[] = []
     const connection = adapter.connect(e => received.push(e.at))
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     expect(received).toEqual([])
 
     const { hook, emit, listeners } = makeHook([event(1), event(2)])
     g.__WEAR_DEVTOOLS__ = hook
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(received).toEqual([1, 2])
     expect(listeners.size).toBe(1)
 
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(received).toEqual([1, 2])
     emit(event(3))
     expect(received).toEqual([1, 2, 3])
@@ -94,22 +94,22 @@ describe('page hook adapter', () => {
     const connection = early.connect(e => received.push(e.at))
     connection.disconnect()
     g.__WEAR_DEVTOOLS__ = makeHook([event(1)]).hook
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(received).toEqual([])
-    expect(jest.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
 
     delete g.__WEAR_DEVTOOLS__
     const late = createPageHookAdapter({ retryDelayMs: 100, maxAttempts: 3 })
     late.connect(e => received.push(e.at))
-    jest.advanceTimersByTime(1000)
-    expect(jest.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(1000)
+    expect(vi.getTimerCount()).toBe(0)
     g.__WEAR_DEVTOOLS__ = makeHook([event(2)]).hook
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(received).toEqual([])
   })
 
   it('passes the optional features through', () => {
-    const highlight = jest.fn()
+    const highlight = vi.fn()
     const adapter = createPageHookAdapter({ highlight, colorScheme: 'dark' })
     adapter.highlight?.('body.0')
     expect(highlight).toHaveBeenCalledWith('body.0')
@@ -138,8 +138,8 @@ describe('page hook adapter', () => {
   })
 
   it('passes the editor and frame features of a host through', async () => {
-    const openInEditor = jest.fn().mockResolvedValue({ message: 'no editor' })
-    const resolveFrames = jest.fn().mockResolvedValue([null])
+    const openInEditor = vi.fn().mockResolvedValue({ message: 'no editor' })
+    const resolveFrames = vi.fn().mockResolvedValue([null])
     const adapter = createPageHookAdapter({ openInEditor, resolveFrames })
     await expect(adapter.openInEditor?.('app/app.js', 3, 4)).resolves.toEqual({
       message: 'no editor',
@@ -383,7 +383,7 @@ describe('relay adapter', () => {
   })
 
   it('carries the host features and storage, and survives a failing problem observer', () => {
-    const highlight = jest.fn()
+    const highlight = vi.fn()
     const adapter = createRelayAdapter({
       eventsUrl: 'e',
       commandsUrl: 'c',
@@ -398,8 +398,8 @@ describe('relay adapter', () => {
     expect(highlight).toHaveBeenCalledWith('0.1')
     expect(adapter.colorScheme).toBe('dark')
     expect(adapter.resolveFrames).toBeUndefined()
-    const unsubscribe = jest.fn()
-    const onColorSchemeChange = jest.fn(() => unsubscribe)
+    const unsubscribe = vi.fn()
+    const onColorSchemeChange = vi.fn(() => unsubscribe)
     const themed = createRelayAdapter({
       eventsUrl: 'e',
       commandsUrl: 'c',
@@ -410,7 +410,7 @@ describe('relay adapter', () => {
     themed.onColorSchemeChange?.(listener)()
     expect(onColorSchemeChange).toHaveBeenCalledWith(listener)
     expect(unsubscribe).toHaveBeenCalled()
-    const resolveFrames = jest.fn(() => Promise.resolve([null]))
+    const resolveFrames = vi.fn(() => Promise.resolve([null]))
     const mapping = createRelayAdapter({
       eventsUrl: 'e',
       commandsUrl: 'c',
@@ -489,15 +489,15 @@ describe('session files in the host adapters', () => {
   }
 
   it('saves by a download of the text under the given name', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const page = fakeDocument()
     const created: Blob[] = []
     const revoked: string[] = []
-    const create = jest.spyOn(URL, 'createObjectURL').mockImplementation(blob => {
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => {
       created.push(blob as Blob)
       return 'blob:session'
     })
-    const revoke = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(url => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(url => {
       revoked.push(url)
     })
     try {
@@ -513,12 +513,12 @@ describe('session files in the host adapters', () => {
       })
       expect(created[0].type).toBe('application/json')
       await expect(created[0].text()).resolves.toBe('{"a":1}')
-      jest.advanceTimersByTime(10_000)
+      vi.advanceTimersByTime(10_000)
       expect(revoked).toEqual(['blob:session'])
     } finally {
       create.mockRestore()
       revoke.mockRestore()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -546,8 +546,8 @@ describe('session files in the host adapters', () => {
   it('gives the page adapters no file features without a document, and passes a host’s own', () => {
     expect(createPageHookAdapter().saveFile).toBeUndefined()
     expect(createRelayAdapter({ eventsUrl: 'e', commandsUrl: 'c' }).openFile).toBeUndefined()
-    const saveFile = jest.fn()
-    const openFile = jest.fn()
+    const saveFile = vi.fn()
+    const openFile = vi.fn()
     const adapter = createPageHookAdapter({ saveFile, openFile })
     expect(adapter.saveFile).toBe(saveFile)
     expect(adapter.openFile).toBe(openFile)
@@ -593,7 +593,7 @@ describe('session files in the host adapters', () => {
   })
 
   it('records an editor open in playback and passes it to the host', async () => {
-    const openInEditor = jest.fn().mockResolvedValue({ message: 'opened' })
+    const openInEditor = vi.fn().mockResolvedValue({ message: 'opened' })
     const adapter = createPlaybackAdapter([], { openInEditor })
     await expect(adapter.openInEditor?.('app/app.js', 3, 1)).resolves.toEqual({
       message: 'opened',

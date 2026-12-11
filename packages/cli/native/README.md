@@ -210,7 +210,7 @@ there.
 
 ## Changing a file
 
-Edit the file here, then run `npx jest --selectProjects cli -- shell-golden`:
+Edit the file here, then run `npx vitest run --project cli shell-golden`:
 the golden spec compares the SHA-256 of every generated file, for a matrix of
 configurations, with the maps in `src/__golden__/`. A change to generated
 output is rewritten on purpose with `UPDATE_GOLDEN=1` and reviewed in the
@@ -220,7 +220,7 @@ diff of the maps. Either way, compile a regenerated project afterwards (step
 The watchOS sources that need Foundation alone (the decoder, the render
 model, the policy, the snapshot) are also built and tested on the Mac with
 Swift Package Manager, without a simulator:
-`npx jest --selectProjects cli -- watchos-host` writes them as a default
+`npx vitest run --project cli watchos-host` writes them as a default
 project gets them, with the shell's unit tests, into the package of
 `../host-tests/watchos/` and runs `swift test`. The spec lists the sources it
 leaves out and why.

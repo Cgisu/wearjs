@@ -230,8 +230,9 @@ describe('a scenario file of the app', () => {
 
   it('sets TZ to the time zone the scenario names for the run, and gives it back', () => {
     const zone = process.env.TZ
-    // Whether setting TZ moves the zone of this process: jest gives each test
-    // file a copy of process.env, where it does not.
+    // Whether setting TZ moves the zone of this process: in a child process
+    // of the test runner it does, in a worker thread (a copy of process.env)
+    // it does not.
     process.env.TZ = 'Asia/Tokyo'
     const applies = new Date(0).getHours() === 9
     if (zone === undefined) delete process.env.TZ

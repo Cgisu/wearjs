@@ -636,7 +636,7 @@ describe('mixed @wearjs versions', () => {
     expect(fs.existsSync(bundleOf(dir))).toBe(false)
 
     install(dir, '@wearjs/ui', cliVersion())
-    const success = jest.spyOn(log, 'success').mockImplementation(() => undefined)
+    const success = vi.spyOn(log, 'success').mockImplementation(() => undefined)
     try {
       await wear(dir, 'sync')
     } finally {
@@ -647,7 +647,7 @@ describe('mixed @wearjs versions', () => {
 
   it('are a warning in wear dev', async () => {
     const dir = mixedProject()
-    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
     try {
       // An invalid port ends the command after the check, before a server starts.
       await expect(wear(dir, 'dev', '--port', 'none')).rejects.toThrow('Invalid port')
@@ -915,7 +915,7 @@ describe('vendor commands', () => {
 
   it('declares the Node.js floor of doctor in every package and in the guide', () => {
     const repo = path.resolve(__dirname, '../../..')
-    const manifests = ['package.json']
+    const manifests: string[] = []
     for (const group of ['packages', 'packages/plugins']) {
       for (const entry of fs.readdirSync(path.join(repo, group))) {
         const manifest = path.join(group, entry, 'package.json')
@@ -930,6 +930,10 @@ describe('vendor commands', () => {
     for (const [manifest, node] of engines) {
       if (node !== undefined) expect([manifest, node]).toEqual([manifest, `>=${MIN_NODE_MAJOR}`])
     }
+    // The workspace root states what working in the repository needs, which
+    // its test runner raises within the same major version.
+    const root = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'))
+    expect(root.engines.node).toMatch(new RegExp(`^>=${MIN_NODE_MAJOR}(\\.\\d+)*$`))
     const guide = fs.readFileSync(path.join(repo, 'docs/guide/getting-started.md'), 'utf8')
     expect(guide).toContain(`Node.js ${MIN_NODE_MAJOR} or later`)
   })

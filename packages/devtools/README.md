@@ -246,4 +246,4 @@ files.
 `pnpm build` also writes `dist/demo/index.html`: the inspector over a recorded
 session, with no app attached. It opens from a file address. The session is
 recorded from a scripted app by `src/model/recorded.spec.ts`; regenerate it
-with `UPDATE_REFERENCE=1 npx jest --selectProjects devtools`.
+with `UPDATE_REFERENCE=1 npx vitest run --project devtools`.

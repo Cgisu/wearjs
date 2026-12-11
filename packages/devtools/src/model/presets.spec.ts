@@ -188,8 +188,8 @@ describe('createPresetUsage', () => {
 })
 
 describe('createPresetRunner', () => {
-  beforeEach(() => jest.useFakeTimers({ now: 10_000 }))
-  afterEach(() => jest.useRealTimers())
+  beforeEach(() => vi.useFakeTimers({ now: 10_000 }))
+  afterEach(() => vi.useRealTimers())
 
   const make = () => {
     const sent: EmitPluginEventCommand[] = []
@@ -218,31 +218,31 @@ describe('createPresetRunner', () => {
       sent: 1,
       total: 31,
     })
-    jest.advanceTimersByTime(999)
+    vi.advanceTimersByTime(999)
     expect(sent).toHaveLength(1)
-    jest.advanceTimersByTime(1)
+    vi.advanceTimersByTime(1)
     expect(sent).toHaveLength(2)
     expect((sent[1].data as { timestamp: number }).timestamp).toBe(11_000)
     expect(runs().get('Health')?.sent).toBe(2)
-    jest.advanceTimersByTime(29_000)
+    vi.advanceTimersByTime(29_000)
     expect(sent).toHaveLength(31)
     expect((sent[30].data as { value: number }).value).toBe(150)
     expect(runs().size).toBe(0)
     expect(runner.running().size).toBe(0)
     expect(changes[0].kind).toBe('started')
     expect(changes[changes.length - 1]).toMatchObject({ kind: 'finished', sent: 31 })
-    jest.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(10_000)
     expect(sent).toHaveLength(31)
   })
 
   it('stops a sequence', () => {
     const { runner, sent, changes } = make()
     runner.start(byId('location.walk'))
-    jest.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(4000)
     runner.stop('Location')
     expect(sent).toHaveLength(3)
     expect(changes[changes.length - 1]).toMatchObject({ kind: 'stopped', sent: 3 })
-    jest.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(60_000)
     expect(sent).toHaveLength(3)
     expect(runner.running().size).toBe(0)
     runner.stop('Location')
@@ -254,7 +254,7 @@ describe('createPresetRunner', () => {
     runner.start(byId('health.heartRateRamp'))
     runner.start(byId('health.steps'))
     expect(changes.map(change => change.kind)).toEqual(['started', 'stopped', 'started'])
-    jest.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(60_000)
     const steps = sent.slice(1).map(command => (command.data as { metric: string }).metric)
     expect(steps).toHaveLength(10)
     expect(steps.every(metric => metric === 'steps')).toBe(true)
@@ -265,11 +265,11 @@ describe('createPresetRunner', () => {
     runner.start(byId('health.heartRateRamp'))
     runner.start(byId('motion.altitude'))
     expect(Array.from(runner.running().keys())).toEqual(['Health', 'Motion'])
-    jest.advanceTimersByTime(2000)
+    vi.advanceTimersByTime(2000)
     expect(sent).toHaveLength(6)
     runner.stopAll()
     expect(runner.running().size).toBe(0)
-    jest.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(60_000)
     expect(sent).toHaveLength(6)
   })
 
@@ -288,7 +288,7 @@ describe('createPresetRunner', () => {
     runner.start(byId('health.heartRateRamp'))
     runner.start(byId('health.heartRate'))
     expect(runner.running().size).toBe(0)
-    jest.advanceTimersByTime(5000)
+    vi.advanceTimersByTime(5000)
     expect(sent).toHaveLength(2)
   })
 })
@@ -324,7 +324,7 @@ describe('presets and the plugins', () => {
   it.each(SENSOR_PRESETS.map(item => [item.id, item] as const))(
     '%s reaches the development fallback',
     async (_id, item) => {
-      const listener = jest.fn()
+      const listener = vi.fn()
       const addListener = (plugins[item.plugin] as { addListener: Listening }).addListener
       const handle = (await addListener(item.eventAt(0, 0).event, listener)) as {
         remove(): void

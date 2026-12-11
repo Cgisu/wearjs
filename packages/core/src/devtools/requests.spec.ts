@@ -232,12 +232,12 @@ describe('the trace of fetch in a development build', () => {
   })
 
   it('wraps the global once, and again when a host replaced it', async () => {
-    const first = jest.fn(() => Promise.resolve(watchResponse(200, '')))
+    const first = vi.fn(() => Promise.resolve(watchResponse(200, '')))
     const events = traced(first)
     const wrapper = g.fetch
     emitDevtools({ type: 'log', level: 'info', message: 'again' })
     expect(g.fetch).toBe(wrapper)
-    const second = jest.fn(() => Promise.resolve(watchResponse(204, '')))
+    const second = vi.fn(() => Promise.resolve(watchResponse(204, '')))
     g.fetch = second
     emitDevtools({ type: 'log', level: 'info', message: 'again' })
     expect(g.fetch).not.toBe(second)
@@ -251,7 +251,7 @@ describe('the trace of fetch in a development build', () => {
   })
 
   it('leaves fetch alone outside a development build', () => {
-    const fake = jest.fn()
+    const fake = vi.fn()
     g.fetch = fake
     onDevtoolsCommand('requestSnapshot', () => undefined)
     emitDevtools({ type: 'log', level: 'info', message: 'x' })

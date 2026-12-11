@@ -182,12 +182,12 @@ let errors: string[]
 beforeEach(() => {
   warnings = []
   errors = []
-  jest.spyOn(console, 'warn').mockImplementation((line: string) => void warnings.push(line))
+  vi.spyOn(console, 'warn').mockImplementation((line: string) => void warnings.push(line))
   setErrorReporter((error, context) => errors.push(`${context}: ${String(error)}`))
 })
 
 afterEach(() => {
-  jest.restoreAllMocks()
+  vi.restoreAllMocks()
   resetPlatform()
   setErrorReporter()
   delete globals.__WEAR_OPEN__

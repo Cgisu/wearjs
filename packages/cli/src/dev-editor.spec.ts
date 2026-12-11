@@ -217,7 +217,7 @@ describe('createEditorLauncher', () => {
     const children: (EventEmitter & { unref: () => void })[] = []
     const spawn = (command: string, args: string[], options: SpawnOptions): ChildProcess => {
       calls.push({ command, args, options })
-      const child = Object.assign(new EventEmitter(), { unref: jest.fn() })
+      const child = Object.assign(new EventEmitter(), { unref: vi.fn() })
       children.push(child)
       return child as unknown as ChildProcess
     }

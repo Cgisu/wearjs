@@ -51,7 +51,7 @@ describe('a collection', () => {
   })
 
   it('records nothing when none is open, and an end without a begin returns nothing', () => {
-    const make = jest.fn(makeRead([]))
+    const make = vi.fn(makeRead([]))
     expect(trackRead({}, make)).toBeUndefined()
     expect(make).not.toHaveBeenCalled()
     expect(endReads()).toEqual([])

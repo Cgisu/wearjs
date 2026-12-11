@@ -3,7 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2022"],
     "target": "ES2022",
-    "types": ["node", "jest"],
+    "types": ["node", "vitest/globals"],
     "noEmit": true,
     "declaration": false,
     "declarationMap": false,

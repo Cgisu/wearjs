@@ -148,7 +148,7 @@ A failure written by hand is refused for a plugin of a package, which has a fail
 
 `Math.random` is a 32-bit generator seeded with `seed`, which goes on with the same sequence after a relaunch. A run therefore does not depend on when it runs.
 
-`wear test` runs in UTC unless the scenario names a `timeZone`, which sets `TZ` of the process for the run. A test runner's process keeps its own time zone: run the runner with `TZ=UTC` for results that do not depend on the machine. A runner that gives each test file a copy of `process.env`, as jest does, also keeps it for a scenario file's `timeZone`.
+`wear test` runs in UTC unless the scenario names a `timeZone`, which sets `TZ` of the process for the run. A test runner's process keeps its own time zone: run the runner with `TZ=UTC` for results that do not depend on the machine. A runner that runs each test file in a worker thread or a virtual machine context with a copy of `process.env` also keeps it for a scenario file's `timeZone`.
 
 ## The screen as text
 

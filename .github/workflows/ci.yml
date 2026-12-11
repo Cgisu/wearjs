@@ -127,7 +127,7 @@ jobs:
     # SHA-256 checksum differs from provenance.json. The libraries in the
     # repository were built with the macOS build of the NDK; this job builds
     # them with the Linux one, so a difference may come from the host as well
-    # as from the sources. The jest project checks the rest without an NDK:
+    # as from the sources. The unit tests check the rest without an NDK:
     # the source hash, the flags, the 16 KB segment alignment.
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -356,7 +356,7 @@ jobs:
         # conformance set in QuickJS and compares each transcript with the
         # stored one. The health spec drives the Health plugin's workout model
         # through its phases.
-        run: npx jest --selectProjects cli -- packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts packages/cli/src/conformance-quickjs.spec.ts packages/cli/src/health-shell.spec.ts
+        run: npx vitest run --project cli packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts packages/cli/src/conformance-quickjs.spec.ts packages/cli/src/health-shell.spec.ts
 
   watchos-interaction:
     # Drives a real tap through SwiftUI → bridge → QuickJS → JS and back, on a

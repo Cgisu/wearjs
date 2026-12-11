@@ -200,7 +200,7 @@ describe('defineGlance', () => {
   })
 
   it('serializes nested card children recursively, registering their handlers', () => {
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     const registry = new HandlerRegistry()
     const tree = serializeScreen(
       WScreen({
@@ -228,7 +228,7 @@ describe('defineGlance', () => {
   })
 
   it('preserves event handlers through composition', () => {
-    const onSelect = jest.fn()
+    const onSelect = vi.fn()
     const WorkoutList = defineGlance({
       render: ({ items }: { items: { id: string; label: string }[] }) => WList({ items, onSelect }),
     })
@@ -249,7 +249,7 @@ describe('defineGlance', () => {
     })
 
     it('gives the key of the call to the node the render returns', () => {
-      const onTap = jest.fn()
+      const onTap = vi.fn()
       const registry = new HandlerRegistry()
       const tree = serializeScreen(
         WScreen({
@@ -266,7 +266,7 @@ describe('defineGlance', () => {
     })
 
     it('passes the key to render among the props', () => {
-      const render = jest.fn(({ label }: { label: string }) => WText(label))
+      const render = vi.fn(({ label }: { label: string }) => WText(label))
       defineGlance({ render })({ key: 'x', label: 'X' })
       expect(render).toHaveBeenCalledWith({ key: 'x', label: 'X' })
     })

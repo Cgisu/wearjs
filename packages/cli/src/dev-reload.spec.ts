@@ -1216,7 +1216,7 @@ describe('the console transport reloads a physical watch', () => {
     const id = registry.list().find(item => item.platform === 'watchos')?.id as string
     watch.say('@@wear-devtools [{"type":"log","at":1,"level":"info","message":"old"}]')
     expect(registry.stats(id)?.buffered).toBe(1)
-    const ended = jest.fn()
+    const ended = vi.fn()
     registry.subscribeEvents(id, () => undefined, { onEnd: ended })
     watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     expect(registry.stats(id)?.buffered).toBe(0)

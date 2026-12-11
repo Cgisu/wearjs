@@ -184,7 +184,7 @@ describe('another state source', () => {
   })
 
   it('renders when its changed() throws (rule 2)', async () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const listeners = new Set<() => void>()
     let throwing = false
@@ -272,7 +272,7 @@ describe('another state source', () => {
 
 describe('two copies of wearx in one bundle', () => {
   it('share one collection, so a screen follows the stores of both', async () => {
-    jest.resetModules()
+    vi.resetModules()
     const copy = await import('@wearjs/wearx')
     if (copy.createStore === createStore) {
       throw new Error('precondition: a second copy of the module')

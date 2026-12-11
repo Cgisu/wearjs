@@ -445,7 +445,7 @@ describe('WearApp', () => {
 
   it('uses the dev console host off-watch without a bridge', () => {
     setPlatform('dev')
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const app = makeApp()
     app.start()
     expect(log).toHaveBeenCalled()
@@ -536,7 +536,7 @@ describe('WearApp', () => {
     })
 
     it('drops actions whose render has aged out of the last four', async () => {
-      const tapped = jest.fn()
+      const tapped = vi.fn()
       const app = defineApp<{ n: number }>({
         state: { n: 0 },
         screens: {
@@ -600,7 +600,7 @@ describe('WearApp', () => {
 
   describe('error reporting', () => {
     it('reports a throwing handler with the screen name and keeps running', () => {
-      const reporter = jest.fn()
+      const reporter = vi.fn()
       setErrorReporter(reporter)
       const app = defineApp<State>({
         state: { hr: 1 },
@@ -628,7 +628,7 @@ describe('WearApp', () => {
     })
 
     it('still renders state set before a handler threw', () => {
-      setErrorReporter(jest.fn())
+      setErrorReporter(vi.fn())
       const app = defineApp<State>({
         state: { hr: 1 },
         screens: {
@@ -654,7 +654,7 @@ describe('WearApp', () => {
     })
 
     it('keeps the previous screen when render throws, and closes the collector', async () => {
-      const reporter = jest.fn()
+      const reporter = vi.fn()
       setErrorReporter(reporter)
       const store = createStore({ state: { v: 1 } })
       const app = defineApp<{ broken: boolean }>({
@@ -707,7 +707,7 @@ describe('WearApp', () => {
     })
 
     it('reports a loop that starts from a tap instead of crashing the shell', () => {
-      const reporter = jest.fn()
+      const reporter = vi.fn()
       setErrorReporter(reporter)
       const app = defineApp<State>({
         state: { hr: 1 },
@@ -937,7 +937,7 @@ describe('WearApp', () => {
     })
 
     it('reports a screen function that asks for a render every time, and sends its last tree', async () => {
-      const reporter = jest.fn()
+      const reporter = vi.fn()
       setErrorReporter(reporter)
       let calls = 0
       const app = defineApp<{ n: number }>({
@@ -1182,7 +1182,7 @@ describe('developer tools', () => {
   })
 
   it('reports each action outcome', () => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const app = defineApp<State>({
       state: { hr: 60 },
       screens: {
@@ -1252,7 +1252,7 @@ describe('developer tools', () => {
         closed: () => screen({ title: 'Closed', body: [] }),
       },
     })
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
       track(app).start(makeHost().host)
       send({ type: 'navigate', screenId: 'details', params: { a: 1 }, open: {} })
@@ -1452,7 +1452,7 @@ describe('injected host', () => {
   it('ignores a malformed global and falls back to the console host', () => {
     g.__WEAR_HOST__ = { render: 'nope', onAction: () => () => undefined }
     setPlatform('dev')
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const app = makeApp()
     app.start()
     expect(log).toHaveBeenCalledTimes(1)
@@ -1618,7 +1618,7 @@ describe('failures on the render, hook and handler paths', () => {
 
   it('runs home onEnter and reports when the first render has two primary actions', () => {
     const reported = collect()
-    const entered = jest.fn()
+    const entered = vi.fn()
     const go = button({ label: 'Go', onTap: () => undefined, primaryAction: true })
     const app = defineApp<State>({
       state: { hr: 1 },

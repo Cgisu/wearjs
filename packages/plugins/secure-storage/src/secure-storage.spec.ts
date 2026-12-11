@@ -301,7 +301,7 @@ describe('dev fallback', () => {
   })
 
   it('keeps values in memory only', async () => {
-    const storage = { setItem: jest.fn(), getItem: jest.fn(() => null), removeItem: jest.fn() }
+    const storage = { setItem: vi.fn(), getItem: vi.fn(() => null), removeItem: vi.fn() }
     ;(globalThis as any).localStorage = storage
     try {
       const dev = new DevSecureStorage()
@@ -315,7 +315,7 @@ describe('dev fallback', () => {
   })
 
   it('is what the registry resolves in development', async () => {
-    jest.resetModules()
+    vi.resetModules()
     const { SecureStorage } = await import('./index')
     await SecureStorage.set({ key: 'k', value: 'v' })
     await expect(SecureStorage.get({ key: 'k' })).resolves.toEqual({ value: 'v' })
@@ -323,7 +323,7 @@ describe('dev fallback', () => {
   })
 
   it('is what the registry resolves on a watch', async () => {
-    jest.resetModules()
+    vi.resetModules()
     const core = await import('@wearjs/core')
     const { SecureStorage } = await import('./index')
     const messages: any[] = []
@@ -362,7 +362,7 @@ describe('in the browser preview', () => {
     try {
       // A copy of the plugin and of the runtime of its own, resolved in the
       // preview whatever the tests before it resolved the exported one to.
-      jest.resetModules()
+      vi.resetModules()
       const preview = (await import('./index')).SecureStorage
       await preview.set({ key: 'token', value: 'canary-preview-value' })
       await expect(preview.get({ key: 'token' })).resolves.toEqual({

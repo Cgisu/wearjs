@@ -489,7 +489,7 @@ describe('through the app', () => {
   })
 
   it('reports a dropped action and leaves the state alone', () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const { payloads, act } = setup()
     const first = payloads[payloads.length - 1]

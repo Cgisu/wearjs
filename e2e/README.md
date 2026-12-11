@@ -1,6 +1,6 @@
 # Browser end-to-end checks
 
-The DOM code of this repository has no unit tests (jest runs without a DOM):
+The DOM code of this repository has no unit tests (the unit tests run in Node, without a DOM):
 `packages/preview/src/{dom,page}.ts`, the Vue inspector in
 `packages/devtools/src/ui`, the Chrome extension's panel and the client that
 `wear dev` bundles. These checks run it in a real headless Chrome, driven over
@@ -99,9 +99,9 @@ to `e2e/.store/`, which git ignores and `pnpm test:e2e` leaves alone.
 a temporary copy of `examples/tempo` until Ctrl-C and prints its URL, so the app
 can be tried from a clone.
 
-The files are not collected by jest: its `testMatch` lists only
-`packages/**/*.spec.ts` and `docs/**/*.spec.ts`, and these files end in
-`.e2e.mjs`.
+The files are not collected by the unit tests: each project in
+`vitest.config.mts` collects the `*.spec.ts` files below its own folders under
+`packages/`, `docs/` and `examples/`, and these files end in `.e2e.mjs`.
 
 ## Limits
 

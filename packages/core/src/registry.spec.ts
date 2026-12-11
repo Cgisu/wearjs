@@ -71,7 +71,7 @@ describe('registerPlugin', () => {
 
   it('supports async factories in development, resolved lazily and once', async () => {
     setPlatform('dev')
-    const factory = jest.fn(async () => ({ echo: async (value: string) => `lazy:${value}` }))
+    const factory = vi.fn(async () => ({ echo: async (value: string) => `lazy:${value}` }))
     const plugin = registerPlugin<EchoPlugin>('Echo', { dev: factory })
 
     expect(factory).not.toHaveBeenCalled()

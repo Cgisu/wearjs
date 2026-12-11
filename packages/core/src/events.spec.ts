@@ -4,7 +4,7 @@ import { setErrorReporter } from './report'
 describe('EventEmitter', () => {
   it('delivers events and removes listeners via the handle', () => {
     const emitter = new EventEmitter()
-    const listener = jest.fn()
+    const listener = vi.fn()
     const handle = emitter.addListener('tick', listener)
 
     emitter.emit('tick', { at: 1 })
@@ -18,12 +18,12 @@ describe('EventEmitter', () => {
 
   it('isolates listener errors', () => {
     const emitter = new EventEmitter()
-    const second = jest.fn()
+    const second = vi.fn()
     emitter.addListener('tick', () => {
       throw new Error('boom')
     })
     emitter.addListener('tick', second)
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     try {
       expect(() => emitter.emit('tick')).not.toThrow()
@@ -38,8 +38,8 @@ describe('EventEmitter', () => {
 
   it('keeps listeners added after an old handle is removed a second time', () => {
     const emitter = new EventEmitter()
-    const a = jest.fn()
-    const b = jest.fn()
+    const a = vi.fn()
+    const b = vi.fn()
     const handleA = emitter.addListener('tick', a)
     handleA.remove()
     emitter.addListener('tick', b)
@@ -52,8 +52,8 @@ describe('EventEmitter', () => {
 
   it('removes all listeners per event or globally', () => {
     const emitter = new EventEmitter()
-    emitter.addListener('a', jest.fn())
-    emitter.addListener('b', jest.fn())
+    emitter.addListener('a', vi.fn())
+    emitter.addListener('b', vi.fn())
     emitter.removeAllListeners('a')
     expect(emitter.listenerCount('a')).toBe(0)
     expect(emitter.listenerCount('b')).toBe(1)

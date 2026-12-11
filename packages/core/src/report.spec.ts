@@ -5,11 +5,11 @@ import { reportError, setErrorReporter } from './report'
 describe('reportError', () => {
   afterEach(() => {
     setErrorReporter()
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   it('logs one line with context, name and message, then the stack', () => {
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const error = new TypeError('boom')
     reportError(error, 'screen "home"')
     expect(spy).toHaveBeenCalledTimes(1)
@@ -19,20 +19,20 @@ describe('reportError', () => {
   })
 
   it('reports non-Error values without a stack', () => {
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     reportError('plain', 'ctx')
     expect(spy).toHaveBeenCalledWith('[wear] ctx: plain')
   })
 
   it('uses a custom reporter and restores the default', () => {
-    const custom = jest.fn()
+    const custom = vi.fn()
     setErrorReporter(custom)
     const error = new Error('x')
     reportError(error, 'ctx')
     expect(custom).toHaveBeenCalledWith(error, 'ctx')
 
     setErrorReporter()
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     reportError(error, 'ctx')
     expect(spy).toHaveBeenCalledTimes(1)
   })
@@ -52,7 +52,7 @@ describe('reportError', () => {
     })
 
     it('prints once and publishes one error event and no log event', () => {
-      const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
       g.__WEAR_DEV__ = true
       onDevtoolsCommand('back', () => undefined)
       const seen: { type: string }[] = []
@@ -70,7 +70,7 @@ describe('reportError', () => {
     })
 
     it('still publishes an application console.error as a log event', () => {
-      jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
       g.__WEAR_DEV__ = true
       emitDevtools({ type: 'log', level: 'info', message: 'attach' })
       console.error('app problem')

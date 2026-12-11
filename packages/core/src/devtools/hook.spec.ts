@@ -1,4 +1,5 @@
 /* eslint-disable no-console -- these tests exercise the console capture */
+import type { Mock } from 'vitest'
 import { reportError, setErrorReporter } from '../report'
 import {
   devtoolsEnabled,
@@ -26,7 +27,7 @@ describe('devtools hook (disabled)', () => {
   })
 
   it('emits nothing, attaches nothing, and never calls handlers', () => {
-    const handler = jest.fn()
+    const handler = vi.fn()
     const off = onDevtoolsCommand('back', handler)
     emitDevtools({ type: 'log', level: 'info', message: 'x' })
 
@@ -137,7 +138,7 @@ describe('devtools hook (enabled)', () => {
   })
 
   it('routes send() to the registered handler until it is removed', () => {
-    const handler = jest.fn()
+    const handler = vi.fn()
     const off = onDevtoolsCommand('navigate', handler)
     hookOf().send({ type: 'navigate', screenId: 'detail' })
     hookOf().send({ type: 'unknown-command' })
@@ -150,9 +151,9 @@ describe('devtools hook (enabled)', () => {
   })
 
   it('reports a throwing command handler and keeps going', () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
-    const after = jest.fn()
+    const after = vi.fn()
     onDevtoolsCommand('back', () => {
       throw new Error('boom')
     })
@@ -164,9 +165,9 @@ describe('devtools hook (enabled)', () => {
   })
 
   it('isolates a throwing subscriber without recursing', () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
-    const good = jest.fn()
+    const good = vi.fn()
     let calls = 0
     hookOf().subscribe(() => {
       calls++
@@ -202,7 +203,7 @@ describe('devtools hook (enabled)', () => {
 describe('console capture', () => {
   const methods = ['debug', 'log', 'info', 'warn', 'error'] as const
   const originals = {} as Record<(typeof methods)[number], unknown>
-  const calls = {} as Record<(typeof methods)[number], jest.Mock>
+  const calls = {} as Record<(typeof methods)[number], Mock>
   const events = (): { level: string; message: string }[] =>
     (g.__WEAR_DEVTOOLS__ as { buffered(): DevtoolsEvent[] })
       .buffered()
@@ -211,7 +212,7 @@ describe('console capture', () => {
   beforeEach(() => {
     for (const method of methods) {
       originals[method] = console[method]
-      calls[method] = jest.fn()
+      calls[method] = vi.fn()
       console[method] = calls[method] as never
     }
   })
@@ -306,7 +307,7 @@ describe('console capture', () => {
 
   it('does not replace a console method another tool installed after the wrap', () => {
     enable()
-    const later = jest.fn()
+    const later = vi.fn()
     console.log = later as never
     resetDevtools()
     expect(console.log).toBe(later)
@@ -378,12 +379,12 @@ describe('device transport', () => {
   const batches = (): DevtoolsEvent[][] => posts.map(text => JSON.parse(text) as DevtoolsEvent[])
 
   beforeEach(() => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     posts.length = 0
     g.__WEAR_DEV__ = true
   })
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
     delete host.__wearDevtoolsTransport
     delete host.__wearDevtoolsCommand
   })
@@ -395,7 +396,7 @@ describe('device transport', () => {
 
   it('does nothing without a transport global', () => {
     logEvent('a')
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(posts).toEqual([])
     expect(host.__wearDevtoolsCommand).toBeUndefined()
   })
@@ -404,7 +405,7 @@ describe('device transport', () => {
     delete g.__WEAR_DEV__
     install()
     logEvent('a')
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(posts).toEqual([])
     expect(host.__wearDevtoolsCommand).toBeUndefined()
   })
@@ -415,9 +416,9 @@ describe('device transport', () => {
     logEvent('one')
     logEvent('two')
     expect(posts).toEqual([])
-    jest.advanceTimersByTime(99)
+    vi.advanceTimersByTime(99)
     expect(posts).toEqual([])
-    jest.advanceTimersByTime(1)
+    vi.advanceTimersByTime(1)
     expect(posts).toHaveLength(1)
     expect(batches()[0].map(event => (event as { message: string }).message)).toEqual([
       'early',
@@ -425,10 +426,10 @@ describe('device transport', () => {
       'two',
     ])
     logEvent('three')
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(posts).toHaveLength(2)
     expect(batches()[1]).toHaveLength(1)
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(posts).toHaveLength(2)
   })
 
@@ -438,7 +439,7 @@ describe('device transport', () => {
     for (let i = 0; i < 12; i++) {
       logEvent(`${i}:${message}`)
     }
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(posts.length).toBeGreaterThan(1)
     for (const post of posts) {
       expect(Buffer.byteLength(post)).toBeLessThanOrEqual(TRANSPORT_MAX_BYTES)
@@ -454,7 +455,7 @@ describe('device transport', () => {
     for (let i = 0; i < 3; i++) {
       logEvent('é'.repeat(15_000))
     }
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(posts.length).toBeGreaterThan(1)
     for (const post of posts) {
       expect(Buffer.byteLength(post)).toBeLessThanOrEqual(TRANSPORT_MAX_BYTES)
@@ -466,7 +467,7 @@ describe('device transport', () => {
     logEvent('before')
     emitDevtools({ type: 'log', level: 'info', message: 'y'.repeat(60_000), at: 5 })
     logEvent('after')
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     const events = batches().flat() as { type: string; level?: string; message: string }[]
     expect(events.map(event => event.type)).toEqual(['log', 'log', 'log'])
     expect(events[1].level).toBe('warn')
@@ -495,7 +496,7 @@ describe('device transport', () => {
     install()
     onDevtoolsCommand('requestSnapshot', () => logEvent('snapshot'))
     ;(host.__wearDevtoolsCommand as (json: string) => void)('{"type":"requestSnapshot"}')
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(batches().flat()).toHaveLength(1)
   })
 
@@ -506,13 +507,13 @@ describe('device transport', () => {
       },
     }
     logEvent('a')
-    expect(() => jest.advanceTimersByTime(100)).not.toThrow()
+    expect(() => vi.advanceTimersByTime(100)).not.toThrow()
   })
 
   it('ignores a transport without post', () => {
     host.__wearDevtoolsTransport = {}
     logEvent('a')
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(host.__wearDevtoolsCommand).toBeUndefined()
   })
 
@@ -520,10 +521,10 @@ describe('device transport', () => {
     install()
     logEvent('a')
     resetDevtools()
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     expect(posts).toEqual([])
     expect(host.__wearDevtoolsCommand).toBeUndefined()
-    expect(jest.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('connects again to a new transport after a reset', () => {
@@ -531,7 +532,7 @@ describe('device transport', () => {
     resetDevtools()
     install()
     logEvent('again')
-    jest.advanceTimersByTime(100)
+    vi.advanceTimersByTime(100)
     expect(posts).toHaveLength(1)
   })
 })

@@ -1,15 +1,17 @@
-// Tests create temporary directories under os.tmpdir() and not every one of
-// them removes its own. Each run therefore gets a directory of its own as the
-// temporary directory, and the teardown removes it whole. Workers start after
-// this and inherit the variable.
-const fs = require('fs')
-const os = require('os')
-const path = require('path')
+/**
+ * Tests create temporary directories under os.tmpdir() and not every one of
+ * them removes its own. Each run therefore gets a directory of its own as the
+ * temporary directory, and the teardown removes it whole. The test processes
+ * start after this and inherit the variable.
+ */
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 
-const PREFIX = 'wear-jest-'
+const PREFIX = 'wear-specs-'
 const STALE_MS = 24 * 60 * 60 * 1000
 
-module.exports = async () => {
+export default function setup(): () => void {
   const base = fs.realpathSync(os.tmpdir())
   // A run that was interrupted never reached its teardown: remove what such
   // runs left, once it is a day old.
@@ -27,6 +29,8 @@ module.exports = async () => {
     }
   }
   const dir = fs.mkdtempSync(path.join(base, PREFIX))
-  process.env.WEAR_JEST_TMPDIR = dir
   process.env.TMPDIR = dir
+  return () => {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 }

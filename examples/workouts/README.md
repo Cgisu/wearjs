@@ -17,7 +17,7 @@ A small workout tracker: a home screen that lists workouts, a detail screen that
 
 ## Run it
 
-The packages are not on npm yet, so `npm install` in this folder cannot resolve them. Inside the repository the example is checked by `npx jest --selectProjects docs`, which bundles it with the same steps `wear sync` runs. In a project that has the packages installed:
+The packages are not on npm yet, so `npm install` in this folder cannot resolve them. Inside the repository the example is checked by `npx vitest run --project docs`, which bundles it with the same steps `wear sync` runs. In a project that has the packages installed:
 
 ```sh
 npx wear dev

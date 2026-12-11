@@ -77,7 +77,7 @@ A test in the repository bundles the app for each shell, runs each bundle on an 
 
 ## Run it
 
-The packages are not on npm yet, so `npm install` in this folder cannot resolve them. Inside the repository, `npx jest --selectProjects examples` runs the unit tests, `npx jest --selectProjects docs` bundles the app for each shell and drives it, and `pnpm typecheck` checks its types. From the root of the repository, after `pnpm build`, `pnpm tempo:dev` runs the app in the browser preview from a temporary copy. In a project that has the packages installed:
+The packages are not on npm yet, so `npm install` in this folder cannot resolve them. Inside the repository, `npx vitest run --project examples` runs the unit tests, `npx vitest run --project docs` bundles the app for each shell and drives it, and `pnpm typecheck` checks its types. From the root of the repository, after `pnpm build`, `pnpm tempo:dev` runs the app in the browser preview from a temporary copy. In a project that has the packages installed:
 
 ```sh
 npx wear dev

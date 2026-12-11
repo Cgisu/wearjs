@@ -323,17 +323,17 @@ async function withProgram(
 
   ;(globalThis as any).__WEAR_HOST__ = host
   try {
-    await jest.isolateModulesAsync(async () => {
-      for (const [file, source] of Object.entries(files)) {
-        const required = toCommonJs(source, file).matchAll(/\brequire\((["'])([^"'.][^"']*)\1\)/g)
-        for (const [, , id] of required) await hostImport(id)
-      }
-      await setup(program)
-      load(entry)
-      await flush()
-      await Promise.all(pending)
-      await body(program)
-    })
+    // A module registry of the program's own.
+    vi.resetModules()
+    for (const [file, source] of Object.entries(files)) {
+      const required = toCommonJs(source, file).matchAll(/\brequire\((["'])([^"'.][^"']*)\1\)/g)
+      for (const [, , id] of required) await hostImport(id)
+    }
+    await setup(program)
+    load(entry)
+    await flush()
+    await Promise.all(pending)
+    await body(program)
   } finally {
     delete (globalThis as any).__WEAR_HOST__
     for (const { handle, clear } of timers) clear(handle)
@@ -384,7 +384,7 @@ describe('number controls and chips in the guide', () => {
   }
 
   it('moves the slider value through its handler, snapped to the grid', async () => {
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await withProgram({ 'block.js': example('Slider') }, 'block.js', ({ host }) => {
       expect(host.find('slider').value).toBe(0.3)
       host.send(host.find('slider').onChange, '0.30000000000000004')
@@ -607,7 +607,7 @@ describe('tutorial', () => {
         const { host } = program
         const { DevHaptics } = await program.hostImport('@wearjs/plugin-haptics')
         const { Storage } = await program.hostImport('@wearjs/plugin-storage')
-        const play = jest.spyOn(DevHaptics.prototype, 'play')
+        const play = vi.spyOn(DevHaptics.prototype, 'play')
         try {
           host.select('run')
           expect(host.find('metric').value).toBe('0')
@@ -1779,7 +1779,7 @@ const app = defineApp({
 })
 app.start()
 `
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
         const order = (globalThis as any).__order as string[]
@@ -1816,7 +1816,7 @@ defineApp({
   },
 }).start()
 `
-    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
         host.tap('break')

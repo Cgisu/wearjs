@@ -268,7 +268,7 @@ describe('a screen that reads a store', () => {
   })
 
   it('runs its render again when the screen function writes a store it read', async () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const watch = makeWatchStore()
     let calls = 0
@@ -302,7 +302,7 @@ describe('a screen that reads a store', () => {
   })
 
   it('renders when a selector that read the store now throws, and reports the error', async () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const items = createStore({ state: { list: [{ name: 'a' }] as { name: string }[], other: 0 } })
     const app = defineApp<{ x: number }>({

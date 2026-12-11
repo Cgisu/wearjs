@@ -32,7 +32,7 @@ describe('defineTheme', () => {
   })
 
   it('notifies subscribers until they unsubscribe', () => {
-    const listener = jest.fn()
+    const listener = vi.fn()
     const off = onThemeChange(listener)
     defineTheme({ accent: '#000' })
     expect(listener).toHaveBeenCalledTimes(1)

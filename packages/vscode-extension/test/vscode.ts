@@ -1,7 +1,8 @@
 /**
  * A hand-written stand-in for the `vscode` module, which the editor provides at
  * run time. It implements only what the extension uses and records the calls
- * the tests inspect. Jest maps the module name `vscode` to this file.
+ * the tests inspect. The test configuration maps the module name `vscode` to
+ * this file.
  */
 
 export class EventEmitter<T> {

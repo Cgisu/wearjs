@@ -131,7 +131,7 @@ describe('the app’s fetch in the preview', () => {
   const policy = { allow: ['api.example.com'], maxBodyBytes: 16 }
 
   it('refuses before sending, with the message a watch rejects with', async () => {
-    const send = jest.fn()
+    const send = vi.fn()
     const fetch = createPolicyFetch(send, policy)
     await expect(fetch('https://evil.test/x')).rejects.toThrow(
       'blocked by network policy: host evil.test is not in network.allow',
@@ -148,7 +148,7 @@ describe('the app’s fetch in the preview', () => {
 
   it('resolves with the response once its body is in, and the app reads it', async () => {
     const response = answer('{"ok":true}', { status: 200 })
-    const send = jest.fn(() => Promise.resolve(response))
+    const send = vi.fn(() => Promise.resolve(response))
     const fetch = createPolicyFetch(send, policy)
     const init = { method: 'POST', body: 'x' }
     const got = (await fetch('https://api.example.com/items', init)) as Response

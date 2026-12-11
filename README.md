@@ -175,7 +175,7 @@ Tizen Galaxy Watches are EOL and not supported.
 
 ```sh
 pnpm install
-pnpm test        # jest across all packages
+pnpm test        # unit tests of all packages
 pnpm build
 pnpm lint
 ```

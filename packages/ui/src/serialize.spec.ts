@@ -104,7 +104,7 @@ describe('builders', () => {
 describe('serializeScreen', () => {
   it('serializes icons, icon buttons and icon rows as plain data', () => {
     const registry = new HandlerRegistry()
-    const onTap = jest.fn()
+    const onTap = vi.fn()
     const tree = serializeScreen(
       screen({
         body: [
@@ -126,8 +126,8 @@ describe('serializeScreen', () => {
 
   it('swaps interaction functions for registry ids', () => {
     const registry = new HandlerRegistry()
-    const onSelect = jest.fn()
-    const onTap = jest.fn()
+    const onSelect = vi.fn()
+    const onTap = vi.fn()
 
     const tree = serializeScreen(
       screen({
@@ -153,7 +153,7 @@ describe('serializeScreen', () => {
 
   it('registers toggle onChange and converts the string value to a boolean', () => {
     const registry = new HandlerRegistry()
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     const tree = serializeScreen(
       screen({ body: [toggle({ label: 'Alerts', value: false, onChange })] }),
       registry,
@@ -190,7 +190,7 @@ describe('serializeScreen', () => {
       }
       return value
     }
-    const onTap = jest.fn()
+    const onTap = vi.fn()
     const shared = freeze(button({ key: 'stop', label: 'Stop', onTap }))
     const group = freeze(
       card({
@@ -386,8 +386,8 @@ describe('keys', () => {
 
   it('drops a duplicate key from the later node, reports it once, and dispatches both', () => {
     const registry = new HandlerRegistry()
-    const first = jest.fn()
-    const second = jest.fn()
+    const first = vi.fn()
+    const second = vi.fn()
     const tree = serialize(
       [
         button({ label: 'A', onTap: first, key: 'dup' }),
@@ -743,7 +743,7 @@ describe('picker', () => {
 
   it('passes the id of an option to the handler and drops any other value', () => {
     const registry = new HandlerRegistry()
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     const tree = serializeScreen(
       screen({ body: [picker({ label: 'Sport', options: sports, value: 'run', onChange })] }),
       registry,
@@ -768,7 +768,7 @@ describe('picker', () => {
 
   it('parses the number of the range form and snaps it to the grid', () => {
     const registry = new HandlerRegistry()
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     serializeScreen(
       screen({
         body: [picker({ label: 'Weight', min: 40, max: 120, step: 0.5, value: 72.5, onChange })],
@@ -799,7 +799,7 @@ describe('picker', () => {
                 min: 0,
                 max: 59,
                 value: 0,
-                onChange: jest.fn(),
+                onChange: vi.fn(),
               }),
             ],
           }),
@@ -816,7 +816,7 @@ describe('picker', () => {
 describe('input', () => {
   it('passes the confirmed text to the handler, an empty text too', () => {
     const registry = new HandlerRegistry()
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     const tree = serializeScreen(
       screen({ body: [input({ label: 'Note', placeholder: 'Add a note', value: '', onChange })] }),
       registry,
@@ -839,7 +839,7 @@ describe('input', () => {
 
   it('gives the handler one line, cut to maxLength, whatever the renderer sent', () => {
     const registry = new HandlerRegistry()
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     serializeScreen(screen({ body: [input({ value: 'a', maxLength: 5, onChange })] }), registry)
     registry.dispatch('h1', 'one\r\ntwo\nthree')
     expect(onChange).toHaveBeenLastCalledWith('one t')
@@ -849,7 +849,7 @@ describe('input', () => {
 
   it('gives a keyed input a handler id from its key path', () => {
     const tree = serializeScreen(
-      screen({ body: [input({ key: 'note', value: '', onChange: jest.fn() })] }),
+      screen({ body: [input({ key: 'note', value: '', onChange: vi.fn() })] }),
       new HandlerRegistry(),
     )
     expect((tree.body[0] as { onChange: string }).onChange).toBe('k:note#onChange')
@@ -865,8 +865,8 @@ describe('input', () => {
 describe('picker group', () => {
   it('gives the pickers of a keyed group handler ids from its key path, each its own', () => {
     const registry = new HandlerRegistry()
-    const hours = jest.fn()
-    const minutes = jest.fn()
+    const hours = vi.fn()
+    const minutes = vi.fn()
     const tree = serializeScreen(
       screen({
         body: [
@@ -904,7 +904,7 @@ describe('picker group', () => {
             label: 'Duration',
             body: [
               text('h') as never,
-              picker({ label: 'M', min: 0, max: 9, value: 0, onChange: jest.fn() }),
+              picker({ label: 'M', min: 0, max: 9, value: 0, onChange: vi.fn() }),
             ],
           }),
         ],

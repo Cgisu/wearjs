@@ -437,7 +437,7 @@ describe('recording and replay', () => {
     ])
     // The editor's JavaScript debugger reports the session as pwa-node.
     Object.assign(children[0], { pid: 4242 })
-    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true)
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true)
     try {
       for (const listener of stub.listeners.debugEnd) {
         listener({ type: 'pwa-node', name: 'wear.js replay 2026-12-04-0905-apple-watch' })

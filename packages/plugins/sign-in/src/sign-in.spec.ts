@@ -214,12 +214,12 @@ describe('BridgeSignIn', () => {
   it('delivers revoked from the shell and refuses other events', async () => {
     fakeShell('watchos')
     const plugin = new BridgeSignIn()
-    const listener = jest.fn()
+    const listener = vi.fn()
     await plugin.addListener('revoked', listener)
     g.__wearNativeEvent?.('SignIn', 'revoked', '{}')
     expect(listener).toHaveBeenCalledTimes(1)
     expect(listener).toHaveBeenCalledWith({})
-    await expect(plugin.addListener('changed' as never, jest.fn())).rejects.toThrow(
+    await expect(plugin.addListener('changed' as never, vi.fn())).rejects.toThrow(
       'SignIn.addListener needs revoked',
     )
   })
@@ -339,7 +339,7 @@ describe('DevSignIn', () => {
 
   it('emits revoked and marks the credential revoked', async () => {
     const dev = new DevSignIn()
-    const listener = jest.fn()
+    const listener = vi.fn()
     const handle = await dev.addListener('revoked', listener)
     dev.emit('revoked')
     expect(listener).toHaveBeenCalledTimes(1)
@@ -415,7 +415,7 @@ describe('in the browser preview', () => {
     try {
       // A copy of the plugin and of the runtime of its own, resolved in the
       // preview whatever the tests before it resolved the exported one to.
-      jest.resetModules()
+      vi.resetModules()
       const preview = (await import('./index')).SignIn
       await preview.getCredentialState({ userId: 'canary-user' })
       await preview.signInWithPassword()

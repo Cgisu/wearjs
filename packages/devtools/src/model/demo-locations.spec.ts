@@ -7,7 +7,7 @@ const FIXTURE = path.join(ROOT, 'packages', 'devtools', 'fixtures', 'demo-sessio
 
 /**
  * The code each recorded frame points at, by function and file. The fixture is
- * regenerated with `UPDATE_REFERENCE=1 npx jest --selectProjects devtools
+ * regenerated with `UPDATE_REFERENCE=1 npx vitest run --project devtools
  * recorded`; when a source line moves, the failure names the frame that no
  * longer matches.
  */
@@ -19,12 +19,13 @@ const EXPECTED: Record<string, string> = {
   'WearApp.dispatch packages/ui/src/app.ts': 'runAction(() => this.run(action))',
   'tap packages/devtools/src/model/recorded.spec.ts': 'act?.({ handlerId',
   'recordSession packages/devtools/src/model/recorded.spec.ts': "tap('Explode')",
-  'Object.<anonymous> packages/devtools/src/model/recorded.spec.ts': 'await recordSession()',
-  // Arrow functions inside the runtime have no name in the stack.
+  // The spec's own hook and the arrow functions inside the runtime have no
+  // name in the stack.
+  'packages/devtools/src/model/recorded.spec.ts': 'await recordSession()',
   'packages/ui/src/app.ts': 'run(action))|dispatch(action))',
 }
 
-const FRAME = /^\s+at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/
+const FRAME = /^\s+at (?:async )?(?:(.+?) \()?(.+?):(\d+):(\d+)\)?$/
 
 describe('source locations in the demo session', () => {
   const events = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as DevtoolsEvent[]

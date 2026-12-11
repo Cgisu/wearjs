@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('onDevPluginEvent', () => {
   it('does nothing without developer tools', () => {
-    const receive = jest.fn()
+    const receive = vi.fn()
     const off = onDevPluginEvent('Health', receive)
     expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
     expect(off()).toBeUndefined()
@@ -36,8 +36,8 @@ describe('onDevPluginEvent', () => {
     })
 
     it('hands emitPluginEvent to the receivers of that plugin and reports it as a bridge event', () => {
-      const health = jest.fn()
-      const motion = jest.fn()
+      const health = vi.fn()
+      const motion = vi.fn()
       onDevPluginEvent('Health', health)
       onDevPluginEvent('Motion', motion)
 
@@ -60,7 +60,7 @@ describe('onDevPluginEvent', () => {
     })
 
     it('reports an event for a plugin without a receiver', () => {
-      onDevPluginEvent('Health', jest.fn())
+      onDevPluginEvent('Health', vi.fn())
       emit('Location', 'availability', { available: false })
       expect(bridgeEvents()).toEqual([
         expect.objectContaining({ plugin: 'Location', event: 'availability' }),
@@ -68,7 +68,7 @@ describe('onDevPluginEvent', () => {
     })
 
     it('stops delivering after the unsubscribe', () => {
-      const receive = jest.fn()
+      const receive = vi.fn()
       const off = onDevPluginEvent('Health', receive)
       off()
       emit('Health', 'sample', {})
@@ -77,7 +77,7 @@ describe('onDevPluginEvent', () => {
     })
 
     it('leaves the command to the native bridge on a watch', () => {
-      const receive = jest.fn()
+      const receive = vi.fn()
       onDevPluginEvent('Health', receive)
       setPlatform('watchos')
       emit('Health', 'sample', {})
@@ -87,8 +87,8 @@ describe('onDevPluginEvent', () => {
 
     it('routes once however many receivers there are', () => {
       onDevtoolsCommand('requestSnapshot', () => undefined)
-      const first = jest.fn()
-      const second = jest.fn()
+      const first = vi.fn()
+      const second = vi.fn()
       onDevPluginEvent('Buttons', first)
       onDevPluginEvent('Buttons', second)
       emit('Buttons', 'press', { button: 'stem1' })

@@ -94,7 +94,7 @@ describe('RenderScheduler', () => {
   })
 
   it('renders from the job of a request made after a render the engine stopped', () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const { state, sent, target } = makeTarget()
     const { defer, runAll } = manualJobs()
@@ -112,7 +112,7 @@ describe('RenderScheduler', () => {
   })
 
   it('stops after the last pass allowed, reports the loop once and sends that pass', () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const { state, built, sent, target } = makeTarget()
     const { jobs, defer } = manualJobs()
@@ -186,7 +186,7 @@ describe('RenderScheduler', () => {
   })
 
   it('reports what escapes a job instead of throwing it', () => {
-    const reporter = jest.fn()
+    const reporter = vi.fn()
     setErrorReporter(reporter)
     const { target } = makeTarget()
     const { defer, runAll } = manualJobs()

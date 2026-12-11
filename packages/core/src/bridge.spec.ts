@@ -122,22 +122,22 @@ describe('NativeBridge', () => {
   })
 
   it('rejects with TIMEOUT when the host never answers', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const { bridge } = makeBridge()
     const call = bridge.call('Storage', 'get', {}, { timeoutMs: 500 })
-    jest.advanceTimersByTime(600)
+    vi.advanceTimersByTime(600)
     await expect(call).rejects.toMatchObject({ code: 'TIMEOUT' })
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   it('clears the timeout when the host answers in time', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const { bridge, posted } = makeBridge()
     const call = bridge.call('Storage', 'get', {}, { timeoutMs: 500 })
     bridge.handleResponse(posted[0].callbackId, JSON.stringify({ value: 'x' }))
-    jest.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(1000)
     await expect(call).resolves.toEqual({ value: 'x' })
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   it('ignores responses for unknown callback ids', () => {
@@ -157,7 +157,7 @@ describe('NativeBridge', () => {
 
   it('routes native events to plugin listeners and detaches on remove', () => {
     const { bridge } = makeBridge()
-    const listener = jest.fn()
+    const listener = vi.fn()
     const handle = bridge.addListener('Sensors', 'heartRate', listener)
 
     bridge.handleEvent('Sensors', 'heartRate', JSON.stringify({ bpm: 72 }))
@@ -198,7 +198,7 @@ describe('createNativeBridge', () => {
   it('uses the wearos host bridge and delivers host events', () => {
     const globals: BridgeGlobals = { WearAndroidBridge: fakeHost(() => undefined) }
     const bridge = createNativeBridge(globals, 'wearos')
-    const listener = jest.fn()
+    const listener = vi.fn()
     bridge.addListener('Buttons', 'press', listener)
 
     globals.__wearNativeEvent?.('Buttons', 'press', JSON.stringify({ id: 'crown' }))
@@ -360,11 +360,11 @@ describe('NativeBridge developer-tools events', () => {
   })
 
   it('records TIMEOUT as the code of a call that timed out', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const { bridge } = make()
       const call = bridge.call('Storage', 'get', {}, { timeoutMs: 500 })
-      jest.advanceTimersByTime(600)
+      vi.advanceTimersByTime(600)
       await expect(call).rejects.toMatchObject({ code: 'TIMEOUT' })
       expect(bridgeEvents()[1]).toMatchObject({
         phase: 'response',
@@ -372,7 +372,7 @@ describe('NativeBridge developer-tools events', () => {
         code: 'TIMEOUT',
       })
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -430,7 +430,7 @@ describe('NativeBridge developer-tools events', () => {
     setPlatform('watchos')
     const bridge = getBridge()
     resetPlatform()
-    const listener = jest.fn()
+    const listener = vi.fn()
     bridge.addListener('Health', 'heartRate', listener)
 
     ;(g.__WEAR_DEVTOOLS__ as Hook).send({

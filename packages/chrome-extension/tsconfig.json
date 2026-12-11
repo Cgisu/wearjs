@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2017", "DOM"],
+    "types": ["node", "vitest/globals"],
     "noEmit": true,
     "declaration": false,
     "declarationMap": false,
