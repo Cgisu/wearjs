@@ -1,0 +1,98 @@
+{
+  "hosts": [
+    { "host": "anything.test", "allow": [], "allowed": true },
+    { "host": "api.example.com", "allow": ["api.example.com"], "allowed": true },
+    { "host": "x.api.example.com", "allow": ["api.example.com"], "allowed": false },
+    { "host": "example.com", "allow": ["api.example.com"], "allowed": false },
+    { "host": "a.example.com", "allow": ["*.example.com"], "allowed": true },
+    { "host": "a.b.example.com", "allow": ["*.example.com"], "allowed": true },
+    { "host": "example.com", "allow": ["*.example.com"], "allowed": false },
+    { "host": "evilexample.com", "allow": ["*.example.com"], "allowed": false },
+    { "host": "example.com.evil.test", "allow": ["*.example.com"], "allowed": false },
+    { "host": "API.Example.com.", "allow": ["api.example.com"], "allowed": true },
+    { "host": "[::1]", "allow": ["::1"], "allowed": true }
+  ],
+  "forms": [
+    { "text": "https://api.example.com/v1?q=1", "reason": null },
+    { "text": "https://api.example.com/a@b?c=d@e#f@g", "reason": null },
+    { "text": "  https://api.example.com/", "reason": null },
+    { "text": "/b", "reason": null },
+    { "text": "b?x=@y", "reason": null },
+    { "text": "//cdn.example.com/b", "reason": null },
+    { "text": "https://api.example.com\\@evil.test/", "reason": "URL has a backslash before its path" },
+    { "text": "https://evil.test\\api.example.com/", "reason": "URL has a backslash before its path" },
+    { "text": "https:\\\\evil.test/", "reason": "URL has a backslash before its path" },
+    { "text": "https:/\\evil.test/", "reason": "URL has a backslash before its path" },
+    { "text": "/\\evil.test/", "reason": "URL has a backslash before its path" },
+    { "text": "\\\\evil.test/", "reason": "URL has a backslash before its path" },
+    { "text": "//evil.test\\@api.example.com/", "reason": "URL has a backslash before its path" },
+    { "text": "https://user:pass@api.example.com/", "reason": "URL has a user name or password" },
+    { "text": "https://evil.test@api.example.com/", "reason": "URL has a user name or password" },
+    { "text": "HTTPS://user@API.example.com", "reason": "URL has a user name or password" },
+    { "text": "//user@cdn.example.com/b", "reason": "URL has a user name or password" }
+  ],
+  "urls": [
+    { "url": "https://api.example.com/v1?q=1", "allow": ["api.example.com", "*.example.org"], "release": null, "debug": null },
+    { "url": "https://a.example.org/", "allow": ["api.example.com", "*.example.org"], "release": null, "debug": null },
+    { "url": "https://API.EXAMPLE.COM./", "allow": ["api.example.com", "*.example.org"], "release": null, "debug": null },
+    { "url": "https://anything.test/", "allow": [], "release": null, "debug": null },
+    {
+      "url": "https://example.org/",
+      "allow": ["api.example.com", "*.example.org"],
+      "release": "host example.org is not in network.allow",
+      "debug": "host example.org is not in network.allow"
+    },
+    {
+      "url": "https://Other.Test/",
+      "allow": ["api.example.com", "*.example.org"],
+      "release": "host other.test is not in network.allow",
+      "debug": "host other.test is not in network.allow"
+    },
+    {
+      "url": "http://api.example.com/",
+      "allow": ["api.example.com"],
+      "release": "only https URLs are allowed",
+      "debug": "only https URLs are allowed"
+    },
+    { "url": "http://localhost:3000/x", "allow": ["api.example.com"], "release": "only https URLs are allowed", "debug": null },
+    { "url": "http://127.0.0.1:3000/x", "allow": ["api.example.com"], "release": "only https URLs are allowed", "debug": null },
+    { "url": "http://[::1]:3000/x", "allow": ["api.example.com"], "release": "only https URLs are allowed", "debug": null },
+    {
+      "url": "http://10.0.2.2:3000/",
+      "allow": ["api.example.com"],
+      "release": "only https URLs are allowed",
+      "debug": "only https URLs are allowed",
+      "wearosDebug": null
+    },
+    {
+      "url": "https://localhost/",
+      "allow": ["api.example.com"],
+      "release": "host localhost is not in network.allow",
+      "debug": "host localhost is not in network.allow"
+    },
+    {
+      "url": "https://api.example.com\\@evil.test/",
+      "allow": [],
+      "release": "URL has a backslash before its path",
+      "debug": "URL has a backslash before its path"
+    },
+    {
+      "url": "https://evil.test@api.example.com/",
+      "allow": ["api.example.com"],
+      "release": "URL has a user name or password",
+      "debug": "URL has a user name or password"
+    },
+    { "url": "https://api.example.com/a@b", "allow": ["api.example.com"], "release": null, "debug": null }
+  ],
+  "redirects": [
+    { "from": "https://api.example.com/a", "location": "https://API.example.com/b", "leavesOrigin": false },
+    { "from": "https://api.example.com/a", "location": "https://api.example.com:443/b", "leavesOrigin": false },
+    { "from": "https://api.example.com/a", "location": "/b", "leavesOrigin": false },
+    { "from": "https://api.example.com/a", "location": "https://cdn.example.com/b", "leavesOrigin": true },
+    { "from": "https://api.example.com/a", "location": "//cdn.example.com/b", "leavesOrigin": true },
+    { "from": "http://localhost/a", "location": "https://localhost/b", "leavesOrigin": true },
+    { "from": "https://api.example.com/a", "location": "https://api.example.com:8443/b", "leavesOrigin": true },
+    { "from": "http://localhost:3000/a", "location": "http://localhost:3001/b", "leavesOrigin": true },
+    { "from": "http://localhost/a", "location": "http://localhost:80/b", "leavesOrigin": false }
+  ]
+}

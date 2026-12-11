@@ -16,10 +16,6 @@ import java.util.concurrent.atomic.AtomicLong
 /** The platform name a NOT_IMPLEMENTED answer of this shell gives. */
 private const val WEAR_PLATFORM = "wearos"
 
-/** Redirect statuses followed manually so every hop is checked against the network policy. */
-private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
-private const val MAX_REDIRECTS = 5
-
 /** Why [host] must not be reached under network.allow, or null. Sign-in checks its provider with it. */
 internal fun wearAllowListViolation(host: String): String? =
   if (wearHostAllowed(host, WearGenerated.NETWORK_ALLOW)) null else "host ${host.lowercase()} is not in network.allow"
@@ -778,22 +774,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     jsHandler.postDelayed(task, ms)
   }
 
-  /** Returns why a request must not be sent, or null when the policy allows it. */
-  private fun networkViolation(url: URL): String? {
-    val scheme = url.protocol.lowercase()
-    val host = url.host.lowercase().removePrefix("[").removeSuffix("]").removeSuffix(".")
-    if (host.isEmpty()) return "URL has no host"
-    if (scheme != "https") {
-      if (debuggable && scheme == "http" &&
-        host in listOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
-      ) {
-        return null
-      }
-      return "only https URLs are allowed"
-    }
-    return wearAllowListViolation(host)
-  }
-
   private fun startFetch(payload: String) {
     val spec = try { JSONObject(payload) } catch (error: Exception) { return }
     val id = spec.optInt("id", -1)
@@ -804,52 +784,42 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       var body = ""
       var errorMessage = ""
       try {
-        var url = URL(spec.getString("url"))
-        var method = spec.optString("method", "GET").uppercase()
-        var requestBody: String? = if (spec.has("body")) spec.getString("body") else null
-        var sendCredentials = true
-        var redirects = 0
+        val text = spec.getString("url")
+        // The form of the text first: a parser could read another host from it than the connection reaches.
+        wearUrlFormViolation(text)?.let { throw SecurityException("blocked by network policy: $it") }
+        val redirects = WearRedirects(URL(text), spec.optString("method", "GET"), debuggable, WearGenerated.NETWORK_ALLOW)
+        wearNetworkViolation(redirects.url, debuggable, WearGenerated.NETWORK_ALLOW)?.let {
+          throw SecurityException("blocked by network policy: $it")
+        }
+        val requestBody: String? = if (spec.has("body")) spec.getString("body") else null
         while (true) {
-          // Every hop is checked, so a redirect cannot leave the allow list or downgrade to http.
-          val violation = networkViolation(url)
-          if (violation != null) {
-            throw SecurityException("blocked by network policy: $violation")
-          }
-          val connection = url.openConnection() as HttpURLConnection
+          // Every redirect target passed the policy in WearRedirects.follow, so a
+          // redirect cannot leave the allow list or downgrade to http.
+          val connection = redirects.url.openConnection() as HttpURLConnection
           connection.instanceFollowRedirects = false
           connection.connectTimeout = 30_000
           connection.readTimeout = 30_000
-          connection.requestMethod = method
+          connection.requestMethod = redirects.method
+          val sending = if (redirects.dropsBody) null else requestBody
           val headers = spec.optJSONObject("headers")
           headers?.keys()?.forEach { key ->
             val name = key.lowercase()
             val bodyHeader = name == "content-type" || name == "content-length"
-            val credential = name == "authorization" || name == "cookie"
-            if ((requestBody != null || !bodyHeader) && (sendCredentials || !credential)) {
+            if ((sending != null || !bodyHeader) && redirects.sends(key)) {
               connection.setRequestProperty(key, headers.getString(key))
             }
           }
-          val bytes = requestBody?.toByteArray()
+          val bytes = sending?.toByteArray()
           if (bytes != null) {
             connection.doOutput = true
             connection.outputStream.use { it.write(bytes) }
           }
           status = connection.responseCode
           val location = connection.getHeaderField("Location")
-          if (status in REDIRECT_STATUSES && location != null) {
-            if (redirects >= MAX_REDIRECTS) {
-              connection.disconnect()
-              throw java.io.IOException("too many redirects")
-            }
-            redirects++
-            val next = URL(url, location)
-            if (next.host != url.host) sendCredentials = false
-            if (status == 303 || ((status == 301 || status == 302) && method != "GET" && method != "HEAD")) {
-              if (method != "HEAD") method = "GET"
-              requestBody = null
-            }
-            url = next
+          if (status in WEAR_REDIRECT_STATUSES && location != null) {
             connection.disconnect()
+            val refusal = redirects.follow(status, location)
+            if (refusal != null) throw java.io.IOException(refusal)
             continue
           }
           val stream = if (status >= 400) connection.errorStream else connection.inputStream

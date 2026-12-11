@@ -48,26 +48,131 @@ let wearFetchTimeoutSeconds: TimeInterval = 30
 /// The most redirects one fetch follows, as on Wear OS.
 let wearMaxRedirects = 5
 
+/// The headers of a script that carry credentials: not sent again once a
+/// redirect leaves the origin of the hop before it.
+let wearCredentialHeaders = ["Authorization", "Cookie", "Proxy-Authorization"]
+
+/// The configuration of a fetch's session: nothing is kept between requests
+/// or launches, as on Wear OS. No cookie store (a `Set-Cookie` answer is not
+/// kept and no stored cookie is sent; a `Cookie` header the script sets is
+/// sent as it is), no URL cache, no credential store, and the 30 second
+/// timeout. An ephemeral configuration alone would keep cookies and the cache
+/// in memory for the life of the session, across the hops of a redirect.
+func wearFetchConfiguration() -> URLSessionConfiguration {
+  let configuration = URLSessionConfiguration.ephemeral
+  configuration.httpCookieStorage = nil
+  configuration.httpShouldSetCookies = false
+  configuration.httpCookieAcceptPolicy = .never
+  configuration.urlCache = nil
+  configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+  configuration.urlCredentialStorage = nil
+  configuration.timeoutIntervalForRequest = wearFetchTimeoutSeconds
+  return configuration
+}
+
+/// Why the text of a URL, or of a redirect's Location, has a form the network
+/// policy refuses, or nil: a backslash before its path, or a user name or
+/// password. It reads the text itself, before any parser: parsers disagree on
+/// where an authority with a backslash or an "@" ends, so the host the policy
+/// checks could be another than the one a connection reaches. The scheme, when
+/// there is one, is followed by the run of slashes and backslashes that opens
+/// an authority (two or more), and the authority runs to the next "/", "?" or
+/// "#". Spaces and control characters around the text are ignored.
+func wearUrlFormViolation(_ text: String) -> String? {
+  var rest = Substring(text)
+  while let first = rest.unicodeScalars.first, first.value <= 0x20 { rest = rest.dropFirst() }
+  while let last = rest.unicodeScalars.last, last.value <= 0x20 { rest = rest.dropLast() }
+  if let colon = rest.firstIndex(of: ":") {
+    let scheme = rest[rest.startIndex..<colon]
+    let isScheme =
+      !scheme.isEmpty && scheme.first!.isASCII && scheme.first!.isLetter
+      && scheme.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "+" || $0 == "." || $0 == "-") }
+    if isScheme { rest = rest[rest.index(after: colon)...] }
+  }
+  let lead = rest.prefix { $0 == "/" || $0 == "\\" }
+  if lead.contains("\\") { return "URL has a backslash before its path" }
+  if lead.count < 2 { return nil }
+  let authority = rest.dropFirst(lead.count).prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+  if authority.contains("\\") { return "URL has a backslash before its path" }
+  if authority.contains("@") { return "URL has a user name or password" }
+  return nil
+}
+
+/// Why a request to `url` must not be sent, or nil when the policy allows it:
+/// HTTPS only, and in a debug build (`debug`) also plain HTTP to a loopback
+/// host; with a non-empty `allow`, only the hosts it allows. The form of the
+/// URL's text is checked before it is parsed (wearUrlFormViolation).
+func wearNetworkViolation(_ url: URL, debug: Bool, allow: [String]) -> String? {
+  let scheme = (url.scheme ?? "").lowercased()
+  var host = (url.host ?? "").lowercased()
+  if host.hasPrefix("[") && host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+  if host.hasSuffix(".") { host.removeLast() }
+  if host.isEmpty { return "URL has no host" }
+  if scheme != "https" {
+    if debug && scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host) { return nil }
+    return "only https URLs are allowed"
+  }
+  return wearHostAllowed(host, allow) ? nil : "host \(host) is not in network.allow"
+}
+
+/// The origin of `url`: its scheme, its host and its port, the scheme's
+/// default when it names none.
+struct WearOrigin: Equatable {
+  let scheme: String
+  let host: String
+  let port: Int?
+
+  init(_ url: URL) {
+    scheme = (url.scheme ?? "").lowercased()
+    var name = (url.host ?? "").lowercased()
+    if name.hasSuffix(".") { name.removeLast() }
+    host = name
+    port = url.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : nil)
+  }
+}
+
+/// The raw text of a redirect's Location header, which the step checks
+/// before the session's parsed URL.
+func wearRedirectTarget(_ response: HTTPURLResponse) -> String? {
+  response.value(forHTTPHeaderField: "Location")
+}
+
+/// What a fetch does with a redirect.
+enum WearRedirectStep: Equatable {
+  /// Follow it; without the credential headers when `dropCredentials`.
+  case follow(dropCredentials: Bool)
+  /// Stop with this error ("too many redirects", or a refusal of the network policy).
+  case refuse(String)
+}
+
 /// The redirects of one fetch: how many were followed, and whether one left
-/// the host of the hop before it, after which the Authorization and Cookie
-/// headers the script set are not sent again.
+/// the origin (scheme, host or port) of the hop before it, after which the
+/// credential headers the script set (wearCredentialHeaders) are not sent
+/// again. Each target is checked against the network policy.
 struct WearRedirects {
   private(set) var count = 0
   private(set) var dropsCredentials = false
-  private var host: String?
+  private var origin: WearOrigin
 
   init(origin: URL) {
-    host = origin.host?.lowercased()
+    self.origin = WearOrigin(origin)
   }
 
-  /// Counts a redirect to `url`. False when it would be one more than wearMaxRedirects.
-  mutating func follow(to url: URL) -> Bool {
-    if count >= wearMaxRedirects { return false }
+  /// The step for a redirect to `url`, whose Location header held `location`
+  /// (nil when the answer had none the session could read).
+  mutating func follow(location: String?, to url: URL, debug: Bool, allow: [String]) -> WearRedirectStep {
+    if count >= wearMaxRedirects { return .refuse("too many redirects") }
+    for text in [location, url.absoluteString].compactMap({ $0 }) {
+      if let reason = wearUrlFormViolation(text) { return .refuse("blocked by network policy: \(reason)") }
+    }
+    if let reason = wearNetworkViolation(url, debug: debug, allow: allow) {
+      return .refuse("blocked by network policy: \(reason)")
+    }
     count += 1
-    let next = url.host?.lowercased()
-    if next != host { dropsCredentials = true }
-    host = next
-    return true
+    let next = WearOrigin(url)
+    if next != origin { dropsCredentials = true }
+    origin = next
+    return .follow(dropCredentials: dropsCredentials)
   }
 }
 

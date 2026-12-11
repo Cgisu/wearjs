@@ -1,12 +1,14 @@
 /**
  * Plain-JVM Kotlin of the Wear OS shell that the runtime's limits rest on:
- * the host matching rule of `network.allow`, the bound on fetch response
- * bodies and what reaches logcat. It uses no Android API, so the local JVM
- * tests exercise it directly; the engine's own sandbox and limits are tested
- * through WearContextFactory, wearEvaluate and wearCall (WearEngineTest,
- * WearEngineCallTest).
+ * the network policy (the host rule of `network.allow`, the forms of URL
+ * text it refuses, the request check and the redirect step), the bound on
+ * fetch response bodies and what reaches logcat. It uses no Android API, so
+ * the local JVM tests exercise it directly; the engine's own sandbox and
+ * limits are tested through WearContextFactory, wearEvaluate and wearCall
+ * (WearEngineTest, WearEngineCallTest).
  */
-import { IMAGE_CACHE_CAPACITY, MAX_FETCH_BODY_BYTES } from './watchos-policy'
+import { IMAGE_CACHE_CAPACITY, MAX_FETCH_BODY_BYTES, networkPolicyCases } from './watchos-policy'
+import { kotlinString } from './shell-constants'
 import { MAX_INTERPRETER_DEPTH, SHELL_PACKAGE, STACK_OVERFLOW_MESSAGE } from './wearos-kotlin'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
@@ -24,7 +26,10 @@ export const wearPolicyKt = (packageName: string = SHELL_PACKAGE): string =>
 export const wearPolicyTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
     renderNativeFile('wearos/test/WearPolicyTest.kt', {
-      tokens: { IMAGE_CACHE_CAPACITY: String(IMAGE_CACHE_CAPACITY) },
+      tokens: {
+        IMAGE_CACHE_CAPACITY: String(IMAGE_CACHE_CAPACITY),
+        NETWORK_POLICY_CASES: kotlinString(networkPolicyCases()),
+      },
     }),
     packageName,
   )

@@ -8,6 +8,7 @@ import {
   fetchLimitMessage,
   hostAllowed,
   networkViolation,
+  urlFormViolation,
 } from './network'
 import { networkPolicyOf, normalizePageOptions } from './page-model'
 
@@ -44,20 +45,39 @@ const chunked = (count: number, size: number): ReadableStream<Uint8Array> => {
   })
 }
 
+/** The cases every shell is tested with (native/shared/network-policy-cases.json). */
+const cases = JSON.parse(native('shared/network-policy-cases.json')) as {
+  hosts: { host: string; allow: string[]; allowed: boolean }[]
+  forms: { text: string; reason: string | null }[]
+  urls: { url: string; allow: string[]; debug: string | null }[]
+}
+
 describe('the host rule of network.allow in the preview', () => {
-  it('matches as the shells match', () => {
-    expect(hostAllowed('anything.test', [])).toBe(true)
-    expect(hostAllowed('api.example.com', ['api.example.com'])).toBe(true)
-    expect(hostAllowed('x.api.example.com', ['api.example.com'])).toBe(false)
-    expect(hostAllowed('example.com', ['api.example.com'])).toBe(false)
-    const wildcard = ['*.example.com']
-    expect(hostAllowed('a.example.com', wildcard)).toBe(true)
-    expect(hostAllowed('a.b.example.com', wildcard)).toBe(true)
-    expect(hostAllowed('example.com', wildcard)).toBe(false)
-    expect(hostAllowed('evilexample.com', wildcard)).toBe(false)
-    expect(hostAllowed('example.com.evil.test', wildcard)).toBe(false)
-    expect(hostAllowed('API.Example.com.', ['api.example.com'])).toBe(true)
-    expect(hostAllowed('[::1]', ['::1'])).toBe(true)
+  it.each(cases.hosts)(
+    'matches $host with $allow as the shells match',
+    ({ host, allow, allowed }) => {
+      expect(hostAllowed(host, allow)).toBe(allowed)
+    },
+  )
+})
+
+describe('the forms of URL text the preview refuses, as the shells do', () => {
+  it.each(cases.forms)('reads $text', ({ text, reason }) => {
+    expect(urlFormViolation(text)).toBe(reason ?? undefined)
+  })
+
+  it('refuses them before the browser normalises the URL', () => {
+    // A browser reads the host of this URL as api.example.com; java.net.URL as evil.test.
+    expect(new URL('https://api.example.com\\@evil.test/').hostname).toBe('api.example.com')
+    expect(networkViolation('https://api.example.com\\@evil.test/', ['api.example.com'])).toBe(
+      'URL has a backslash before its path',
+    )
+  })
+})
+
+describe('request URLs, as a debug build of the shells refuses them', () => {
+  it.each(cases.urls)('reads $url', ({ url, allow, debug }) => {
+    expect(networkViolation(url, allow)).toBe(debug ?? undefined)
   })
 })
 
@@ -105,18 +125,13 @@ describe('what the policy refuses, with the shells’ reasons', () => {
     expect(() => networkViolation('http://exa mple.com/', [])).toThrow()
   })
 
-  it('words the reasons and the body limit as the shells do', () => {
-    const swift = native('watchos/Sources/WearRuntime.swift')
-    const kotlin = native('wearos/main/WearRuntime.kt')
-    for (const source of [swift, kotlin]) {
+  it('words the body limit as the shells do', () => {
+    for (const source of [
+      native('watchos/Sources/WearRuntime.swift'),
+      native('wearos/main/WearRuntime.kt'),
+    ]) {
       expect(source).toContain(`"${NETWORK_POLICY_PREFIX}`)
-      expect(source).toContain('"only https URLs are allowed"')
-      expect(source).toContain('"URL has no host"')
-      expect(source).toContain('is not in network.allow"')
     }
-    expect(swift).toContain('"host \\(host) is not in network.allow"')
-    expect(swift).toContain('"redirect has no URL"')
-    expect(kotlin).toContain('"host ${host.lowercase()} is not in network.allow"')
     expect(fetchLimitMessage(MAX_FETCH_BODY_BYTES)).toBe(
       'response body exceeds the 8 MB fetch limit',
     )

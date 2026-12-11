@@ -3,6 +3,7 @@ package wearjs.shell
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.URL
 
 /** The largest response body fetch reads (8 MB); a larger body rejects the fetch. */
 const val WEAR_MAX_FETCH_BODY_BYTES = __WEAR_TOKEN_MAX_FETCH_BODY_BYTES__
@@ -55,6 +56,116 @@ fun wearHostAllowed(host: String, allow: List<String>): Boolean {
     } else {
       name == entry
     }
+  }
+}
+
+/** The most redirects one fetch follows. */
+const val WEAR_MAX_REDIRECTS = 5
+
+/** Redirect statuses, followed by the shell so every hop is checked against the network policy. */
+val WEAR_REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+/**
+ * The headers of a script that carry credentials, by lower-case name: not
+ * sent again once a redirect leaves the origin of the hop before it.
+ */
+val WEAR_CREDENTIAL_HEADERS = setOf("authorization", "cookie", "proxy-authorization")
+
+/**
+ * Why the text of a URL, or of a redirect's Location, has a form the network
+ * policy refuses, or null: a backslash before its path, or a user name or
+ * password. It reads the text itself, before any parser: parsers disagree on
+ * where an authority with a backslash or an "@" ends, so the host the policy
+ * checks could be another than the one a connection reaches. The scheme, when
+ * there is one, is followed by the run of slashes and backslashes that opens
+ * an authority (two or more), and the authority runs to the next "/", "?" or
+ * "#". Spaces and control characters around the text are ignored, as
+ * java.net.URL ignores them.
+ */
+fun wearUrlFormViolation(text: String): String? {
+  val trimmed = text.trim { it <= ' ' }
+  val scheme = Regex("^[A-Za-z][A-Za-z0-9+.-]*:").find(trimmed)
+  val rest = if (scheme == null) trimmed else trimmed.substring(scheme.value.length)
+  val lead = rest.takeWhile { it == '/' || it == '\\' }
+  if ('\\' in lead) return "URL has a backslash before its path"
+  if (lead.length < 2) return null
+  val authority = rest.substring(lead.length).takeWhile { it != '/' && it != '?' && it != '#' }
+  if ('\\' in authority) return "URL has a backslash before its path"
+  if ('@' in authority) return "URL has a user name or password"
+  return null
+}
+
+/**
+ * Why a request to [url] must not be sent, or null when the policy allows
+ * it: HTTPS only, and in a debuggable build also plain HTTP to a loopback
+ * host or to 10.0.2.2, the emulator's name for the development machine; with
+ * a non-empty [allow], only the hosts it allows. The form of the URL's text
+ * is checked before it is parsed (wearUrlFormViolation).
+ */
+fun wearNetworkViolation(url: URL, debuggable: Boolean, allow: List<String>): String? {
+  val scheme = url.protocol.lowercase()
+  val host = (url.host ?: "").lowercase().removePrefix("[").removeSuffix("]").removeSuffix(".")
+  if (host.isEmpty()) return "URL has no host"
+  if (scheme != "https") {
+    if (debuggable && scheme == "http" && host in listOf("localhost", "127.0.0.1", "::1", "10.0.2.2")) {
+      return null
+    }
+    return "only https URLs are allowed"
+  }
+  return if (wearHostAllowed(host, allow)) null else "host $host is not in network.allow"
+}
+
+/** The origin of [url]: its scheme, its host and its port, the scheme's default when it names none. */
+fun wearOrigin(url: URL): Triple<String, String, Int> = Triple(
+  url.protocol.lowercase(),
+  (url.host ?: "").lowercase().removeSuffix("."),
+  if (url.port == -1) url.defaultPort else url.port,
+)
+
+/**
+ * The redirects of one fetch, followed by the shell: the URL and the method
+ * of the next request, how many redirects were followed, and whether one
+ * left the origin (scheme, host or port) of the hop before it, after which the
+ * credential headers the script set ([WEAR_CREDENTIAL_HEADERS]) are not sent
+ * again. A 303, and a 301 or 302 answer to a method other than GET or HEAD,
+ * turn the next request into a GET without a body, as browsers do.
+ */
+class WearRedirects(start: URL, method: String, private val debuggable: Boolean, private val allow: List<String>) {
+  var url: URL = start
+    private set
+  var method: String = method.uppercase()
+    private set
+  var count = 0
+    private set
+  var dropsCredentials = false
+    private set
+  /** Whether the request body is dropped: the method became a GET. */
+  var dropsBody = false
+    private set
+
+  /** Whether the header [name] the script set is sent with the next request. */
+  fun sends(name: String): Boolean = !dropsCredentials || name.lowercase() !in WEAR_CREDENTIAL_HEADERS
+
+  /**
+   * Follows a [status] answer with [location]: null when the next request
+   * goes to the new [url], or the message the fetch fails with ("too many
+   * redirects", or a refusal of the network policy). Throws
+   * MalformedURLException for a Location that is not a URL.
+   */
+  fun follow(status: Int, location: String): String? {
+    if (count >= WEAR_MAX_REDIRECTS) return "too many redirects"
+    wearUrlFormViolation(location)?.let { return "blocked by network policy: $it" }
+    val next = URL(url, location)
+    wearUrlFormViolation(next.toExternalForm())?.let { return "blocked by network policy: $it" }
+    wearNetworkViolation(next, debuggable, allow)?.let { return "blocked by network policy: $it" }
+    count++
+    if (wearOrigin(next) != wearOrigin(url)) dropsCredentials = true
+    if (status == 303 || ((status == 301 || status == 302) && method != "GET" && method != "HEAD")) {
+      if (method != "HEAD") method = "GET"
+      dropsBody = true
+    }
+    url = next
+    return null
   }
 }
 

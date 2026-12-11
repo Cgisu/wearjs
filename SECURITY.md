@@ -71,7 +71,7 @@ Where data and requests from outside the script reach an app or the tools:
 | #   | Control                                                                                                                                                                                       | Status                                                                              |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | 1   | Engine sandbox: no host-language APIs from scripts; memory and execution limits                                                                                                               | in place                                                                            |
-| 2   | Network policy: HTTPS only in release builds; declared host allow list; redirects                                                                                                             | in place                                                                            |
+| 2   | Network policy: HTTPS only in release builds; declared host allow list; redirects checked per hop; ambiguous URL forms refused; no cookies kept                                               | in place                                                                            |
 | 3   | Capability-gated bridge: a built-in native handler exists only for an enabled capability, and a plugin package adds native code, permissions or manifest entries only when the app enables it | in place                                                                            |
 | 4   | Secure storage backed by the platform keystore; generated privacy manifest                                                                                                                    | in place; secure storage is opt-in                                                  |
 | 5   | Development channels compiled out of release builds; the Wear OS and simulator channels use a per-start device token                                                                          | in place                                                                            |
@@ -190,9 +190,12 @@ Notes for researchers:
   generated Wear OS project pins the Gradle distribution's SHA-256 checksum,
   and the repository's workflows pin their actions to commit SHAs.
 - `fetch` follows at most five redirects on each platform, and stops
-  sending the `Authorization` and `Cookie` headers the script set once a
-  redirect leaves the host of the hop before it. Requests time out after 30
-  seconds without data on each platform.
+  sending the `Authorization`, `Cookie` and `Proxy-Authorization` headers
+  the script set once a redirect leaves the origin (scheme, host or port) of
+  the hop before it. A URL or a `Location` with a backslash before its path
+  or with a user name or password is refused before anything is sent. `fetch`
+  keeps no cookies and no response cache between requests or launches.
+  Requests time out after 30 seconds without data on each platform.
 - The path of a bundled image that fails to load reaches the system log in
   debug builds only.
 - Known gaps: Gradle dependency verification metadata is not generated, and

@@ -41,11 +41,12 @@ export function normalizeAllowList(entries: readonly string[] | undefined): stri
 /**
  * The rule the native handlers implement. An empty list allows every host;
  * otherwise a host must equal an entry, or end with ".<suffix>" for a
- * "*.<suffix>" entry (the bare suffix itself does not match).
+ * "*.<suffix>" entry (the bare suffix itself does not match). Case, IPv6
+ * brackets and a trailing dot are ignored.
  */
 export function hostAllowed(host: string, allow: readonly string[]): boolean {
   if (allow.length === 0) return true
-  const h = host.toLowerCase().replace(/\.$/, '')
+  const h = host.toLowerCase().replace(/^\[/, '').replace(/\]$/, '').replace(/\.$/, '')
   return allow.some(entry =>
     entry.startsWith('*.')
       ? h.endsWith(entry.slice(1)) && h.length > entry.length - 1

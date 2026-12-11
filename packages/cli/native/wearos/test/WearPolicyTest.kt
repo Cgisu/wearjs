@@ -2,6 +2,9 @@ package wearjs.shell
 
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,31 +14,114 @@ import org.junit.Test
 
 class WearPolicyTest {
 
+  /** The cases every shell and the preview are tested with (native/shared/network-policy-cases.json). */
+  private val cases = JSONObject(__WEAR_TOKEN_NETWORK_POLICY_CASES__)
+
+  private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+  private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
+
+  private fun JSONObject.reason(key: String): String? = if (isNull(key)) null else getString(key)
+
   @Test
-  fun anEmptyAllowListAllowsEveryHost() {
-    assertTrue(wearHostAllowed("anything.test", emptyList()))
+  fun hostsMatchTheAllowListAsInEveryShell() {
+    for (case in cases.getJSONArray("hosts").objects()) {
+      val host = case.getString("host")
+      val allow = case.getJSONArray("allow").strings()
+      assertEquals("$host with $allow", case.getBoolean("allowed"), wearHostAllowed(host, allow))
+    }
   }
 
   @Test
-  fun exactEntriesMatchOnlyExactly() {
-    assertTrue(wearHostAllowed("api.example.com", listOf("api.example.com")))
-    assertFalse(wearHostAllowed("x.api.example.com", listOf("api.example.com")))
-    assertFalse(wearHostAllowed("example.com", listOf("api.example.com")))
+  fun aBackslashOrAUserNameBeforeThePathIsRefusedFromTheText() {
+    for (case in cases.getJSONArray("forms").objects()) {
+      val text = case.getString("text")
+      assertEquals(text, case.reason("reason"), wearUrlFormViolation(text))
+    }
+  }
+
+  /** What the fetch path refuses before connecting: the form of the text, then the parsed URL. */
+  private fun requestViolation(text: String, debuggable: Boolean, allow: List<String>): String? =
+    wearUrlFormViolation(text) ?: wearNetworkViolation(URL(text), debuggable, allow)
+
+  @Test
+  fun aReleaseBuildReachesHttpsOnlyAndADebuggableBuildAlsoLoopback() {
+    for (case in cases.getJSONArray("urls").objects()) {
+      val url = case.getString("url")
+      val allow = case.getJSONArray("allow").strings()
+      val debug = if (case.has("wearosDebug")) case.reason("wearosDebug") else case.reason("debug")
+      assertEquals("$url in a release build", case.reason("release"), requestViolation(url, false, allow))
+      assertEquals("$url in a debuggable build", debug, requestViolation(url, true, allow))
+    }
   }
 
   @Test
-  fun wildcardsMatchSubdomainsButNotTheBareDomainOrLookalikes() {
-    val allow = listOf("*.example.com")
-    assertTrue(wearHostAllowed("a.example.com", allow))
-    assertTrue(wearHostAllowed("a.b.example.com", allow))
-    assertFalse(wearHostAllowed("example.com", allow))
-    assertFalse(wearHostAllowed("evilexample.com", allow))
-    assertFalse(wearHostAllowed("example.com.evil.test", allow))
+  fun credentialsStopAtARedirectThatLeavesTheOrigin() {
+    for (case in cases.getJSONArray("redirects").objects()) {
+      val redirects = WearRedirects(URL(case.getString("from")), "GET", true, emptyList())
+      val location = case.getString("location")
+      assertNull(location, redirects.follow(302, location))
+      assertEquals(location, case.getBoolean("leavesOrigin"), redirects.dropsCredentials)
+      for (name in listOf("Authorization", "cookie", "Proxy-Authorization")) {
+        assertEquals("$location: $name", !case.getBoolean("leavesOrigin"), redirects.sends(name))
+      }
+      assertTrue(redirects.sends("Accept"))
+    }
   }
 
   @Test
-  fun caseAndATrailingDotAreIgnored() {
-    assertTrue(wearHostAllowed("API.Example.com.", listOf("api.example.com")))
+  fun aRedirectBackToTheOriginStillSendsNoCredentials() {
+    val redirects = WearRedirects(URL("https://api.example.com/a"), "GET", false, emptyList())
+    assertNull(redirects.follow(302, "https://cdn.example.com/b"))
+    assertNull(redirects.follow(302, "https://api.example.com/c"))
+    assertTrue(redirects.dropsCredentials)
+    assertEquals(URL("https://api.example.com/c"), redirects.url)
+    assertEquals(2, redirects.count)
+  }
+
+  @Test
+  fun atMostFiveRedirectsAreFollowed() {
+    assertEquals(5, WEAR_MAX_REDIRECTS)
+    assertEquals(setOf(301, 302, 303, 307, 308), WEAR_REDIRECT_STATUSES)
+    val redirects = WearRedirects(URL("https://a.test/"), "GET", false, emptyList())
+    repeat(WEAR_MAX_REDIRECTS) { assertNull(redirects.follow(307, "/next")) }
+    assertEquals("too many redirects", redirects.follow(307, "/next"))
+  }
+
+  @Test
+  fun everyRedirectTargetPassesThePolicyFirst() {
+    val allow = listOf("api.example.com")
+    fun refusal(location: String, debuggable: Boolean = false) =
+      WearRedirects(URL("https://api.example.com/a"), "GET", debuggable, allow).follow(302, location)
+    assertEquals("blocked by network policy: host evil.test is not in network.allow", refusal("https://evil.test/"))
+    assertEquals("blocked by network policy: only https URLs are allowed", refusal("http://api.example.com/"))
+    assertEquals("blocked by network policy: only https URLs are allowed", refusal("http://localhost/"))
+    assertNull(refusal("http://localhost/", debuggable = true))
+    assertEquals("blocked by network policy: URL has a backslash before its path", refusal("//evil.test\\@api.example.com/"))
+    assertEquals("blocked by network policy: URL has a backslash before its path", refusal("/\\evil.test/"))
+    assertEquals("blocked by network policy: URL has a user name or password", refusal("https://u@api.example.com/"))
+    val refused = WearRedirects(URL("https://api.example.com/a"), "GET", false, allow)
+    refused.follow(302, "https://evil.test/")
+    assertEquals(0, refused.count)
+    assertEquals(URL("https://api.example.com/a"), refused.url)
+  }
+
+  @Test
+  fun aSeeOtherTurnsTheRequestIntoAGetWithoutABody() {
+    val post = WearRedirects(URL("https://a.test/"), "post", false, emptyList())
+    assertNull(post.follow(307, "/keep"))
+    assertEquals("POST", post.method)
+    assertFalse(post.dropsBody)
+    assertNull(post.follow(303, "/other"))
+    assertEquals("GET", post.method)
+    assertTrue(post.dropsBody)
+    val moved = WearRedirects(URL("https://a.test/"), "PUT", false, emptyList())
+    assertNull(moved.follow(301, "/moved"))
+    assertEquals("GET", moved.method)
+    assertTrue(moved.dropsBody)
+    val head = WearRedirects(URL("https://a.test/"), "HEAD", false, emptyList())
+    assertNull(head.follow(303, "/other"))
+    assertEquals("HEAD", head.method)
   }
 
   @Test

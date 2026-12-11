@@ -2,7 +2,11 @@ import { BRIDGE_FAILURES } from '@wearjs/core'
 import { validateConfig, ConfigError } from './config'
 import { allowEntryProblem, hostAllowed, normalizeAllowList } from './network-policy'
 import { getPlatformDefinition } from './platforms'
-import { MAX_FETCH_BODY_BYTES, wearPolicySwift } from './platforms/watchos-policy'
+import {
+  MAX_FETCH_BODY_BYTES,
+  networkPolicyCases,
+  wearPolicySwift,
+} from './platforms/watchos-policy'
 import { wearShimC } from './platforms/watchos-shim'
 import { readRepoPluginFile } from './platforms/native-files'
 import {
@@ -455,27 +459,15 @@ describe('network.allow validation', () => {
 })
 
 describe('host matching rule', () => {
-  it('allows every host with an empty list', () => {
-    expect(hostAllowed('anything.test', [])).toBe(true)
-  })
+  /** The cases every shell and the preview are tested with. */
+  const hosts = (
+    JSON.parse(networkPolicyCases()) as {
+      hosts: { host: string; allow: string[]; allowed: boolean }[]
+    }
+  ).hosts
 
-  it('matches exact entries only exactly', () => {
-    expect(hostAllowed('api.example.com', ['api.example.com'])).toBe(true)
-    expect(hostAllowed('x.api.example.com', ['api.example.com'])).toBe(false)
-    expect(hostAllowed('example.com', ['api.example.com'])).toBe(false)
-  })
-
-  it('matches wildcards on subdomains but not the bare domain or lookalikes', () => {
-    const allow = ['*.example.com']
-    expect(hostAllowed('a.example.com', allow)).toBe(true)
-    expect(hostAllowed('a.b.example.com', allow)).toBe(true)
-    expect(hostAllowed('example.com', allow)).toBe(false)
-    expect(hostAllowed('evilexample.com', allow)).toBe(false)
-    expect(hostAllowed('example.com.evil.test', allow)).toBe(false)
-  })
-
-  it('ignores case and a trailing dot', () => {
-    expect(hostAllowed('API.Example.com.', ['api.example.com'])).toBe(true)
+  it.each(hosts)('matches $host with $allow as the shells do', ({ host, allow, allowed }) => {
+    expect(hostAllowed(host, allow)).toBe(allowed)
   })
 
   it('normalizes entries', () => {
@@ -562,7 +554,9 @@ describe('generated allow list', () => {
     expect(wearRuntimeSwift()).toContain('#if DEBUG')
     expect(wearRuntimeKt('a.b')).toContain('blocked by network policy:')
     expect(wearRuntimeKt('a.b')).toContain('FLAG_DEBUGGABLE')
-    expect(wearRuntimeKt('a.b')).toContain('"10.0.2.2"')
+    expect(wearRuntimeKt('a.b')).toContain(
+      'wearNetworkViolation(redirects.url, debuggable, WearGenerated.NETWORK_ALLOW)',
+    )
   })
 })
 
@@ -580,29 +574,37 @@ describe('cleartext traffic', () => {
 })
 
 describe('redirects', () => {
-  it('are vetted by the watchos session delegate with the same policy function', () => {
+  // The redirect step itself (count, policy, origin, credential headers) is
+  // tested as behaviour by WearPolicyTests.swift and WearPolicyTest.kt.
+  it('are vetted by the watchos session delegate with the policy step', () => {
     const swift = wearRuntimeSwift()
     expect(swift).toContain('willPerformHTTPRedirection')
-    expect(swift).toMatch(/wearNetworkViolation\(url\)[\s\S]*completionHandler\(nil\)/)
-    expect(swift).toContain('URLSession(configuration: configuration, delegate: delegate')
+    expect(swift).toMatch(
+      /redirects\.follow\(location: location, to: url,[\s\S]*completionHandler\(nil\)/,
+    )
+    expect(swift).toContain(
+      'for name in wearCredentialHeaders { next.setValue(nil, forHTTPHeaderField: name) }',
+    )
+    expect(swift).toContain(
+      'URLSession(configuration: wearFetchConfiguration(), delegate: delegate',
+    )
     expect(swift).not.toContain('URLSession.shared')
+    expect(swift).not.toContain('URLSessionConfiguration.default')
     expect(swift).toContain('blocked by network policy: \\(reason)')
   })
 
-  it('are followed manually on wearos, checking every hop', () => {
+  it('are followed manually on wearos, each through the policy step', () => {
     const kt = wearRuntimeKt()
     expect(kt).toContain('connection.instanceFollowRedirects = false')
-    expect(kt).toContain('setOf(301, 302, 303, 307, 308)')
-    expect(kt).toContain('MAX_REDIRECTS = 5')
-    expect(kt).toContain('too many redirects')
-    expect(kt.indexOf('networkViolation(url)')).toBeLessThan(kt.indexOf('url.openConnection()'))
-    expect(kt).toContain('status == 303 ||')
-    expect(kt).toContain('requestBody = null')
-  })
-
-  it('check the policy inside the redirect loop, not only before it', () => {
-    const kt = wearRuntimeKt()
-    expect(kt.indexOf('while (true)')).toBeLessThan(kt.indexOf('networkViolation(url)'))
+    expect(kt).toContain('if (status in WEAR_REDIRECT_STATUSES && location != null) {')
+    expect(kt).toContain('val refusal = redirects.follow(status, location)')
+    expect(kt).toContain('redirects.sends(key)')
+    expect(kt.indexOf('wearUrlFormViolation(text)')).toBeLessThan(kt.indexOf('URL(text)'))
+    expect(kt.indexOf('wearNetworkViolation(redirects.url')).toBeLessThan(
+      kt.indexOf('redirects.url.openConnection()'),
+    )
+    // No cookie store or response cache is installed for the process.
+    expect(kt).not.toMatch(/CookieHandler|CookieManager|ResponseCache/)
   })
 })
 

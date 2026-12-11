@@ -373,6 +373,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   (`{ subscribe(listener), changed() }`) in place of `StoreReads`
   (`{ store, changed() }`): subscribe through the read instead of
   `read.store.subscribe`.
+- An app that depends on cookies kept between requests no longer gets them
+  on watchOS: `fetch` there keeps no cookies and no cache. Its sessions have
+  no cookie store, no URL cache and no credential store, where they used the
+  shared cookie store and the disk cache of the default configuration, so a
+  `Set-Cookie` answer is no longer stored and a later request no longer
+  sends it back. Such an app sets the `Cookie` header itself, as on Wear OS,
+  which never kept cookies.
 
 ### Changed
 
@@ -3080,6 +3087,19 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Security
 
+- `fetch` stops sending the `Authorization`, `Cookie` and
+  `Proxy-Authorization` headers the script set once a redirect leaves the
+  origin of the hop before it (scheme, host or port; host names compared
+  without case on each platform). Before, only `Authorization` and `Cookie`
+  were dropped, at another host only, and Wear OS compared host names with
+  case.
+- `fetch` refuses a URL, and a redirect's `Location`, with a backslash
+  before its path or with a user name or password, on each platform and in
+  the preview. The reasons are
+  `URL has a backslash before its path` and
+  `URL has a user name or password`. Parsers disagree on the host of such a
+  URL, so the host the policy checked could differ from the one a
+  connection reached.
 - watchOS `fetch` gives up after 30 seconds without an answer or data, follows
   at most five redirects (`too many redirects` after that), and stops sending
   the `Authorization` and `Cookie` headers the script set once a redirect

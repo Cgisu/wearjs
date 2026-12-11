@@ -45,13 +45,51 @@ const hostName = (host: string): string =>
   host.toLowerCase().replace(/^\[/, '').replace(/\]$/, '').replace(/\.$/, '')
 
 /**
+ * Why the text of a URL, or of a redirect's Location, has a form the shells
+ * refuse, or `undefined`: a backslash before its path, or a user name or
+ * password. The shells read the text itself, before any parser, because
+ * parsers disagree on where such an authority ends: a browser reads the host
+ * of `https://a.test\@b.test/` as `a.test`, java.net.URL as `b.test`. The
+ * scheme, when there is one, is followed by the run of slashes and
+ * backslashes that opens an authority (two or more), and the authority runs
+ * to the next `/`, `?` or `#`. Spaces and control characters around the text
+ * are ignored.
+ */
+export function urlFormViolation(text: string): string | undefined {
+  // eslint-disable-next-line no-control-regex
+  const trimmed = text.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(trimmed)
+  const rest = scheme ? trimmed.slice(scheme[0].length) : trimmed
+  const lead = /^[/\\]*/.exec(rest)?.[0] ?? ''
+  if (lead.includes('\\')) {
+    return 'URL has a backslash before its path'
+  }
+  if (lead.length < 2) {
+    return undefined
+  }
+  const authority = /^[^/?#]*/.exec(rest.slice(lead.length))?.[0] ?? ''
+  if (authority.includes('\\')) {
+    return 'URL has a backslash before its path'
+  }
+  if (authority.includes('@')) {
+    return 'URL has a user name or password'
+  }
+  return undefined
+}
+
+/**
  * Why the shells' policy refuses `url` in a debug build, or `undefined` when
- * it allows it: HTTPS only, plain HTTP to a loopback host as well, and a host
- * that `allow` lists. A URL without a host (a relative one, `data:`) is
- * refused, as on a watch; the page's own address is not used to resolve it.
- * Throws a `TypeError` for text that is not a URL at all.
+ * it allows it: the form of its text ({@link urlFormViolation}), then HTTPS
+ * only, plain HTTP to a loopback host as well, and a host that `allow` lists.
+ * A URL without a host (a relative one, `data:`) is refused, as on a watch;
+ * the page's own address is not used to resolve it. Throws a `TypeError` for
+ * text that is not a URL at all.
  */
 export function networkViolation(url: string, allow: readonly string[]): string | undefined {
+  const form = urlFormViolation(url)
+  if (form !== undefined) {
+    return form
+  }
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -145,9 +183,12 @@ async function bodyWithin(response: PolicyResponse, limit: number): Promise<bool
  * resolves a `fetch` once it has read the body.
  *
  * A browser follows redirects by itself and does not show them to a page, so
- * only the URL a redirect ended at is checked: not each hop, not the count of
- * five, and the headers a shell stops sending after a redirect to another host
- * are the browser's to drop.
+ * only the URL a redirect ended at is checked, after the browser normalised
+ * it: not each hop, not the count of five, and not the text of a Location
+ * header. The credential headers a shell stops sending once a redirect leaves
+ * the origin are the browser's: the Fetch standard removes `Authorization`
+ * at a redirect to another origin, and a page cannot set `Cookie` or a
+ * `Proxy-` header at all (forbidden request headers).
  */
 export function createPolicyFetch<F extends (...args: never[]) => Promise<unknown>>(
   send: F,

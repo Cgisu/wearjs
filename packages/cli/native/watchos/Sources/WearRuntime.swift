@@ -23,21 +23,13 @@ private func wearHostTrampoline(
 /// The platform name the shell's own failures quote.
 private let wearPlatformName = "watchos"
 
-/// Returns why a request must not be sent, or nil when the policy allows it.
-/// Release builds allow https only; debug builds also allow http to loopback.
-private func wearNetworkViolation(_ url: URL) -> String? {
-  let scheme = (url.scheme ?? "").lowercased()
-  var host = (url.host ?? "").lowercased()
-  if host.hasSuffix(".") { host.removeLast() }
-  if host.isEmpty { return "URL has no host" }
-  if scheme != "https" {
-    #if DEBUG
-    if scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host) { return nil }
-    #endif
-    return "only https URLs are allowed"
-  }
-  return wearHostAllowed(host, WearGenerated.networkAllow) ? nil : "host \(host) is not in network.allow"
-}
+/// Whether this is a debug build, which the network policy reads: it allows
+/// plain HTTP to a loopback host there.
+#if DEBUG
+private let wearDebugBuild = true
+#else
+private let wearDebugBuild = false
+#endif
 
 /// The host part of the network policy alone: why `url`'s host is outside a
 /// non-empty network.allow, or nil. Sign-in checks its authorization URL with it.
@@ -50,13 +42,12 @@ func wearAllowListViolation(_ url: URL) -> String? {
 /// One fetch. Applies the network policy to every redirect target: a rejected
 /// redirect is not followed, and the reason is kept so the fetch reports it as
 /// a policy error. Follows at most wearMaxRedirects redirects, and once a
-/// redirect leaves the host of the hop before it, the Authorization and Cookie
-/// headers the script set are no longer sent (WearRedirects), as on Wear OS.
-/// Collects the body up to wearMaxFetchBodyBytes and cancels the request beyond
-/// it. Its callbacks run on the session's serial delegate queue.
+/// redirect leaves the origin of the hop before it, the credential headers the
+/// script set (wearCredentialHeaders) are no longer sent (WearRedirects), as on
+/// Wear OS. Collects the body up to wearMaxFetchBodyBytes and cancels the
+/// request beyond it. Its callbacks run on the session's serial delegate queue.
 private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
-  private var violation: String?
-  private var tooManyRedirects = false
+  private var refusal: String?
   private var redirects: WearRedirects
   private var body = WearBoundedBody()
   private let done: (_ status: Int, _ body: String, _ error: String) -> Void
@@ -78,10 +69,8 @@ private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    if let reason = violation {
-      done(0, "", "blocked by network policy: \(reason)")
-    } else if tooManyRedirects {
-      done(0, "", "too many redirects")
+    if let message = refusal {
+      done(0, "", message)
     } else if body.exceeded {
       done(0, "", wearFetchLimitMessage(body.limit))
     } else {
@@ -96,24 +85,22 @@ private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
     newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) {
-    if let url = request.url, let reason = wearNetworkViolation(url) {
-      violation = reason
+    guard let url = request.url else {
+      refusal = "blocked by network policy: redirect has no URL"
       completionHandler(nil)
-    } else if let url = request.url {
-      guard redirects.follow(to: url) else {
-        tooManyRedirects = true
-        completionHandler(nil)
-        return
-      }
+      return
+    }
+    let location = wearRedirectTarget(response)
+    switch redirects.follow(location: location, to: url, debug: wearDebugBuild, allow: WearGenerated.networkAllow) {
+    case .refuse(let message):
+      refusal = message
+      completionHandler(nil)
+    case .follow(let dropCredentials):
       var next = request
-      if redirects.dropsCredentials {
-        next.setValue(nil, forHTTPHeaderField: "Authorization")
-        next.setValue(nil, forHTTPHeaderField: "Cookie")
+      if dropCredentials {
+        for name in wearCredentialHeaders { next.setValue(nil, forHTTPHeaderField: name) }
       }
       completionHandler(next)
-    } else {
-      violation = "redirect has no URL"
-      completionHandler(nil)
     }
   }
 }
@@ -720,12 +707,22 @@ final class WearRuntime {
     else { return }
     // Read on the JS queue, where the request was made: the answer is for this script only.
     let generation = self.generation
-    // A URL that Foundation cannot parse rejects the fetch, like one the policy refuses.
-    guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {
+    // The form of the text first: a parser could read another host from it
+    // than the connection reaches. A URL that Foundation cannot parse rejects
+    // the fetch, like one the policy refuses.
+    guard let urlString = spec["url"] as? String else {
       fetchDone(id, 0, "", "invalid URL", generation: generation)
       return
     }
-    if let reason = wearNetworkViolation(url) {
+    if let reason = wearUrlFormViolation(urlString) {
+      fetchDone(id, 0, "", "blocked by network policy: \(reason)", generation: generation)
+      return
+    }
+    guard let url = URL(string: urlString) else {
+      fetchDone(id, 0, "", "invalid URL", generation: generation)
+      return
+    }
+    if let reason = wearNetworkViolation(url, debug: wearDebugBuild, allow: WearGenerated.networkAllow) {
       fetchDone(id, 0, "", "blocked by network policy: \(reason)", generation: generation)
       return
     }
@@ -746,11 +743,10 @@ final class WearRuntime {
     let delegate = WearFetchDelegate(origin: url) { [weak self] status, body, error in
       self?.fetchDone(id, status, body, error, generation: generation)
     }
-    // A request fails after 30 seconds without an answer or data, as on Wear OS.
-    let configuration = URLSessionConfiguration.default
-    configuration.timeoutIntervalForRequest = wearFetchTimeoutSeconds
+    // No cookies or cache kept between requests, and a request fails after 30
+    // seconds without an answer or data, as on Wear OS (wearFetchConfiguration).
     request.timeoutInterval = wearFetchTimeoutSeconds
-    let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    let session = URLSession(configuration: wearFetchConfiguration(), delegate: delegate, delegateQueue: nil)
     session.dataTask(with: request).resume()
     session.finishTasksAndInvalidate()
   }

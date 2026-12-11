@@ -88,8 +88,10 @@ describe('the kind of a fetch failure', () => {
     const kotlin = native('wearos/main/WearRuntime.kt')
     for (const source of [swift, kotlin]) {
       expect(source).toContain('"blocked by network policy: ')
-      expect(source).toContain('"too many redirects"')
     }
+    // The redirect step is the policy's.
+    expect(native('watchos/Sources/WearPolicy.swift')).toContain('.refuse("too many redirects")')
+    expect(native('wearos/main/WearPolicy.kt')).toContain('return "too many redirects"')
     expect(swift).toContain('fetchDone(id, 0, "", "invalid URL", generation: generation)')
     expect(native('watchos/Sources/WearPolicy.swift')).toContain(
       'return "response body exceeds the \\(size) fetch limit"',

@@ -31,27 +31,131 @@ final class WearPolicyTests: XCTestCase {
       [642.5, 643.5, 644.5])
   }
 
-  func testAnEmptyAllowListAllowsEveryHost() {
-    XCTAssertTrue(wearHostAllowed("anything.test", []))
+  /// The cases every shell and the preview are tested with (native/shared/network-policy-cases.json).
+  private let cases: [String: Any] = {
+    let text = __WEAR_TOKEN_NETWORK_POLICY_CASES__
+    return try! JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
+  }()
+
+  private func list(_ key: String) -> [[String: Any]] {
+    cases[key] as! [[String: Any]]
   }
 
-  func testExactEntriesMatchOnlyExactly() {
-    XCTAssertTrue(wearHostAllowed("api.example.com", ["api.example.com"]))
-    XCTAssertFalse(wearHostAllowed("x.api.example.com", ["api.example.com"]))
-    XCTAssertFalse(wearHostAllowed("example.com", ["api.example.com"]))
+  /// A reason of a case: text, or nil for JSON null.
+  private func reason(_ value: Any?) -> String? {
+    value as? String
   }
 
-  func testWildcardsMatchSubdomainsButNotTheBareDomainOrLookalikes() {
-    let allow = ["*.example.com"]
-    XCTAssertTrue(wearHostAllowed("a.example.com", allow))
-    XCTAssertTrue(wearHostAllowed("a.b.example.com", allow))
-    XCTAssertFalse(wearHostAllowed("example.com", allow))
-    XCTAssertFalse(wearHostAllowed("evilexample.com", allow))
-    XCTAssertFalse(wearHostAllowed("example.com.evil.test", allow))
+  func testHostsMatchTheAllowListAsInEveryShell() {
+    for item in list("hosts") {
+      let host = item["host"] as! String
+      let allow = item["allow"] as! [String]
+      XCTAssertEqual(wearHostAllowed(host, allow), item["allowed"] as! Bool, "\(host) with \(allow)")
+    }
   }
 
-  func testCaseAndATrailingDotAreIgnored() {
-    XCTAssertTrue(wearHostAllowed("API.Example.com.", ["api.example.com"]))
+  func testABackslashOrAUserNameBeforeThePathIsRefusedFromTheText() {
+    for item in list("forms") {
+      let text = item["text"] as! String
+      XCTAssertEqual(wearUrlFormViolation(text), reason(item["reason"]), text)
+    }
+  }
+
+  /// What the fetch path refuses before connecting: the form of the text, then the parsed URL.
+  private func requestViolation(_ text: String, debug: Bool, allow: [String]) -> String? {
+    if let reason = wearUrlFormViolation(text) { return reason }
+    guard let url = URL(string: text) else { return "invalid URL" }
+    return wearNetworkViolation(url, debug: debug, allow: allow)
+  }
+
+  func testAReleaseBuildReachesHttpsOnlyAndADebugBuildAlsoLoopback() {
+    for item in list("urls") {
+      let url = item["url"] as! String
+      let allow = item["allow"] as! [String]
+      XCTAssertEqual(requestViolation(url, debug: false, allow: allow), reason(item["release"]), "\(url) in a release build")
+      XCTAssertEqual(requestViolation(url, debug: true, allow: allow), reason(item["debug"]), "\(url) in a debug build")
+    }
+  }
+
+  func testCredentialsStopAtARedirectThatLeavesTheOrigin() {
+    XCTAssertEqual(wearCredentialHeaders, ["Authorization", "Cookie", "Proxy-Authorization"])
+    for item in list("redirects") {
+      let from = URL(string: item["from"] as! String)!
+      let location = item["location"] as! String
+      let leaves = item["leavesOrigin"] as! Bool
+      var redirects = WearRedirects(origin: from)
+      let target = URL(string: location, relativeTo: from)!.absoluteURL
+      XCTAssertEqual(
+        redirects.follow(location: location, to: target, debug: true, allow: []), .follow(dropCredentials: leaves), location)
+      XCTAssertEqual(redirects.dropsCredentials, leaves, location)
+    }
+  }
+
+  func testARedirectBackToTheOriginStillSendsNoCredentials() {
+    var redirects = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
+    let cdn = URL(string: "https://cdn.example.com/b")!
+    let back = URL(string: "https://api.example.com/c")!
+    XCTAssertEqual(redirects.follow(location: nil, to: cdn, debug: false, allow: []), .follow(dropCredentials: true))
+    XCTAssertEqual(redirects.follow(location: nil, to: back, debug: false, allow: []), .follow(dropCredentials: true))
+    XCTAssertEqual(redirects.count, 2)
+  }
+
+  func testAtMostFiveRedirectsAreFollowed() {
+    XCTAssertEqual(wearMaxRedirects, 5)
+    var redirects = WearRedirects(origin: URL(string: "https://a.test/")!)
+    let next = URL(string: "https://a.test/next")!
+    for _ in 0..<wearMaxRedirects {
+      XCTAssertEqual(redirects.follow(location: "/next", to: next, debug: false, allow: []), .follow(dropCredentials: false))
+    }
+    XCTAssertEqual(redirects.follow(location: "/next", to: next, debug: false, allow: []), .refuse("too many redirects"))
+  }
+
+  func testEveryRedirectTargetPassesThePolicyFirst() {
+    let allow = ["api.example.com"]
+    func step(_ location: String, debug: Bool = false) -> WearRedirectStep {
+      var redirects = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
+      let base = URL(string: "https://api.example.com/a")!
+      let target = URL(string: location, relativeTo: base)?.absoluteURL ?? base
+      return redirects.follow(location: location, to: target, debug: debug, allow: allow)
+    }
+    XCTAssertEqual(step("https://evil.test/"), .refuse("blocked by network policy: host evil.test is not in network.allow"))
+    XCTAssertEqual(step("http://api.example.com/"), .refuse("blocked by network policy: only https URLs are allowed"))
+    XCTAssertEqual(step("http://localhost/"), .refuse("blocked by network policy: only https URLs are allowed"))
+    XCTAssertEqual(step("http://localhost/", debug: true), .follow(dropCredentials: true))
+    XCTAssertEqual(step("https://u@api.example.com/"), .refuse("blocked by network policy: URL has a user name or password"))
+    // The Location header is read as text, whatever URL the session made of it.
+    var redirects = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
+    XCTAssertEqual(
+      redirects.follow(
+        location: "//evil.test\\@api.example.com/", to: URL(string: "https://api.example.com/b")!, debug: false, allow: allow),
+      .refuse("blocked by network policy: URL has a backslash before its path"))
+    XCTAssertEqual(redirects.count, 0)
+  }
+
+  func testAFetchSessionKeepsNoCookiesNoCacheAndNoCredentials() {
+    let configuration = wearFetchConfiguration()
+    XCTAssertNil(configuration.httpCookieStorage)
+    XCTAssertFalse(configuration.httpShouldSetCookies)
+    XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
+    XCTAssertNil(configuration.urlCache)
+    XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+    XCTAssertNil(configuration.urlCredentialStorage)
+    XCTAssertEqual(configuration.timeoutIntervalForRequest, wearFetchTimeoutSeconds)
+    XCTAssertEqual(wearFetchTimeoutSeconds, 30)
+  }
+
+  func testTheRawLocationOfARedirectIsChecked() {
+    let response = HTTPURLResponse(
+      url: URL(string: "https://api.example.com/a")!, statusCode: 302, httpVersion: nil,
+      headerFields: ["Location": "https://a.example.com\\@b.example.com/"])!
+    let target = wearRedirectTarget(response)
+    XCTAssertEqual(target, "https://a.example.com\\@b.example.com/")
+    var redirects = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
+    XCTAssertEqual(
+      redirects.follow(location: target, to: URL(string: "https://b.example.com/")!, debug: false, allow: []),
+      .refuse("blocked by network policy: URL has a backslash before its path"))
+    XCTAssertNil(wearRedirectTarget(HTTPURLResponse(
+      url: URL(string: "https://api.example.com/a")!, statusCode: 302, httpVersion: nil, headerFields: [:])!))
   }
 
   func testABodyWithinTheLimitIsKept() {
@@ -141,22 +245,6 @@ final class WearPolicyTests: XCTestCase {
     wait(for: [ran], timeout: 5)
     executor.sync {}
     XCTAssertEqual(log, ["now", "sooner", "later"])
-  }
-
-  func testRedirectsAreCountedAndCredentialsStopAtAnotherHost() {
-    var same = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
-    XCTAssertTrue(same.follow(to: URL(string: "https://API.example.com/b")!))
-    XCTAssertFalse(same.dropsCredentials)
-    var other = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
-    XCTAssertTrue(other.follow(to: URL(string: "https://cdn.example.com/b")!))
-    XCTAssertTrue(other.dropsCredentials)
-    XCTAssertTrue(other.follow(to: URL(string: "https://api.example.com/c")!))
-    XCTAssertTrue(other.dropsCredentials)
-    var many = WearRedirects(origin: URL(string: "https://a.test/")!)
-    for _ in 0..<wearMaxRedirects { XCTAssertTrue(many.follow(to: URL(string: "https://a.test/")!)) }
-    XCTAssertFalse(many.follow(to: URL(string: "https://a.test/")!))
-    XCTAssertEqual(wearMaxRedirects, 5)
-    XCTAssertEqual(wearFetchTimeoutSeconds, 30)
   }
 
   func testAPictureIsDecodedAtMostAsWideAsTheScreen() {

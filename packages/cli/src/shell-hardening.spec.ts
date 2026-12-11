@@ -61,7 +61,7 @@ describe('fetch on watchOS', () => {
 
   it('rejects a URL that Foundation cannot parse instead of leaving the promise open', () => {
     expect(swift).toContain(
-      'guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {\n      fetchDone(id, 0, "", "invalid URL", generation: generation)\n      return',
+      'guard let url = URL(string: urlString) else {\n      fetchDone(id, 0, "", "invalid URL", generation: generation)\n      return',
     )
     // fetchDone answers through __wearFetchDone with values, for the same script only.
     expect(swift).toContain(
@@ -79,13 +79,13 @@ describe('fetch on watchOS', () => {
     }
   })
 
-  it('times out after 30 seconds, follows five redirects and drops credentials at another host', () => {
-    expect(swift).toContain('configuration.timeoutIntervalForRequest = wearFetchTimeoutSeconds')
+  it('times out after 30 seconds through the session configuration of the policy', () => {
+    // The configuration, the redirect count and the credential headers are
+    // tested as behaviour by WearPolicyTests.swift.
+    expect(swift).toContain(
+      'URLSession(configuration: wearFetchConfiguration(), delegate: delegate',
+    )
     expect(swift).toContain('request.timeoutInterval = wearFetchTimeoutSeconds')
-    expect(swift).toContain('guard redirects.follow(to: url) else {')
-    expect(swift).toContain('done(0, "", "too many redirects")')
-    expect(swift).toContain('next.setValue(nil, forHTTPHeaderField: "Authorization")')
-    expect(swift).toContain('next.setValue(nil, forHTTPHeaderField: "Cookie")')
   })
 })
 
