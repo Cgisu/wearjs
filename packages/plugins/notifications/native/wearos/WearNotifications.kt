@@ -173,15 +173,20 @@ object WearNotificationActions {
    * activity is exported, so another app can start it) and is ignored.
    */
   fun record(context: Context, intent: Intent?) {
-    val id = intent?.getStringExtra(WearNotificationKeys.EXTRA_ID) ?: return
-    val actionId = intent.getStringExtra(WearNotificationKeys.EXTRA_ACTION)
-    val presented = intent.getStringExtra(WearNotificationKeys.EXTRA_SECRET)
-    val rawData = intent.getStringExtra(WearNotificationKeys.EXTRA_DATA)
-    // Read once: the same intent is never recorded twice.
-    intent.removeExtra(WearNotificationKeys.EXTRA_ID)
-    intent.removeExtra(WearNotificationKeys.EXTRA_ACTION)
-    intent.removeExtra(WearNotificationKeys.EXTRA_DATA)
-    intent.removeExtra(WearNotificationKeys.EXTRA_SECRET)
+    if (intent == null) return
+    // Read once: the same intent is never recorded twice. An intent whose
+    // extras cannot be read is ignored (WearOpen.takeStringExtras).
+    val extras = WearOpen.takeStringExtras(
+      intent,
+      WearNotificationKeys.EXTRA_ID,
+      WearNotificationKeys.EXTRA_ACTION,
+      WearNotificationKeys.EXTRA_SECRET,
+      WearNotificationKeys.EXTRA_DATA,
+    ) ?: return
+    val id = extras[0] ?: return
+    val actionId = extras[1]
+    val presented = extras[2]
+    val rawData = extras[3]
     if (actionId == null) return
     if (!WearOpen.secretMatches(WearNotificationSystem.secret(context), presented)) {
       android.util.Log.w("wear", "ignored a notification choice that no notification of this app made")

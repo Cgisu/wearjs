@@ -41,6 +41,8 @@ describe('the all-capabilities fixture of CI', () => {
     const config = loadConfig(FIXTURE)
     expect(config.capabilities).toEqual(ALL)
     expect(config.network?.allow?.length).toBeGreaterThan(0)
+    // The links of a scheme, so WearLinks.kt and its tests are compiled and run.
+    expect(config.links?.schemes?.length).toBeGreaterThan(0)
   })
 
   it('generates each shell, with a google-services.json for the app id and no real key', () => {
@@ -325,7 +327,7 @@ describe('links of the app schemes on Wear OS', () => {
 
   it('read a VIEW intent by its URL alone, never by the request extras', () => {
     const view = open.indexOf('if (intent.action == Intent.ACTION_VIEW) {')
-    const extras = open.indexOf('intent.getStringExtra(EXTRA_REQUEST)')
+    const extras = open.indexOf('readRequest(intent::getStringExtra, intent::removeExtra, fresh)')
     expect(view).toBeGreaterThan(0)
     expect(view).toBeLessThan(extras)
     expect(open.slice(view, extras)).toContain(

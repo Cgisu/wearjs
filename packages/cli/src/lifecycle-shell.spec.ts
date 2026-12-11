@@ -685,11 +685,18 @@ describe('open requests', () => {
 
   it('reads the request of an intent once, with the secret, and holds it for the new runtime', () => {
     const holder = wearOpenKt('com.example.a')
-    const read = between(holder, 'fun read(', 'fun secret(')
-    const removed = read.indexOf('intent.removeExtra(EXTRA_REQUEST)')
+    // WearOpenTest runs readRequest and takeStringExtras on the JVM.
+    expect(between(holder, 'fun read(', 'fun readRequest(')).toContain(
+      'readRequest(intent::getStringExtra, intent::removeExtra, fresh) { secret(context) }',
+    )
+    const read = between(holder, 'fun readRequest(', 'fun takeStringExtras(')
+    const removed = read.indexOf(
+      'takeStringExtras(listOf(EXTRA_REQUEST, EXTRA_SECRET), get, remove) ?: return',
+    )
     expect(removed).toBeGreaterThan(-1)
+    expect(holder).toContain('    for (name in names) remove(name)\n    return values')
     expect(removed).toBeLessThan(read.indexOf('if (!fresh) return'))
-    expect(read.indexOf('secretMatches(secret(context), presented)')).toBeLessThan(
+    expect(read.indexOf('secretMatches(secret(), presented)')).toBeLessThan(
       read.indexOf('submitRaw(text)'),
     )
     expect(kotlin).toContain(

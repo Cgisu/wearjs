@@ -237,7 +237,7 @@ jobs:
             $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui \
             $GITHUB_WORKSPACE/packages/plugins/*
           # Every capability, the usage descriptions and session texts, network.allow,
-          # and a google-services.json of a project that does not exist.
+          # links.schemes, and a google-services.json of a project that does not exist.
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/wear.config.json .
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/google-services.json .
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos

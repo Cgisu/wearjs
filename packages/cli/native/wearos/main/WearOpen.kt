@@ -184,17 +184,47 @@ object WearOpen {
       return
     }
 //#wear end
-    val text = intent.getStringExtra(EXTRA_REQUEST) ?: return
-    val presented = intent.getStringExtra(EXTRA_SECRET)
+    readRequest(intent::getStringExtra, intent::removeExtra, fresh) { secret(context) }
+  }
+
+  /**
+   * The request extras of an intent, read through [get] and removed through
+   * [remove]: submitted when the intent is [fresh] and carries this install's
+   * [secret]. The JVM tests run it without an Intent.
+   */
+  internal fun readRequest(get: (String) -> String?, remove: (String) -> Unit, fresh: Boolean, secret: () -> String?) {
     // Read once: the same intent is never submitted twice.
-    intent.removeExtra(EXTRA_REQUEST)
-    intent.removeExtra(EXTRA_SECRET)
+    val extras = takeStringExtras(listOf(EXTRA_REQUEST, EXTRA_SECRET), get, remove) ?: return
+    val text = extras[0] ?: return
+    val presented = extras[1]
     if (!fresh) return
-    if (!secretMatches(secret(context), presented)) {
+    if (!secretMatches(secret(), presented)) {
       log("ignored an open request that no part of this app made")
       return
     }
     submitRaw(text)
+  }
+
+  /** The string extras [names] of [intent], each removed once read; see the other overload. */
+  fun takeStringExtras(intent: Intent, vararg names: String): List<String?>? =
+    takeStringExtras(names.asList(), intent::getStringExtra, intent::removeExtra)
+
+  /**
+   * The values of the string extras [names], read through [get] and then
+   * removed through [remove]; null when reading them throws. Such an intent
+   * is ignored, and the log names the error's class, never what the intent
+   * carried. A Parcelable of a class this app does not have can make the
+   * read throw.
+   */
+  fun takeStringExtras(names: List<String>, get: (String) -> String?, remove: (String) -> Unit): List<String?>? {
+    val values = try {
+      names.map(get)
+    } catch (error: RuntimeException) {
+      log("ignored an intent whose extras could not be read (" + error.javaClass.simpleName + ")")
+      return null
+    }
+    for (name in names) remove(name)
+    return values
   }
 
   /**

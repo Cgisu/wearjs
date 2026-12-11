@@ -30,5 +30,6 @@
     "signIn": true,
     "attestation": true
   },
-  "network": { "allow": ["api.example.com", "*.example.org"] }
+  "network": { "allow": ["api.example.com", "*.example.org"] },
+  "links": { "schemes": ["ciwatch"] }
 }

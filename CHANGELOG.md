@@ -3087,6 +3087,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Security
 
+- A Wear OS app ignores an intent for its activity whose extras throw when
+  they are read, where reading the open request or a notification choice
+  let the error through before. The log line names the error's class and
+  none of the content. A Parcelable of a class the app does not have can
+  make the read throw.
 - The development channel of a debug build stops for the rest of the process
   after eight failed requests in a row (about a minute) or when the dev server
   answers that it no longer knows the app's session, where it retried without
