@@ -48,6 +48,15 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
+      - name: Compare the engines with their upstream releases
+        # The comparison engine-currency.yml runs weekly, on the tagged commit:
+        # it fails when the vendored QuickJS is behind the latest release on
+        # bellard.org or a record disagrees (exit 1), and when an upstream
+        # source cannot be read (exit 2), so the release stops when the engine
+        # records are behind upstream or an upstream source cannot be read.
+        # The script needs no installed packages.
+        run: node packages/cli/scripts/engine-currency.mjs
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

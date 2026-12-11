@@ -1,0 +1,147 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { parse } from 'yaml'
+
+/**
+ * The security steps of the repository's workflows (SECURITY.md, controls 6
+ * and 7), read from the parsed files: the dependency audit and the engine
+ * checks run as written, with nothing that turns their failure into a pass,
+ * the release publishes with provenance after the online engine check, and
+ * only the publishing job may request an OIDC token.
+ */
+
+interface Step {
+  name?: string
+  run?: string
+  uses?: string
+  if?: unknown
+  'continue-on-error'?: unknown
+}
+
+interface Job {
+  permissions?: Record<string, string> | string
+  steps?: Step[]
+  uses?: string
+  needs?: string | string[]
+  if?: unknown
+  'continue-on-error'?: unknown
+}
+
+interface Workflow {
+  on: Record<string, unknown>
+  permissions?: Record<string, string> | string
+  jobs: Record<string, Job>
+}
+
+const WORKFLOWS = path.resolve(__dirname, '../../../.github/workflows')
+
+const read = (name: string): Workflow =>
+  parse(fs.readFileSync(path.join(WORKFLOWS, name), 'utf8')) as Workflow
+
+const workflows: Record<string, Workflow> = Object.fromEntries(
+  fs
+    .readdirSync(WORKFLOWS)
+    .filter(file => /\.ya?ml$/.test(file))
+    .sort()
+    .map(file => [file, read(file)]),
+)
+
+/** The one step of a job whose `run` is exactly this command. */
+const stepRunning = (job: Job, command: string): { step: Step; index: number } => {
+  const steps = job.steps ?? []
+  const found = steps.flatMap((step, index) => (step.run === command ? [{ step, index }] : []))
+  expect(found).toHaveLength(1)
+  return found[0]
+}
+
+/** A step or a job that cannot be skipped and whose failure fails the run. */
+const expectBinding = (item: Step | Job): void => {
+  expect(item.if).toBeUndefined()
+  expect(item['continue-on-error']).toBeUndefined()
+}
+
+const CURRENCY = 'node packages/cli/scripts/engine-currency.mjs'
+
+describe('the workflows', () => {
+  it('are the CI, the weekly engine comparison and the release', () => {
+    expect(Object.keys(workflows)).toEqual(['ci.yml', 'engine-currency.yml', 'release.yml'])
+  })
+
+  it('grant read access to the contents at the top, and nothing at the top of the release', () => {
+    expect(workflows['ci.yml'].permissions).toEqual({ contents: 'read' })
+    expect(workflows['engine-currency.yml'].permissions).toEqual({ contents: 'read' })
+    expect(workflows['release.yml'].permissions).toEqual({})
+  })
+
+  it('let only the publishing job request an OIDC token', () => {
+    const withToken = Object.entries(workflows).flatMap(([file, workflow]) => [
+      ...(typeof workflow.permissions === 'object' && 'id-token' in workflow.permissions
+        ? [`${file} (top level)`]
+        : []),
+      ...Object.entries(workflow.jobs)
+        .filter(([, job]) => typeof job.permissions === 'object' && 'id-token' in job.permissions)
+        .map(([name]) => `${file} ${name}`),
+    ])
+    expect(withToken).toEqual(['release.yml publish'])
+    // A job's own permissions only read: `write-all`, or any write scope,
+    // would grant `id-token: write` and more without naming it.
+    const writing = Object.entries(workflows).flatMap(([file, workflow]) =>
+      Object.entries(workflow.jobs)
+        .filter(([name]) => !(file === 'release.yml' && name === 'publish'))
+        .filter(
+          ([, job]) =>
+            job.permissions !== undefined &&
+            (typeof job.permissions !== 'object' ||
+              Object.values(job.permissions).some(level => level !== 'read' && level !== 'none')),
+        )
+        .map(([name]) => `${file} ${name}`),
+    )
+    expect(writing).toEqual([])
+    expect(workflows['release.yml'].jobs.publish.permissions).toEqual({
+      contents: 'read',
+      'id-token': 'write',
+    })
+    // Every job states its permissions; the called CI workflow reads the contents only.
+    for (const job of Object.values(workflows['release.yml'].jobs)) {
+      expect(job.permissions).toBeDefined()
+    }
+    expect(workflows['release.yml'].jobs.ci.permissions).toEqual({ contents: 'read' })
+  })
+
+  it('fail a CI run on a known vulnerability of a production dependency, and on engine records that disagree', () => {
+    const lane = workflows['ci.yml'].jobs.test
+    expectBinding(lane)
+    for (const command of ['pnpm audit --prod', `${CURRENCY} --offline`]) {
+      expectBinding(stepRunning(lane, command).step)
+    }
+  })
+
+  it('compare the engines with their upstream releases weekly', () => {
+    const workflow = workflows['engine-currency.yml']
+    expect(workflow.on).toHaveProperty('schedule')
+    const check = workflow.jobs.check
+    expectBinding(check)
+    expectBinding(stepRunning(check, CURRENCY).step)
+  })
+
+  it('publish after the whole CI and the online engine comparison, with provenance', () => {
+    const release = workflows['release.yml']
+    expect(release.on).toEqual({ push: { tags: ['v*'] } })
+    expect(release.jobs.ci.uses).toBe('./.github/workflows/ci.yml')
+    const publish = release.jobs.publish
+    expect(publish.needs).toBe('ci')
+    expectBinding(publish)
+    for (const step of publish.steps ?? []) expectBinding(step)
+
+    const currency = stepRunning(publish, CURRENCY)
+    const publishing = (publish.steps ?? []).flatMap((step, index) =>
+      /\bpublish\b/.test(step.run ?? '') ? [{ step, index }] : [],
+    )
+    expect(publishing).toHaveLength(1)
+    expect(currency.index).toBeLessThan(publishing[0].index)
+    expect(publishing[0].step.run).toMatch(/^pnpm -r --filter '\.\/packages\/\*\*' publish /)
+    expect(publishing[0].step.run?.split(/\s+/)).toContain('--provenance')
+    // The online comparison, not the records alone.
+    expect((publish.steps ?? []).some(step => /--offline/.test(step.run ?? ''))).toBe(false)
+  })
+})

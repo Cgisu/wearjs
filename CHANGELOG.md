@@ -3155,6 +3155,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   project and fails when any file of it holds text of the development
   channel, or when the Release watch app's `Info.plist` has an App Transport
   Security exception; the debug artifact must hold all of that text.
+- The release workflow runs `engine-currency.mjs` against the upstream
+  releases on the tagged commit before it publishes, and stops when the
+  vendored QuickJS is behind, a record disagrees, or an upstream source
+  cannot be read.
 
 ## [0.1.0-alpha.1] - 2026-07-05
 
