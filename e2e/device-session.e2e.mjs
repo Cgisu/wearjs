@@ -12,9 +12,11 @@ import {
   clickPreview,
   clickTab,
   clickTreeRow,
+  waitForHistoryLine,
   panelText,
   previewText,
   previewTitle,
+  sendOpenRequest,
   treeText,
 } from './lib/inspector.mjs'
 
@@ -191,6 +193,48 @@ await runSuite('device sessions', async suite => {
       )
       if (command.screenId !== 'e2e-screen' || command.params?.n !== 1)
         throw new Error(`unexpected command ${JSON.stringify(command)}`)
+    },
+  )
+
+  await suite.step(
+    "the inspector's Open request form reaches the device, and the device's outcome is shown",
+    async () => {
+      await clickTab(page, 'Navigation')
+      await page.waitFor(
+        () =>
+          sendOpenRequest(page, {
+            route: 'e2e-open',
+            params: '{"n": 2}',
+            detail: '{"note": "e2e"}',
+          }),
+        'the Open request form in the Navigation panel',
+      )
+      const command = await device.waitForCommand(
+        c => c.type === 'navigate' && c.screenId === 'e2e-open',
+        'the open request at the device as a navigate command',
+      )
+      if (
+        command.params?.n !== 2 ||
+        command.open?.source !== 'devtools' ||
+        command.open?.detail?.note !== 'e2e'
+      )
+        throw new Error(`the command lost a field of the request: ${JSON.stringify(command)}`)
+      // The device's app answers as a guard that refused the screen would.
+      await device.postEvents([
+        {
+          type: 'navigation',
+          at: Date.now(),
+          stack: [{ screenId: 'home', params: {} }],
+          reason: 'blocked',
+          open: { source: 'devtools', route: 'e2e-open', outcome: 'refused' },
+        },
+      ])
+      await waitForHistoryLine(
+        page,
+        /Refused home open request from devtools for e2e-open/,
+        'the newest history line to read "Refused … open request from devtools for e2e-open"',
+      )
+      await clickTab(page, 'Tree')
     },
   )
 

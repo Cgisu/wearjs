@@ -30,12 +30,33 @@ const EXAMPLES = {
 }
 
 /**
+ * The source of the workouts example with `open` on its detail screen, so an
+ * open request can reach it (`{ workout: '<id>' }`). Throws when the example
+ * no longer has the text the edit replaces.
+ */
+export function openOnDetail(source) {
+  const edits = [
+    [
+      '    detail: ({ params, back }) => {',
+      "    detail: { open: raw => (typeof raw.workout === 'string' ? { workout: raw.workout } : undefined), render: ({ params, back }) => {",
+    ],
+    ['      })\n    },\n  },\n})\n\napp.start()', '      })\n    } },\n  },\n})\n\napp.start()'],
+  ]
+  return edits.reduce((text, [from, to]) => {
+    if (!text.includes(from)) throw new Error(`the workouts example has no "${from.trim()}"`)
+    return text.replace(from, to)
+  }, source)
+}
+
+/**
  * Copy an example (`examples/workouts` unless `example` names another) into
  * the OS temp directory and make the workspace packages resolvable from it
  * with symlinks (their built `dist` is what the bundler reads). Edits made by
- * a check stay in the copy.
+ * a check stay in the copy. `links` adds workspace packages the example does
+ * not import, for a check that edits the app to use them
+ * (`{ 'plugin-notifications': 'packages/plugins/notifications' }`).
  */
-export function createProject({ example = 'workouts' } = {}) {
+export function createProject({ example = 'workouts', links = {} } = {}) {
   const spec = EXAMPLES[example]
   if (!spec) throw new Error(`No example named "${example}" (${Object.keys(EXAMPLES).join(', ')})`)
   requireBuilt()
@@ -46,7 +67,7 @@ export function createProject({ example = 'workouts' } = {}) {
   })
   const scope = path.join(dir, 'node_modules', '@wearjs')
   fs.mkdirSync(scope, { recursive: true })
-  for (const [name, from] of Object.entries(spec.links)) {
+  for (const [name, from] of Object.entries({ ...spec.links, ...links })) {
     fs.symlinkSync(path.join(repoRoot, from), path.join(scope, name), 'dir')
   }
   const appFile = path.join(dir, spec.entry)

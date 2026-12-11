@@ -230,6 +230,8 @@ export function createDeviceClient({
       ]),
     /** Post a new render (for example an invalid payload) as the device. */
     postRender: render,
+    /** Post developer-tools events as the device's app does (a `navigation` event, for one). */
+    postEvents: events => post(events),
     waitForCommand: (predicate, description, timeout = 10000) =>
       waitFor(() => commands.find(predicate), description, { timeout }),
     /** Wait for a reload instruction to be fetched and acted on (the device said hello again). */

@@ -807,6 +807,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
     holder. An app whose host has no open requests of its own (the preview
     page, a test's host on Node) takes them from there; release bundles
     leave it out.
+  - Inspector: the Navigation panel has an Open request form beside
+    Navigate (route, params JSON, detail JSON). It sends `navigate` with
+    `open`, so the app runs the request as one from the developer tools
+    while it runs (the screen's `open`, `onOpen` and the guard). The
+    browser checks cover the form in the dev page and in the Chrome panel,
+    and the command reaching a device session; the editor's preview frames
+    the same page. A history line whose event carries `open` shows the outcome
+    (Opened, Replaced, Unchanged, Ignored, Refused or Dropped) and names
+    the request's source and route; a refused or dropped request is marked
+    as a blocked navigation is, and an outcome the inspector does not know
+    is shown as it came. The session keeps the field on its navigation
+    entries. The model exports `openRequestCommand` and
+    `describeOpenOutcome`. A cold start from the inspector is not offered;
+    `t.relaunch({ open })` covers it.
   - The release bundle of the starter grows by about 2.9 kB (1.1 kB gzip)
     in stage 1; its stage 1 size limit is set again from the new size
     (34,400 bytes). A release bundle prints the number of the reason a

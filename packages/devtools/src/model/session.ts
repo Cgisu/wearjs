@@ -28,6 +28,7 @@ import type {
   ConsoleLevel,
   DisplayModel,
   ConsoleState,
+  NavigationOpenEntry,
   NavigationState,
   PerformanceStats,
   RenderSummary,
@@ -58,6 +59,19 @@ const num = (value: unknown, fallback = 0): number =>
 
 const str = (value: unknown, fallback = ''): string =>
   typeof value === 'string' ? value : fallback
+
+/** The `open` field of a navigation event, read defensively; undefined when it is not an object. */
+const openOf = (value: unknown): NavigationOpenEntry | undefined => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+  const open = value as Record<string, unknown>
+  return {
+    source: str(open.source, '?'),
+    ...(typeof open.route === 'string' ? { route: open.route } : {}),
+    outcome: str(open.outcome, 'unknown'),
+  }
+}
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
@@ -345,11 +359,18 @@ export function createSession(options: SessionOptions = {}): Session {
       screenId: str(frame?.screenId),
       params: frame?.params,
     }))
+    const open = openOf(event.open)
     const navigation: NavigationState = {
       stack,
       history: append(
         snapshot.navigation.history,
-        { id: ++nextId, stack, reason: str(event.reason, 'unknown'), at: event.at },
+        {
+          id: ++nextId,
+          stack,
+          reason: str(event.reason, 'unknown'),
+          at: event.at,
+          ...(open === undefined ? {} : { open }),
+        },
         limits.navigation,
       ),
     }

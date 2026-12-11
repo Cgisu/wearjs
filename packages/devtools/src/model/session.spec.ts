@@ -340,6 +340,29 @@ describe('navigation', () => {
     expect(navigation.stack.map(frame => frame.screenId)).toEqual(['home'])
     expect(navigation.history.map(entry => entry.reason)).toEqual(['push', 'back'])
   })
+
+  it('keeps the open request an event reports, and reads it defensively', () => {
+    const session = createSession()
+    const nav = (open: unknown, at: number): DevtoolsEvent =>
+      ({
+        type: 'navigation',
+        stack: [{ screenId: 'home', params: {} }],
+        reason: 'snapshot',
+        at,
+        open,
+      }) as DevtoolsEvent
+    session.push(nav({ source: 'devtools', route: 'details', outcome: 'dropped' }, 1))
+    session.push(nav({ outcome: 'ignored', route: 7 }, 2))
+    session.push(nav('opened', 3))
+    session.push(nav(undefined, 4))
+    expect(session.snapshot.navigation.history.map(entry => entry.open)).toEqual([
+      { source: 'devtools', route: 'details', outcome: 'dropped' },
+      { source: '?', outcome: 'ignored' },
+      undefined,
+      undefined,
+    ])
+    expect('open' in session.snapshot.navigation.history[3]).toBe(false)
+  })
 })
 
 describe('state', () => {

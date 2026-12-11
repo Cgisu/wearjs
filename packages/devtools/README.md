@@ -141,7 +141,7 @@ The tabs, in order: Tree, State, Navigation, Bridge, Requests, Console, Performa
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Tree        | The outline of the latest render with a filter and warning marks, schema details for a node                                            | `dispatchAction` for a node's handler                                                                             |
 | State       | App state and each named store as a value tree, changed keys, a timeline with diffs                                                    | `setState` / `patchStore` (edit a leaf, restore a snapshot)                                                       |
-| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)                                            | `back`, `navigate` (screen id and JSON params)                                                                    |
+| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out) and the outcome of each open request       | `back`, `navigate` (screen id and JSON params), `navigate` with `open` (route, JSON params, JSON detail)          |
 | Bridge      | Plugin calls (filtered by plugin, text and failure code, arguments, result), native events, slow calls, presets, answers to calls      | `emitPluginEvent` (presets, sequences, custom events), `setPluginAnswer`, `clearPluginAnswers`, `requestFailures` |
 | Requests    | The app's `fetch` calls (filtered by kind and text): status, sizes, duration, refusals of the network policy, request headers and body | none                                                                                                              |
 | Console     | Log and error entries, with stacks                                                                                                     | none                                                                                                              |
@@ -192,7 +192,7 @@ session, the latest snapshot, the adapter, `send` and the thresholds. Pass
 
 The model also holds every computation the panels use, so it is tested in Node:
 `flattenValue` (rows of a value tree, with caps on children and depth),
-`diffState`, `smallestPartial`, `parseLeafInput`, `navigateCommand`,
+`diffState`, `smallestPartial`, `parseLeafInput`, `navigateCommand`, `openRequestCommand`,
 `emitEventCommand`, `filterCalls`, `isSlowPending`, `slowestCalls`, `filterRequests`,
 `performanceWarnings`, `renderChart`, and for the sensor presets
 `SENSOR_PRESETS`, `presetGroups` (order and marks from the capabilities and

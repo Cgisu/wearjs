@@ -1,10 +1,12 @@
 import {
   canGoBack,
+  describeOpenOutcome,
   describeReason,
   formatStackPath,
   knownScreenIds,
   navigateCommand,
   navigationLines,
+  openRequestCommand,
 } from './navigation'
 import type { NavigationEntry, RenderSummary } from './types'
 
@@ -98,5 +100,103 @@ describe('navigateCommand', () => {
     })
     expect(navigateCommand('details', '[1]').ok).toBe(false)
     expect(navigateCommand('details', '{id}').ok).toBe(false)
+  })
+})
+
+describe('openRequestCommand', () => {
+  it('requires a route', () => {
+    expect(openRequestCommand(' ', '', '')).toEqual({
+      ok: false,
+      message: 'Enter a route: the id of a screen that declares open.',
+    })
+  })
+
+  it('sends navigate with open from the developer tools', () => {
+    expect(openRequestCommand(' details ', '', '')).toEqual({
+      ok: true,
+      value: { type: 'navigate', screenId: 'details', open: { source: 'devtools' } },
+    })
+  })
+
+  it('carries params and detail as JSON objects', () => {
+    expect(openRequestCommand('details', '{"id":"run"}', '{"note":"inspector"}')).toEqual({
+      ok: true,
+      value: {
+        type: 'navigate',
+        screenId: 'details',
+        params: { id: 'run' },
+        open: { source: 'devtools', detail: { note: 'inspector' } },
+      },
+    })
+  })
+
+  it('names the field that is not a JSON object', () => {
+    expect(openRequestCommand('details', '[1]', '')).toEqual({
+      ok: false,
+      message: 'Params must be a JSON object, such as {"id": "run"}.',
+    })
+    expect(openRequestCommand('details', '', '"text"')).toEqual({
+      ok: false,
+      message: 'Detail must be a JSON object, such as {"id": "run"}.',
+    })
+    expect(openRequestCommand('details', '', '{note}').ok).toBe(false)
+  })
+})
+
+describe('open requests in the history', () => {
+  const opened = (open: NavigationEntry['open'], reason = 'push'): NavigationEntry => ({
+    id: 1,
+    stack: [frame('home'), frame('details')],
+    reason,
+    at: 1,
+    open,
+  })
+
+  it('describes every outcome and flags refused and dropped', () => {
+    expect(
+      ['opened', 'replaced', 'unchanged', 'ignored', 'refused', 'dropped'].map(outcome => {
+        const info = describeOpenOutcome(outcome)
+        return [info.title, info.failed]
+      }),
+    ).toEqual([
+      ['Opened', false],
+      ['Replaced', false],
+      ['Unchanged', false],
+      ['Ignored', false],
+      ['Refused', true],
+      ['Dropped', true],
+    ])
+    expect(describeOpenOutcome('later')).toMatchObject({
+      title: 'later',
+      explanation: 'An outcome this inspector does not know.',
+      failed: false,
+    })
+  })
+
+  it('gives a line the outcome, the source and the route of its request', () => {
+    const [line] = navigationLines([
+      opened({ source: 'devtools', route: 'details', outcome: 'opened' }),
+    ])
+    expect(line.reason.title).toBe('Push')
+    expect(line.open).toMatchObject({
+      source: 'devtools',
+      route: 'details',
+      outcome: { title: 'Opened', failed: false },
+      text: 'open request from devtools for details',
+    })
+  })
+
+  it('writes a request without a route as one from its source', () => {
+    const [line] = navigationLines([
+      opened({ source: 'notification', outcome: 'ignored' }, 'snapshot'),
+    ])
+    expect(line.open?.text).toBe('open request from notification')
+    expect(line.open?.outcome.title).toBe('Ignored')
+  })
+
+  it('leaves a line without a request as it was', () => {
+    const [line] = navigationLines([opened(undefined)])
+    expect(line.open).toBeUndefined()
+    expect('open' in line).toBe(false)
   })
 })

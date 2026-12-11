@@ -78,13 +78,20 @@ export {
 export type { DiffEntry, DiffStatus, Restore, StateDiff } from './state'
 export {
   canGoBack,
+  describeOpenOutcome,
   describeReason,
   formatStackPath,
   knownScreenIds,
   navigateCommand,
   navigationLines,
+  openRequestCommand,
 } from './navigation'
-export type { NavigationLine, NavigationReasonInfo } from './navigation'
+export type {
+  NavigationLine,
+  NavigationOpenLine,
+  NavigationReasonInfo,
+  OpenOutcomeInfo,
+} from './navigation'
 export {
   bridgeErrorCount,
   bridgeEventNames,

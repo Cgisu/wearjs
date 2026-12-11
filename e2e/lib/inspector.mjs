@@ -90,6 +90,45 @@ export async function pressKey(page, key) {
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
 }
 
+/**
+ * Fill the Navigation panel's Open request form (route, params JSON, detail
+ * JSON) and submit it. The Navigation tab must be shown. False when the form
+ * is missing.
+ */
+export const sendOpenRequest = (page, { route, params = '', detail = '' }) =>
+  page.evaluate(`(() => {
+    const form = document.querySelector('form[aria-label="Open request"]')
+    if (!form) return false
+    const fields = form.querySelectorAll('input, textarea')
+    const values = ${JSON.stringify([route, params, detail])}
+    fields.forEach((field, index) => {
+      field.value = values[index]
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    form.querySelector('button[type=submit]').click()
+    return true
+  })()`)
+
+/**
+ * The Navigation panel's history lines, newest first, each as one line of
+ * text: the parts of a line (time, reason, path, note) joined by a space.
+ */
+export const historyLines = page =>
+  page.evaluate(
+    `[...document.querySelectorAll('.history-pane .history li')].map(e => [...e.children].map(part => part.textContent).join(' ').${squash})`,
+  )
+
+/**
+ * Wait until the newest history line of the Navigation panel matches
+ * `pattern`; a timeout names the line that was there.
+ */
+export const waitForHistoryLine = (page, pattern, description) =>
+  page.waitFor(async () => {
+    const line = (await historyLines(page))[0] ?? ''
+    if (!pattern.test(line)) throw new Error(`the newest history line reads "${line}"`)
+    return line
+  }, description)
+
 /** Type text into the focused element. */
 export const typeText = (page, text) => page.send('Input.insertText', { text })
 

@@ -7,6 +7,7 @@ import {
   knownScreenIds,
   navigateCommand,
   navigationLines,
+  openRequestCommand,
 } from '../model'
 import { useDevtools } from './context'
 import EmptyState from './EmptyState.vue'
@@ -44,11 +45,31 @@ function navigate(): void {
   sent.value = `Sent navigate to ${result.value.screenId}`
 }
 
+// An open request from the developer tools: the app runs it as a request
+// while it runs (the screen's open declaration, onOpen, the guard), not as a push.
+const openRoute = ref('')
+const openParamsText = ref('')
+const openDetailText = ref('')
+const openProblem = ref('')
+const openSent = ref('')
+
+function openRequest(): void {
+  const result = openRequestCommand(openRoute.value, openParamsText.value, openDetailText.value)
+  if (!result.ok) {
+    openProblem.value = result.message
+    return
+  }
+  openProblem.value = ''
+  send(result.value)
+  openSent.value = `Sent open request for ${result.value.screenId}`
+}
+
 // The app answers with a navigation event (or none, for an unknown screen).
 watch(
   () => snapshot.value.navigation.history.length,
   () => {
     sent.value = ''
+    openSent.value = ''
   },
 )
 </script>
@@ -129,22 +150,86 @@ watch(
           <span v-if="sent" class="wd-muted" role="status">{{ sent }}</span>
         </div>
       </form>
+
+      <h3 v-if="!file" class="wd-heading">Open request</h3>
+      <form
+        v-if="!file"
+        class="form"
+        novalidate
+        aria-label="Open request"
+        @submit.prevent="openRequest"
+      >
+        <p class="wd-note">
+          Sent as a request from outside the app: the screen must declare open, and the app's onOpen
+          and the screen's guard run.
+        </p>
+        <label class="field">
+          <span>Route</span>
+          <input
+            v-model="openRoute"
+            class="wd-input wd-mono"
+            type="text"
+            :list="listId"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="details"
+            :aria-invalid="openProblem !== ''"
+          />
+        </label>
+        <label class="field">
+          <span>Params (JSON object, optional)</span>
+          <textarea
+            v-model="openParamsText"
+            class="wd-input wd-mono"
+            rows="2"
+            spellcheck="false"
+            placeholder='{"id": "run"}'
+            :aria-invalid="openProblem !== ''"
+          ></textarea>
+        </label>
+        <label class="field">
+          <span>Detail (JSON object, optional)</span>
+          <textarea
+            v-model="openDetailText"
+            class="wd-input wd-mono"
+            rows="2"
+            spellcheck="false"
+            placeholder='{"note": "from the inspector"}'
+            :aria-invalid="openProblem !== ''"
+          ></textarea>
+        </label>
+        <p v-if="openProblem" class="wd-form-problem" role="alert">{{ openProblem }}</p>
+        <div class="actions">
+          <button type="submit" class="wd-btn wd-btn-primary">Send open request</button>
+          <span v-if="openSent" class="wd-muted" role="status">{{ openSent }}</span>
+        </div>
+      </form>
     </section>
 
     <section class="pane history-pane" aria-label="History">
       <h3 class="wd-heading">History</h3>
       <p v-if="lines.length === 0" class="wd-empty">
-        Navigation events appear here: push, back, redirect, blocked and snapshot.
+        Navigation events appear here: push, back, redirect, blocked and snapshot, and what became
+        of each open request.
       </p>
       <ol v-else class="history">
         <li
           v-for="line in lines"
           :key="line.id"
           class="event"
-          :class="{ blocked: line.reason.blocked }"
+          :class="{ blocked: line.open ? line.open.outcome.failed : line.reason.blocked }"
         >
           <span class="wd-mono wd-muted time">{{ formatTime(line.at) }}</span>
           <span
+            v-if="line.open"
+            class="wd-pill reason"
+            :class="{ 'wd-pill-bad': line.open.outcome.failed }"
+            :title="line.open.outcome.explanation"
+          >
+            {{ line.open.outcome.title }}
+          </span>
+          <span
+            v-else
             class="wd-pill reason"
             :class="{ 'wd-pill-bad': line.reason.blocked }"
             :title="line.reason.explanation"
@@ -152,7 +237,8 @@ watch(
             {{ line.reason.title }}
           </span>
           <span class="wd-mono path">{{ line.path }}</span>
-          <span v-if="line.reason.blocked" class="wd-muted note">stayed on this stack</span>
+          <span v-if="line.open" class="wd-muted note">{{ line.open.text }}</span>
+          <span v-else-if="line.reason.blocked" class="wd-muted note">stayed on this stack</span>
         </li>
       </ol>
     </section>

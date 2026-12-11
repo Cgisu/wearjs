@@ -15,21 +15,25 @@ import {
   sessionFiles,
   waitForDownload,
 } from './lib/files.mjs'
-import { createProject, startDev } from './lib/project.mjs'
+import { createProject, openOnDetail, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
   clickByText,
   clickDetailsAction,
   clickTab,
   clickTreeRow,
+  waitForHistoryLine,
   panelText,
   previewTitle,
+  sendOpenRequest,
   treeText,
 } from './lib/inspector.mjs'
 
 await runSuite('Chrome extension panel', async suite => {
   const project = createProject()
   suite.cleanup(() => project.remove())
+  // The detail screen accepts open requests, for the panel's Open request form.
+  project.edit(openOnDetail)
   const dev = await startDev(project)
   suite.cleanup(() => dev.stop())
   const panelServer = await startExtensionServer()
@@ -149,6 +153,33 @@ await runSuite('Chrome extension panel', async suite => {
       { timeout: 20000 },
     )
   })
+
+  await suite.step(
+    "the panel's Open request form opens a screen and its history shows the outcome",
+    async () => {
+      await clickTab(panel, 'Navigation')
+      await panel.waitFor(
+        () => sendOpenRequest(panel, { route: 'detail', params: '{"workout": "yoga"}' }),
+        'the Open request form in the Navigation panel',
+      )
+      await app.waitFor(
+        async () => (await appTitle()) === 'Yoga',
+        'the app to open the Yoga screen',
+      )
+      await waitForHistoryLine(
+        panel,
+        /Opened home > detail open request from devtools for detail/,
+        'the newest history line to read "Opened … open request from devtools for detail"',
+      )
+      if (!(await clickByText(panel, '.stack-pane button', '^Back$')))
+        throw new Error('no Back button in the Navigation panel')
+      await app.waitFor(
+        async () => (await appTitle()) === 'Workouts',
+        'the app to go back to Workouts',
+      )
+      await clickTab(panel, 'Tree')
+    },
+  )
 
   await suite.step('the panel follows a DevTools theme change while open', async () => {
     const scheme = () =>

@@ -4,6 +4,7 @@ import type {
   FailureTableEntry,
   NavigationReason,
   NavigationStackEntry,
+  OpenOutcome,
   PluginAnswerRule,
 } from '@wearjs/core/devtools'
 
@@ -251,11 +252,23 @@ export interface ActionEntry {
   readonly at: number
 }
 
+/** The open request a navigation event reports, as the session keeps it. */
+export interface NavigationOpenEntry {
+  /** Where the request came from (`devtools`, `notification`, `url` and others). */
+  readonly source: string
+  /** The route the request named, if any. */
+  readonly route?: string
+  /** What became of it: `opened`, `replaced`, `unchanged`, `ignored`, `refused`, `dropped`, or a newer value. */
+  readonly outcome: OpenOutcome | string
+}
+
 export interface NavigationEntry {
   readonly id: number
   readonly stack: readonly NavigationStackEntry[]
   readonly reason: NavigationReason | string
   readonly at: number
+  /** Present when an open request caused the event. */
+  readonly open?: NavigationOpenEntry
 }
 
 export interface NavigationState {
