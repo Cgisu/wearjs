@@ -217,7 +217,7 @@ describe('watchOS store readiness', () => {
           [...match[2].matchAll(/<string>([^<]+)<\/string>/g)].map(m => m[1]),
         ]),
       )
-    // The render view times a held scroll position with the system uptime.
+    // The snapshot's scroll tracker times a held scroll position with the system uptime.
     expect(entries(manifest({ storage: false }))).toEqual({
       NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
     })

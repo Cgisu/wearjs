@@ -232,7 +232,7 @@ export interface GradleDependency {
 /**
  * The shell's own entries of the lists that plugins add to, written before
  * any plugin's: the network permission, the watch feature, the boot-time
- * reason of the render view.
+ * reason of the snapshot's scroll tracker.
  */
 export interface ShellDescriptor {
   readonly watchos: Pick<WatchosContribution, 'privacy'>

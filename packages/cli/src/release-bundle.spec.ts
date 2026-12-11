@@ -161,13 +161,22 @@ const DEV_OPEN = /function (listenDevOpen|takeDevOpen)\b/
 
 describe('a release bundle', () => {
   let bundle: string
+  /** The release bundle of each form: the script QuickJS loads, and the one lowered for Rhino. */
+  const forms: Partial<Record<'stage1' | 'es5', string>> = {}
+  const releaseBundle = (form: 'stage1' | 'es5'): string =>
+    (forms[form] ??= buildDeviceBundle(project, { form }))
   beforeAll(() => {
     bundle = buildDeviceBundle(project)
   })
 
-  it('contains no developer-tools code', () => {
+  it('is the ES5 form by default', () => {
+    expect(bundle).toBe(releaseBundle('es5'))
+  })
+
+  it.each(['stage1', 'es5'] as const)('contains no developer-tools code (%s)', form => {
+    const text = releaseBundle(form)
     for (const marker of MARKERS) {
-      expect({ marker, found: bundle.includes(marker) }).toEqual({ marker, found: false })
+      expect({ marker, found: text.includes(marker) }).toEqual({ marker, found: false })
     }
   })
 
@@ -175,8 +184,8 @@ describe('a release bundle', () => {
     expect(bundle).not.toContain(COMMONJS_MARKER)
   })
 
-  it('holds no development holder of open requests', () => {
-    expect(bundle).not.toMatch(DEV_OPEN)
+  it.each(['stage1', 'es5'] as const)('holds no development holder of open requests (%s)', form => {
+    expect(releaseBundle(form)).not.toMatch(DEV_OPEN)
   })
 
   it('holds no text of the recorder, and no recording is made of it', () => {
@@ -226,6 +235,14 @@ describe('a development bundle', () => {
     }
     expect(bundle).not.toContain(COMMONJS_MARKER)
     expect(bundle).toMatch(DEV_OPEN)
+  })
+
+  it('keeps the developer-tools code in the form QuickJS loads', () => {
+    const stage1 = buildDeviceBundle(project, { dev: true, form: 'stage1' })
+    for (const marker of MARKERS) {
+      expect({ marker, found: stage1.includes(marker) }).toEqual({ marker, found: true })
+    }
+    expect(stage1).toMatch(DEV_OPEN)
   })
 
   it('holds the recorder only in the form that wear dev --record sends', () => {

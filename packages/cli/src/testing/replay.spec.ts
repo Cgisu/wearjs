@@ -29,6 +29,21 @@ import {
 } from './replay'
 
 /**
+ * Node's inspector, as `wear replay --inspect` reaches it without a
+ * replacement: the calls are kept, and nothing listens or waits.
+ */
+const nodeInspector = vi.hoisted(() => ({ open: [] as unknown[][], waits: 0 }))
+vi.mock('inspector', () => ({
+  open: (...args: unknown[]) => {
+    nodeInspector.open.push(args)
+  },
+  url: () => `ws://127.0.0.1:${String(nodeInspector.open.at(-1)?.[0])}/replay`,
+  waitForDebugger: () => {
+    nodeInspector.waits++
+  },
+}))
+
+/**
  * Replays of a recording of the starter app that the Node harness makes:
  * the driver plays the shell for the recording form of the development
  * bundle (testing/recorder.js in front of it) and the transcript ends with
@@ -905,5 +920,20 @@ describe('a replay under a debugger', () => {
     expect(() => runReplay(dir, { inspect: 0, breakAt: 9999, inspector })).toThrow(
       '2026-12-04-0905-apple-watch has no entry 9999.',
     )
+  })
+
+  it("opens Node's own inspector on the loopback address when no inspector is given", () => {
+    nodeInspector.open.length = 0
+    nodeInspector.waits = 0
+    const said: string[] = []
+    const run = runReplay(dir, {
+      inspect: 9230,
+      say: line => said.push(line),
+      setTimeZone: () => {},
+    })
+    expect(nodeInspector.open).toEqual([[9230, '127.0.0.1', false]])
+    expect(nodeInspector.waits).toBe(1)
+    expect(said).toContain('Waiting for a debugger on ws://127.0.0.1:9230/replay')
+    expect(run.exitCode).toBe(0)
   })
 })

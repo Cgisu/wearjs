@@ -9,7 +9,8 @@ export const FRAGMENT_VERSION = '1.8.5'
 /** The shell's own entries of the lists plugins add to; they come first. */
 export const SHELL_DESCRIPTOR = {
   watchos: {
-    // The render view times how long a scroll position holds with
+    // The scroll tracker of the restore snapshot (WearScrollTracker in
+    // WearSnapshot.swift) times how long a row's position holds with
     // ProcessInfo.systemUptime (elapsed time between events in the app).
     privacy: [{ category: 'NSPrivacyAccessedAPICategorySystemBootTime', reasons: ['35F9.1'] }],
   },

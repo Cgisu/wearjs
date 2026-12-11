@@ -388,6 +388,29 @@ describe('wear dev lifecycle', () => {
     return dir
   }
 
+  it('listens on the IPv4 loopback address only', async () => {
+    const dir = project()
+    const listen = vi.spyOn(http.Server.prototype, 'listen')
+    try {
+      const server = await startDevServer(dir, {
+        port: 0,
+        previewEntry: PREVIEW_ENTRY,
+        devtoolsDir: MISSING_DEVTOOLS,
+        log: () => undefined,
+      })
+      // The one listener is the dev server's, bound where it was asked to be.
+      expect(listen).toHaveBeenCalledTimes(1)
+      expect(listen.mock.calls[0][1]).toBe('127.0.0.1')
+      const bound = (listen.mock.contexts[0] as http.Server).address() as net.AddressInfo
+      expect(bound).toMatchObject({ address: '127.0.0.1', family: 'IPv4', port: server.port })
+      expect(server.url).toBe(`http://127.0.0.1:${server.port}/`)
+      await server.close()
+    } finally {
+      listen.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('frees the port on close, ending open event streams', async () => {
     const dir = project()
     const server = await startDevServer(dir, {
