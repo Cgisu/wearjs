@@ -106,9 +106,22 @@ While wear.js is 0.x the extension goes out as a pre-release:
   `^1.93.0` qualifies.
 - The Marketplace takes `major.minor.patch` only: semver pre-release tags such
   as `-alpha.1` are not supported. Its publishing guide recommends an even
-  minor for releases and an odd minor for pre-releases. The workspace version
-  is `0.1.0-alpha.1`, so the version written into the published package needs
-  a mapping (see open decisions).
+  minor for releases and an odd minor for pre-releases.
+- The package script (`pnpm --filter wearjs-vscode package`) maps the
+  workspace version in a staged copy of the manifest: `0.1.0-alpha.N` is
+  written as `0.1.N` and the file is marked as a pre-release; a workspace
+  version without a pre-release tag is used as it is. The tracked `package.json` keeps the workspace version. The mapping can
+  change before the first publication (see open decisions).
+
+## Packaged file
+
+`pnpm --filter wearjs-vscode package` builds the extension and writes
+`dist/wearjs-vscode-<version>.vsix` with `@vscode/vsce package`, and
+`--pre-release` for a mapped alpha version. vsce detects dependencies through
+npm or yarn; the extension is bundled, so the script passes
+`--no-dependencies` and nothing from `node_modules` is packaged. The same
+file is to go to the Marketplace and to Open VSX. While `publisher` is the
+placeholder, the script says that the file cannot be published.
 
 ## Open VSX
 
@@ -118,7 +131,8 @@ The same `.vsix` goes to Open VSX for VSCodium and other editors that use it:
    create an access token.
 2. Create the namespace once, with the same name as the Marketplace
    publisher: `npx ovsx create-namespace <publisher> -p <token>`.
-3. Publish the packaged file: `npx ovsx publish <file>.vsix -p <token>`.
+3. Publish the packaged file:
+   `npx ovsx publish dist/wearjs-vscode-<version>.vsix -p <token>`.
 
 ## Publishing through GitHub Actions
 
@@ -138,19 +152,19 @@ not part of the repository yet; adding it is a CI change. The steps:
 3. Add the workflow, run on a release tag. The publishing job has
    `permissions: id-token: write`. It installs with
    `pnpm install --frozen-lockfile`, runs `pnpm build`, packages with
-   `npx @vscode/vsce package --pre-release` (the version mapped as above) and
+   `pnpm --filter wearjs-vscode package` (the version mapped as above) and
    publishes with `npx @vscode/vsce publish --oidc`, with `--pre-release` and
-   `--packagePath <file>.vsix`. The Marketplace credential lasts 15 minutes
-   and each GitHub token can be exchanged once.
+   `--packagePath dist/wearjs-vscode-<version>.vsix`. The Marketplace
+   credential lasts 15 minutes and each GitHub token can be exchanged once.
 4. In the same workflow, publish the same file to Open VSX (`ovsx publish`
    above), with the Open VSX access token kept as an encrypted repository
    secret.
 
 ## Open decisions
 
-| Decision          | Notes                                                                                                                                                           |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Publisher id      | Permanent once created. `package.json` holds `publisher-id-not-chosen` until then. Use the same name for the Open VSX namespace.                                |
-| Published version | The Marketplace rejects `0.1.0-alpha.1`. For example: the release workflow writes `0.1.N` (odd minor, pre-release) for alpha `N`, and releases use even minors. |
-| Screenshot home   | The documentation site, once its domain is chosen; until then the README has no images.                                                                         |
-| Categories        | `Other` and `Snippets` today; `Linters` would fit the diagnostics but they come from `wear doctor` and `wear sync --check`, not from a linter.                  |
+| Decision          | Notes                                                                                                                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publisher id      | Permanent once created. `package.json` holds `publisher-id-not-chosen` until then. Use the same name for the Open VSX namespace.                                                                                                 |
+| Published version | The Marketplace rejects `0.1.0-alpha.1`. The package script writes `0.1.N` (odd minor, pre-release) for alpha `N` and takes a version without a tag as it is; releases use even minors. Changeable before the first publication. |
+| Screenshot home   | The documentation site, once its domain is chosen; until then the README has no images.                                                                                                                                          |
+| Categories        | `Other` and `Snippets` today; `Linters` would fit the diagnostics but they come from `wear doctor` and `wear sync --check`, not from a linter.                                                                                   |

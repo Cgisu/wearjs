@@ -701,6 +701,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   reported as skipped. The check uses the Gradle wrapper scripts in
   `WEAR_EDITOR_GRADLE_WRAPPER` for that project when it is set, and the run
   is limited to thirty minutes.
+- The VS Code extension has a `package` script
+  (`pnpm --filter wearjs-vscode package`): it builds the extension and
+  packages it with `@vscode/vsce` 4.1.1 into
+  `dist/wearjs-vscode-<version>.vsix`, without dependencies (the extension is
+  bundled). The packaged manifest carries the Marketplace version:
+  `0.1.0-alpha.N` is written as `0.1.N` and packaged as a pre-release; the
+  tracked `package.json` is not changed. The file holds the manifest, the
+  README, the LICENSE, the build output and the walkthrough images, which a
+  spec pins, and must stay under 512 KB. While the publisher is the placeholder
+  `publisher-id-not-chosen`, the script says that the file cannot be
+  published. CI runs the script after the build.
 - The guide states two rules for screen functions
   ([What a render is](docs/guide/app-model.md#what-a-render-is)): an app
   does not depend on how often a screen function runs, and a tree that a

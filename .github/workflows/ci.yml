@@ -61,6 +61,11 @@ jobs:
         # names, and the types under every module resolution. Needs the build.
         run: pnpm check:packages
 
+      - name: Package the VS Code extension
+        # Builds it again and writes dist/wearjs-vscode-<version>.vsix with
+        # @vscode/vsce; the script reads the file back and checks its entries.
+        run: pnpm --filter wearjs-vscode package
+
       - name: Check dependencies and files
         # Fails on a dependency that no code uses, on an import of a package
         # that is not listed, and on a file that nothing reaches (knip.jsonc).

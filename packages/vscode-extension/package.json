@@ -457,12 +457,14 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "node scripts/build.mjs && node scripts/package.mjs",
     "test:editor": "node scripts/test-editor.mjs",
     "clean": "rm -rf dist"
   },
   "devDependencies": {
     "@types/vscode": "~1.93.0",
     "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "4.1.1",
     "@wearjs/cli": "workspace:^",
     "@wearjs/devtools": "workspace:^",
     "@wearjs/ui": "workspace:^",

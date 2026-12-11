@@ -470,8 +470,40 @@ extension started. A request without it is refused as before.
 | `src/setup.ts`         | Create App, Install @wearjs/cli, the CLI check, the view states   |
 | `src/syncstatus.ts`    | The sync item of the status bar                                   |
 | `media/walkthrough/`   | The walkthrough images                                            |
-| `src/build/`           | Build: bundle, schema copy, snippets, icon                        |
+| `src/build/`           | Build: bundle, schema copy, snippets, icon; packaging             |
 | `test/vscode.ts`       | Stand-in for the `vscode` module in tests                         |
+
+## Packaging
+
+```sh
+pnpm build
+pnpm --filter wearjs-vscode package
+```
+
+`package` builds the extension and packages it with `@vscode/vsce` into
+`dist/wearjs-vscode-<version>.vsix`, which git ignores. The logic is in
+`src/build/package.ts` and `src/build/vsix.ts`:
+
+- The packaged files are staged in `node_modules/.cache/wearjs-vscode/package/`: the
+  manifest, `README.md`, `LICENSE`, the build output in `dist/` (the extension, the
+  inspector, the configuration schema, the snippets and the icon) and the walkthrough
+  images in `media/`. Sources, specs, source maps, scripts, tests and the listing kit
+  stay out, and so does `node_modules`: vsce detects dependencies through npm or yarn;
+  the extension is bundled, so the script passes `--no-dependencies` and nothing from
+  `node_modules` is packaged.
+- The Marketplace takes `major.minor.patch` only, so the staged manifest carries the
+  version mapped from the workspace version: `0.1.0-alpha.N` is written as `0.1.N` and
+  packaged with `--pre-release`; a version without a pre-release tag is used as it is.
+  The tracked `package.json` is not changed.
+- vsce rewrites the README's relative links to the repository; the script points them at
+  this package's folder (`repository.directory`), which vsce does not read by itself.
+- The written file is read back: its entries must be exactly the staged files (vsce
+  stores the README as `readme.md` and the LICENSE as `LICENSE.txt`), and it must stay
+  under 512 KB.
+
+While `publisher` is `publisher-id-not-chosen`, the script ends with a line saying that
+the file cannot be published until a publisher id is set. The file installs with
+`code --install-extension dist/wearjs-vscode-<version>.vsix`.
 
 ## Store listing
 

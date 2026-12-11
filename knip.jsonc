@@ -53,8 +53,9 @@
       // The editor check: scripts/test-editor.mjs bundles the suite, and the
       // CLI setting of its project runs scripts/editor-cli.mjs, both by path.
       "entry": ["test/editor/suite.ts", "scripts/editor-cli.mjs"],
-      // The build resolves the inspector and the config schema by path from these packages.
-      "ignoreDependencies": ["@wearjs/cli", "@wearjs/devtools"],
+      // The build resolves the inspector and the config schema by path from these packages;
+      // the package script runs the vsce command of @vscode/vsce by its path.
+      "ignoreDependencies": ["@wearjs/cli", "@wearjs/devtools", "@vscode/vsce"],
     },
   },
 }
