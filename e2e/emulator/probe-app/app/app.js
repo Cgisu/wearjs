@@ -83,9 +83,13 @@ const app = defineApp({
     keyTaps: {},
     workoutSeq: '',
     openedBy: '',
+    openedFrom: '',
+    heard: 0,
   },
-  // How the last open request came: it opened the app, or the app ran.
-  onOpen: (request, { set }) => set({ openedBy: request.launch ? 'launch' : 'running' }),
+  // How the last open request came: it opened the app, or the app ran, and
+  // its source.
+  onOpen: (request, { set }) =>
+    set({ openedBy: request.launch ? 'launch' : 'running', openedFrom: request.source }),
   screens: {
     home: ({ navigate }) =>
       WScreen({
@@ -578,6 +582,34 @@ const app = defineApp({
                   return `scheduled ${ids.length}`
                 }),
             }),
+            // Step 27: a notification that opens a screen, with a button
+            // that opens another and one that opens the notification's.
+            WChip({
+              label: 'Schedule open',
+              onTap: () =>
+                run('notify', async () => {
+                  const { ids } = await Notifications.schedule({
+                    notifications: [
+                      {
+                        id: 'probeopen',
+                        title: 'Probe open',
+                        body: 'Open notification',
+                        open: { route: 'opened', params: { tag: 'tapped' } },
+                        actions: [
+                          {
+                            id: 'go',
+                            title: 'Go',
+                            open: { route: 'opened', params: { tag: 'button' } },
+                          },
+                          { id: 'later', title: 'Later' },
+                        ],
+                        data: { n: 8 },
+                      },
+                    ],
+                  })
+                  return `scheduled ${ids.length}`
+                }),
+            }),
           ],
         }),
     },
@@ -737,7 +769,11 @@ const app = defineApp({
       render: ({ params, state }) =>
         WScreen({
           title: 'opened',
-          body: [WText(`opened ${params.tag} ${state.openedBy} ${uptime()}`)],
+          body: [
+            WText(
+              `opened ${params.tag} ${state.openedBy} ${state.openedFrom} heard ${state.heard} ${uptime()}`,
+            ),
+          ],
         }),
       open: raw =>
         typeof raw.tag === 'string' && /^[a-z0-9]{1,16}$/.test(raw.tag)
@@ -964,4 +1000,9 @@ function run(id, probe) {
   )
 }
 
+// Every choice of a notification, from the start: a tap that launched the
+// app is held until this listener is added (step 27).
+// The choices heard by this process (the state is restored after the process ends).
+let heardHere = 0
+Notifications.addListener('action', () => app.setState({ heard: (heardHere += 1) }))
 app.start()

@@ -160,18 +160,70 @@ class WearNotificationsStoreTest {
 
   @Test
   fun aChoiceIsTakenOnlyWithThisInstallsSecret() {
-    val secret = WearNotificationSecret.create()
+    // The shell keeps the secret (WearOpen), under the preference key of the plugin's first version.
+    val secret = WearOpen.createSecret()
     assertEquals(64, secret.length)
     assertTrue(secret.all { it in '0'..'9' || it in 'a'..'f' })
-    assertTrue(WearNotificationSecret.matches(secret, secret))
-    assertTrue(WearNotificationSecret.matches(secret, String(secret.toCharArray())))
-    assertFalse(WearNotificationSecret.matches(secret, null))
-    assertFalse(WearNotificationSecret.matches(secret, ""))
-    assertFalse(WearNotificationSecret.matches(secret, secret.dropLast(1)))
-    assertFalse(WearNotificationSecret.matches(secret, secret.dropLast(1) + (if (secret.last() == 'a') "b" else "a")))
-    assertFalse(WearNotificationSecret.matches(null, secret))
-    assertFalse(WearNotificationSecret.matches("", ""))
+    assertTrue(WearOpen.secretMatches(secret, secret))
+    assertTrue(WearOpen.secretMatches(secret, String(secret.toCharArray())))
+    assertFalse(WearOpen.secretMatches(secret, null))
+    assertFalse(WearOpen.secretMatches(secret, ""))
+    assertFalse(WearOpen.secretMatches(secret, secret.dropLast(1)))
+    assertFalse(WearOpen.secretMatches(secret, secret.dropLast(1) + (if (secret.last() == 'a') "b" else "a")))
+    assertFalse(WearOpen.secretMatches(null, secret))
+    assertFalse(WearOpen.secretMatches("", ""))
     // Every install has its own.
-    assertFalse(WearNotificationSecret.matches(secret, WearNotificationSecret.create()))
+    assertFalse(WearOpen.secretMatches(secret, WearOpen.createSecret()))
+    assertEquals("wearjs.notifications", WearOpen.SECRET_PREFERENCES)
+    assertEquals("choiceSecret", WearOpen.SECRET_KEY)
+  }
+
+  @Test
+  fun keepsTheScreenToOpenOfTheNotificationAndOfEachButton() {
+    val json = JSONObject(
+      """{"id":"run","title":"Run","open":{"route":"run","params":{"id":"r7"}},
+      "actions":[{"id":"pause","title":"Pause","open":{"route":"pause"}},{"id":"skip","title":"Skip"}]}""",
+    )
+    val parsed = WearNotification.fromJson(json)!!
+    assertEquals("run", parsed.openFor("tap")!!.getString("route"))
+    assertEquals("r7", parsed.openFor("tap")!!.getJSONObject("params").getString("id"))
+    assertEquals("pause", parsed.openFor("pause")!!.getString("route"))
+    // A button without its own opens the notification's screen.
+    assertEquals("run", parsed.openFor("skip")!!.getString("route"))
+    // Kept in the file of scheduled notifications.
+    val back = WearNotification.fromJson(parsed.toJson())!!
+    assertEquals("r7", back.openFor("tap")!!.getJSONObject("params").getString("id"))
+    assertEquals("pause", back.openFor("pause")!!.getString("route"))
+    // Without one, no screen; a route that is not text, or params that are not an object, is none.
+    assertNull(notification("plain").openFor("tap"))
+    assertNull(notificationOpen(JSONObject("""{"route":7}""")))
+    assertNull(notificationOpen(JSONObject("""{"route":""}""")))
+    assertNull(notificationOpen(JSONObject("""{"route":"a","params":[1]}""")))
+    assertFalse(notification("plain").toJson().has("open"))
+  }
+
+  @Test
+  fun aChoiceCarriesItsOpenRequest() {
+    val parsed = WearNotification.fromJson(
+      JSONObject(
+        """{"id":"run","title":"Run","data":{"n":1},"open":{"route":"run","params":{"id":"r7"}},
+        "actions":[{"id":"pause","title":"Pause","open":{"route":"pause"}}]}""",
+      ),
+    )!!
+    val tap = JSONObject(WearNotificationSystem.openRequest(parsed, "tap")!!)
+    assertEquals(1, tap.getInt("v"))
+    assertEquals("notification", tap.getString("source"))
+    assertEquals("run", tap.getString("route"))
+    assertEquals("r7", tap.getJSONObject("params").getString("id"))
+    assertEquals("run", tap.getJSONObject("detail").getString("id"))
+    assertEquals("tap", tap.getJSONObject("detail").getString("actionId"))
+    assertEquals(1, tap.getJSONObject("detail").getJSONObject("data").getInt("n"))
+    val pause = JSONObject(WearNotificationSystem.openRequest(parsed, "pause")!!)
+    assertEquals("pause", pause.getString("route"))
+    assertEquals("pause", pause.getJSONObject("detail").getString("actionId"))
+    // Without a place the request names none: the app's onOpen may choose one.
+    val plain = JSONObject(WearNotificationSystem.openRequest(notification("plain"), "tap")!!)
+    assertFalse(plain.has("route"))
+    assertEquals("plain", plain.getJSONObject("detail").getString("id"))
   }
 }

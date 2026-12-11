@@ -5,8 +5,6 @@ import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
-import java.security.SecureRandom
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,9 +15,6 @@ object WearNotificationKeys {
   const val EXTRA_ACTION = "wearjs.notification.action"
   const val EXTRA_DATA = "wearjs.notification.data"
   const val EXTRA_SECRET = "wearjs.notification.secret"
-  /** App-private preferences that hold the per-install secret. */
-  const val PREFERENCES = "wearjs.notifications"
-  const val SECRET = "choiceSecret"
   const val TAP = "tap"
   const val CHANNEL_LOW = "wearjs_low"
   const val CHANNEL_DEFAULT = "wearjs_default"
@@ -34,7 +29,22 @@ object WearNotificationKeys {
     }
 }
 
-class NotificationButton(val id: String, val title: String)
+/**
+ * The screen a choice opens: `{ route, params? }` as the JS plugin checked it,
+ * or null for anything else (a route that is not a string of 1 to 64
+ * characters, params that are not an object).
+ */
+fun notificationOpen(json: JSONObject?): JSONObject? {
+  if (json == null) return null
+  val route = json.opt("route")
+  if (route !is String || route.isEmpty() || route.length > 64) return null
+  val place = JSONObject().put("route", route)
+  if (json.has("params")) place.put("params", json.optJSONObject("params") ?: return null)
+  return place
+}
+
+/** A button: its id, its title and the screen it opens, if any. */
+class NotificationButton(val id: String, val title: String, val open: JSONObject? = null)
 
 /** A notification in the complete shape the JS plugin sends. */
 class WearNotification(
@@ -46,11 +56,17 @@ class WearNotification(
   val priority: String,
   val actions: List<NotificationButton>,
   val data: JSONObject,
+  /** The screen a tap opens, and a button without its own; null for none. */
+  val open: JSONObject? = null,
 ) {
   fun toJson(): JSONObject {
     val buttons = JSONArray()
-    for (action in actions) buttons.put(JSONObject().put("id", action.id).put("title", action.title))
-    return JSONObject()
+    for (action in actions) {
+      val button = JSONObject().put("id", action.id).put("title", action.title)
+      action.open?.let { button.put("open", it) }
+      buttons.put(button)
+    }
+    val json = JSONObject()
       .put("id", id)
       .put("title", title)
       .put("body", body)
@@ -58,7 +74,12 @@ class WearNotification(
       .put("priority", priority)
       .put("actions", buttons)
       .put("data", data)
+    open?.let { json.put("open", it) }
+    return json
   }
+
+  /** The screen a choice opens: the chosen button's, else the notification's. */
+  fun openFor(actionId: String): JSONObject? = actions.firstOrNull { it.id == actionId }?.open ?: open
 
   companion object {
     private val PRIORITIES = setOf("low", "default", "high")
@@ -78,7 +99,7 @@ class WearNotification(
           val actionId = action.optString("id", "")
           val actionTitle = action.optString("title", "")
           if (actionId.isEmpty() || actionTitle.isEmpty()) return null
-          buttons.add(NotificationButton(actionId, actionTitle))
+          buttons.add(NotificationButton(actionId, actionTitle, notificationOpen(action.optJSONObject("open"))))
         }
       }
       return WearNotification(
@@ -89,6 +110,7 @@ class WearNotification(
         if (priority in PRIORITIES) priority else "default",
         buttons,
         json.optJSONObject("data") ?: JSONObject(),
+        notificationOpen(json.optJSONObject("open")),
       )
     }
   }
@@ -178,27 +200,6 @@ class WearNotificationsStore(private val file: File?, initial: List<WearNotifica
       }
       return WearNotificationsStore(file, list)
     }
-  }
-}
-
-/**
- * Tells the intents of the shell's own notifications from others. The launcher
- * activity is exported, so any app on the watch can start it with extras that
- * look like a notification choice; only the PendingIntents the shell creates
- * carry this install's random secret, and a choice without it is ignored.
- */
-object WearNotificationSecret {
-  /** A new secret: 32 random bytes as hex. */
-  fun create(random: SecureRandom = SecureRandom()): String {
-    val bytes = ByteArray(32)
-    random.nextBytes(bytes)
-    return bytes.joinToString("") { String.format("%02x", it.toInt() and 0xff) }
-  }
-
-  /** Whether [presented] is [expected], compared in constant time. Never true for a missing value. */
-  fun matches(expected: String?, presented: String?): Boolean {
-    if (expected.isNullOrEmpty() || presented.isNullOrEmpty()) return false
-    return MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented.toByteArray(Charsets.UTF_8))
   }
 }
 

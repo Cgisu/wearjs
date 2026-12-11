@@ -12,8 +12,8 @@ object WearPushPayload {
   const val KEY = "wearjs"
 
   /**
-   * `{ id, title, body?, priority?, data? }` as a notification to show now:
-   * no time and no buttons. Null for anything else, including damaged JSON.
+   * `{ id, title, body?, priority?, data?, open? }` as a notification to show
+   * now: no time and no buttons. Null for anything else, including damaged JSON.
    */
   fun parse(raw: String?): WearNotification? {
     if (raw == null) return null
@@ -25,6 +25,7 @@ object WearPushPayload {
         .put("body", json.optString("body", ""))
         .put("priority", json.optString("priority", "default"))
       json.optJSONObject("data")?.let { shown.put("data", it) }
+      json.optJSONObject("open")?.let { shown.put("open", it) }
       WearNotification.fromJson(shown)
     } catch (error: Exception) {
       null

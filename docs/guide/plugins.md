@@ -377,11 +377,12 @@ Status: with `capabilities.notifications` set to `true`, each shell carries the 
 Things the app should know:
 
 - The system shows the notification, also while the app is closed. A tap or an action opens the app, and the script receives it through `action`; a tap that launched the app waits until the first `action` listener is added, so add the listener at start.
+- `open: { route, params? }` on a notification, or on one of its buttons, opens the app at that screen ([Opening the app at a screen](app-model.md#opening-the-app-at-a-screen)): the screen must declare `open`, and a tap that launched the app shows that screen first. The `action` event still fires. When a notification or a button has `open`, the app opens at that screen; do not also navigate in the `action` listener for it. A navigation there that comes before the request is opened leaves the request nothing to change, and one that comes after opens the screen a second time. An app that chose the screen in its `action` listener can move that choice into `onOpen` and return the place: then a launch shows it first, without the restored screen before it.
 - A scheduled notification never shows early. On Wear OS it uses an inexact alarm, the kind the platform recommends for a time the user picked, and may show later than `at`.
 - At most 64 notifications can be pending, and a notification is checked before it leaves the script, with the same error on every platform.
 - `high` is time sensitive on watchOS: it breaks through Focus unless the user turned that off for the app.
 - A notification posted on the watch shows on that watch only.
-- The development fallback records what was shown, keeps scheduled notifications pending until a test calls `deliver()`, and `choose(id, actionId)` stands in for the user.
+- The development fallback records what was shown, keeps scheduled notifications pending until a test calls `deliver()`, and `choose(id, actionId)` stands in for the user: it hands the app the open request of the choice, as a shell does (in the preview and in tests on Node too), then emits `action`.
 
 ### Push
 

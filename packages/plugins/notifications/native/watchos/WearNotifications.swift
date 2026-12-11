@@ -102,6 +102,15 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     let payload = Self.payload(of: request.content.userInfo)
     let data = payload?["data"] as? [String: Any] ?? [:]
     let id = payload?["id"] as? String ?? request.identifier
+    // An open request for every choice: the place is the chosen button's
+    // `open`, else the notification's; without one it names no place. The
+    // action event below still fires.
+    let chosen = (payload?["actions"] as? [[String: Any]])?.first { $0["id"] as? String == actionId }
+    let place = (chosen?["open"] as? [String: Any]) ?? (payload?["open"] as? [String: Any])
+    WearOpen.shared.submit(
+      source: "notification", route: place?["route"] as? String,
+      params: place?["params"] as? [String: Any] ?? [:],
+      detail: ["id": id, "actionId": actionId, "data": data])
     queue.async {
       self.held.append(["id": id, "actionId": actionId, "data": data])
       if self.held.count > Self.heldLimit { self.held.removeFirst(self.held.count - Self.heldLimit) }

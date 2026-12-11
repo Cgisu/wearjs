@@ -287,15 +287,18 @@ describe('notification choices on wearos', () => {
 
   it('puts this install’s secret in every notification intent and requires it', () => {
     expect(source).toContain('.putExtra(WearNotificationKeys.EXTRA_SECRET, secret(context))')
+    expect(source).toContain('.putExtra(WearOpen.EXTRA_SECRET, secret(context))')
     expect(source).toContain(
-      'if (!WearNotificationSecret.matches(WearNotificationSystem.secret(context), presented)) {',
+      'if (!WearOpen.secretMatches(WearNotificationSystem.secret(context), presented)) {',
     )
-    expect(source).toContain(
-      'context.getSharedPreferences(WearNotificationKeys.PREFERENCES, Context.MODE_PRIVATE)',
+    // The shell keeps the secret, under the preference key of earlier versions.
+    expect(source).toContain('fun secret(context: Context): String = WearOpen.secret(context)')
+    const holder = fileContent(files, '/WearOpen.kt')
+    expect(holder).toContain(
+      'context.getSharedPreferences(SECRET_PREFERENCES, Context.MODE_PRIVATE)',
     )
-    const store = fileContent(files, '/WearNotificationsStore.kt')
-    expect(store).toContain('MessageDigest.isEqual(')
-    expect(store).toContain('SecureRandom')
+    expect(holder).toContain('MessageDigest.isEqual(')
+    expect(holder).toContain('SecureRandom')
     expect(fileContent(files, '/WearNotificationsStoreTest.kt')).toContain(
       'fun aChoiceIsTakenOnlyWithThisInstallsSecret()',
     )

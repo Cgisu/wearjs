@@ -9,7 +9,7 @@ This page lists what `packages/plugins/notifications/src/index.ts` exports, with
 - Functions: [`normalizeNotification`](#normalizenotification)
 - Classes: [`BridgeNotifications`](#bridgenotifications), [`DevNotifications`](#devnotifications)
 - Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`NOTIFICATIONS_FAILURES`](#notifications_failures)
-- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationPermission`](#notificationpermission), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
+- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationOpen`](#notificationopen), [`NotificationPermission`](#notificationpermission), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
 - Types: [`NotificationPriority`](#notificationpriority), [`NotificationsEvent`](#notificationsevent), [`PermissionState`](#permissionstate)
 
 ## Functions
@@ -80,7 +80,10 @@ becomes `granted` on request.
 - `pushRegistration`: What `registerForPush` resolves with; set it to simulate another token.
 - `deliver`: Shows the pending notifications that are due.
 - `emit`: Simulates an `action` event with the data the platform would deliver.
-- `choose`: Simulates the user tapping notification `id` (`actionId` `tap`) or choosing an action.
+- `choose`: Simulates the user tapping notification `id` (`actionId` `tap`) or
+  choosing an action. As a shell does, it submits the open request of the
+  choice (the chosen button's `open`, else the notification's) to the
+  development holder the app takes requests from, then emits `action`.
 
 ## Constants
 
@@ -149,6 +152,7 @@ interface LocalNotification {
   priority?: NotificationPriority
   actions?: NotificationAction[]
   data?: Record<string, unknown>
+  open?: NotificationOpen
 }
 ```
 
@@ -162,6 +166,7 @@ A notification as the app schedules it.
 - `priority`: Default `default`.
 - `actions`: Up to [`MAX_ACTIONS`](#max_actions) buttons.
 - `data`: Handed back with the chosen action: a JSON object of at most [`MAX_DATA_BYTES`](#max_data_bytes).
+- `open`: The screen a tap on the notification opens, and a button without its own `open`.
 
 ### `NotificationAction`
 
@@ -169,12 +174,14 @@ A notification as the app schedules it.
 interface NotificationAction {
   id: string
   title: string
+  open?: NotificationOpen
 }
 ```
 
 A button on the notification. Choosing it opens the app.
 
 - `id`: Reported as `actionId`; letters, digits, `.`, `_` and `-`, at most 64. Not `tap`.
+- `open`: The screen this button opens; without it, the notification's `open`.
 
 ### `NotificationActionEvent`
 
@@ -187,6 +194,22 @@ interface NotificationActionEvent {
 ```
 
 What the user chose. A plain tap on the notification is `actionId: 'tap'`.
+
+### `NotificationOpen`
+
+```ts
+interface NotificationOpen {
+  route: string
+  params?: Record<string, unknown>
+}
+```
+
+The screen to open the app at when the notification or one of its buttons
+is chosen: an open request with the source `notification`. The screen must
+declare `open`, which checks `params` as they arrive.
+
+- `route`: A screen id of the app's routes, at most 64 characters.
+- `params`: The raw params the screen's `open` checks: a JSON object of at most [`MAX_DATA_BYTES`](#max_data_bytes).
 
 ### `NotificationPermission`
 
@@ -271,12 +294,14 @@ interface ScheduledNotification {
   priority: NotificationPriority
   actions: NotificationAction[]
   data: Record<string, unknown>
+  open?: NotificationOpen
 }
 ```
 
 A notification as the shell keeps it: every field present.
 
 - `at`: Epoch milliseconds; 0 for "now".
+- `open`: Present when the notification names a screen to open.
 
 ## Types
 

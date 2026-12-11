@@ -4,11 +4,17 @@
 // tree and taps the chips by their labels.
 import { defineApp, WScreen, WText, WList, WChip, WButton } from '@wearjs/ui'
 import { Storage } from '@wearjs/plugin-storage'
+import { Notifications } from '@wearjs/plugin-notifications'
 
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
-const PROBES = ['entries', 'keys', 'life']
+const PROBES = ['entries', 'keys', 'life', 'notify']
+
+// False until app.start() returns: a request onOpen sees before then was
+// offered before the app ran; one after, was handed over after the first
+// render (step 27).
+let started = false
 
 /** The rows of the keys probe before anything is inserted. */
 const KEY_ROWS = Array.from({ length: 12 }, (_, i) => `r${String(i + 1).padStart(2, '0')}`)
@@ -21,9 +27,18 @@ const app = defineApp({
     keyRows: KEY_ROWS,
     keyTaps: {},
     openedBy: '',
+    openedFrom: '',
+    openedWhen: '',
+    heard: 0,
   },
-  // How the last open request came: it opened the app, or the app ran.
-  onOpen: (request, { set }) => set({ openedBy: request.launch ? 'launch' : 'running' }),
+  // How the last open request came: it opened the app, or the app ran; its
+  // source; and whether it came before the first render or after it.
+  onOpen: (request, { set }) =>
+    set({
+      openedBy: request.launch ? 'launch' : 'running',
+      openedFrom: request.source,
+      openedWhen: started ? 'after' : 'before',
+    }),
   screens: {
     home: ({ navigate }) =>
       WScreen({
@@ -136,13 +151,54 @@ const app = defineApp({
         ],
       }),
 
+    // A notification that opens a screen (step 27), shown a few seconds
+    // after it is scheduled, so the app can leave the front first.
+    notify: ({ set, state }) =>
+      WScreen({
+        title: 'notify',
+        body: [
+          WText(state.out),
+          WChip({
+            label: 'Allow',
+            onTap: () =>
+              Notifications.requestPermissions().then(
+                result => set({ out: `permission ${result.display}` }),
+                error => set({ out: String(error.code || error) }),
+              ),
+          }),
+          WChip({
+            label: 'Schedule open',
+            onTap: () =>
+              Notifications.schedule({
+                notifications: [
+                  {
+                    id: 'probeopen',
+                    title: 'Probe open',
+                    body: 'Open notification',
+                    at: Date.now() + 8000,
+                    open: { route: 'opened', params: { tag: 'tapped' } },
+                    data: { n: 8 },
+                  },
+                ],
+              }).then(
+                ({ ids }) => set({ out: `scheduled ${ids.length}` }),
+                error => set({ out: String(error.code || error) }),
+              ),
+          }),
+        ],
+      }),
+
     // Open requests (step 26): reached only by a request, titled with its tag
     // and whether it opened the app.
     opened: {
       render: ({ params, state }) =>
         WScreen({
           title: 'opened',
-          body: [WText(`opened ${params.tag} ${state.openedBy} ${uptime()}`)],
+          body: [
+            WText(
+              `opened ${params.tag} ${state.openedBy} ${state.openedFrom} ${state.openedWhen} heard ${state.heard} ${uptime()}`,
+            ),
+          ],
         }),
       open: raw =>
         typeof raw.tag === 'string' && /^[a-z0-9]{1,16}$/.test(raw.tag)
@@ -152,4 +208,9 @@ const app = defineApp({
   },
 })
 
+// Every choice of a notification, from the start (step 27).
+// The choices heard by this process (the state is restored after the process ends).
+let heardHere = 0
+Notifications.addListener('action', () => app.setState({ heard: (heardHere += 1) }))
 app.start()
+started = true

@@ -11,6 +11,7 @@ import {
   projects,
   readNumber,
   shellErrors,
+  skipStep,
   startApp,
   swipeUntil,
   waitForPrinted,
@@ -259,6 +260,90 @@ const OPEN_STEPS = [
     },
   },
 ]
+
+// The system UI of the watch (the permission alert, a delivered
+// notification). Its views are not in the accessibility tree that the agent
+// reads, so the step taps them at their place on the screen, through this
+// application.
+const CAROUSEL = 'com.apple.Carousel'
+// Places on a screen of 208 by 248 points (the 46 mm watch): Allow on the
+// permission alert scrolled to its end, and the card of a notification
+// delivered on the watch face.
+const NOTIFY_SCREEN = [208, 248]
+const ALERT_ALLOW = [104, 182]
+const NOTIFICATION_CARD = [104, 80]
+
+OPEN_STEPS.push({
+  name: '27 notifications with open: a delivered notification tapped after the app ended opens its screen',
+  needs: [PROBE],
+  run: async context => {
+    const { agent, sim } = context
+    const bundleId = bundleOf(projects.probe)
+    await startApp(context, projects.probe)
+    const { screen } = await agent.tree()
+    if (!screen || screen[2] !== NOTIFY_SCREEN[0] || screen[3] !== NOTIFY_SCREEN[1]) {
+      throw skipStep(
+        "the positions of the system's alert and notification card are known for a 208×248-point screen only",
+      )
+    }
+    await openProbe(context, 'notify', /Schedule open/)
+    await agent.tapText('Allow')
+    // The permission alert: the crown scrolls it to its end, where Allow is
+    // the last of its two buttons. A touch that is not on Allow denies.
+    await sleep(2500)
+    await agent.gesture('crown', 'up', 3)
+    await sleep(1000)
+    await agent.gesture('crown', 'up', 3)
+    await sleep(1500)
+    await agent.target(CAROUSEL)
+    await agent.tapAt(...ALERT_ALLOW)
+    await agent.target(bundleId)
+    const permission = await agent.waitForText(
+      /permission \w+/,
+      'the answer to the permission alert',
+      10_000,
+    )
+    if (permission[0] !== 'permission granted') {
+      throw new Error(`${permission[0]}${await agent.shoot('27-permission')}`)
+    }
+    // Delivered 8 seconds after it is scheduled; the app ends before that.
+    await agent.tapText('Schedule open')
+    await agent.waitForText(/scheduled 1/, 'the scheduled notification')
+    await agent.home()
+    sim.terminate(bundleId)
+    await sim.waitForExit(bundleId)
+    await sleep(12_000)
+    const atDelivery = sim.pid(bundleId)
+      ? 'a process of the app ran at the delivery'
+      : 'no process of the app ran'
+    // The notification shows on the watch face as a card at the top.
+    let opened
+    for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+      await agent.target(CAROUSEL)
+      await agent.tapAt(...NOTIFICATION_CARD)
+      await agent.target(bundleId)
+      opened = await agent
+        .waitForText(
+          /opened tapped \w+ notification (before|after) heard \d+/,
+          'the opened screen',
+          8000,
+        )
+        .catch(() => undefined)
+    }
+    if (!opened)
+      throw new Error(
+        `the tapped notification did not open the screen${await agent.shoot('27-tap')}`,
+      )
+    // A cold start: the stack is home and the target, not the screen restored.
+    const below = await agent.backUntil(
+      /probe \w+|(^| \| )notify( \| |$)/,
+      'the screen below the opened one',
+    )
+    if (!/probe \w+/.test(below[0]))
+      throw new Error('Back led to the restored notify screen, not to home')
+    return [opened[0].replace(/ up .*$/, ''), atDelivery, 'Back leads to home']
+  },
+})
 
 export const STEPS = [...CORE_STEPS, ...OPEN_STEPS, ...LATE_STEPS]
 

@@ -1,5 +1,6 @@
 {
   "appId": "com.example.simprobe",
   "appName": "Sim Probe",
-  "appDir": "app"
+  "appDir": "app",
+  "capabilities": { "notifications": true }
 }

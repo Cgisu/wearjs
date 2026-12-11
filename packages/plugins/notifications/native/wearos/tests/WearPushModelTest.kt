@@ -38,6 +38,14 @@ class WearPushModelTest {
   }
 
   @Test
+  fun keepsTheScreenToOpen() {
+    val shown = WearPushPayload.parse("""{"id":"p1","title":"Hi","open":{"route":"run","params":{"id":"r7"}}}""")!!
+    assertEquals("run", shown.openFor("tap")!!.getString("route"))
+    assertEquals("r7", shown.openFor("tap")!!.getJSONObject("params").getString("id"))
+    assertEquals(null, WearPushPayload.parse("""{"id":"p2","title":"Hi"}""")!!.open)
+  }
+
+  @Test
   fun ignoresWhatIsNotANotification() {
     assertNull(WearPushPayload.parse(null))
     assertNull(WearPushPayload.parse(""))

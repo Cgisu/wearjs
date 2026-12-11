@@ -92,19 +92,11 @@ internal object WearNotificationSystem {
   }
 
   /**
-   * This install's secret (WearNotificationSecret), created on first use and
-   * kept in app-private preferences. Written with commit(), so a notification
-   * is never posted with a secret that a restart could lose.
+   * This install's secret, which the shell keeps (WearOpen.secret): created on
+   * first use, written with commit(), under the preference key the plugin used
+   * before, so the notifications posted before an update keep matching.
    */
-  @Synchronized
-  fun secret(context: Context): String {
-    val preferences = context.getSharedPreferences(WearNotificationKeys.PREFERENCES, Context.MODE_PRIVATE)
-    val kept = preferences.getString(WearNotificationKeys.SECRET, null)
-    if (!kept.isNullOrEmpty()) return kept
-    val created = WearNotificationSecret.create()
-    preferences.edit().putString(WearNotificationKeys.SECRET, created).commit()
-    return created
-  }
+  fun secret(context: Context): String = WearOpen.secret(context)
 
   /**
    * The tap and each button open the activity (a notification action cannot
@@ -118,12 +110,31 @@ internal object WearNotificationSystem {
       .putExtra(WearNotificationKeys.EXTRA_ACTION, actionId)
       .putExtra(WearNotificationKeys.EXTRA_DATA, notification.data.toString())
       .putExtra(WearNotificationKeys.EXTRA_SECRET, secret(context))
+      // The open request of this choice, which the shell reads (WearOpen.read).
+      .putExtra(WearOpen.EXTRA_REQUEST, openRequest(notification, actionId))
+      .putExtra(WearOpen.EXTRA_SECRET, secret(context))
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     return PendingIntent.getActivity(
       context,
       0,
       intent,
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+  }
+
+  /**
+   * The open request of a choice: the screen of the chosen button, else of
+   * the notification, or none; the detail says what was chosen.
+   */
+  internal fun openRequest(notification: WearNotification, actionId: String): String? {
+    val place = notification.openFor(actionId)
+    val detail = JSONObject().put("id", notification.id).put("actionId", actionId).put("data", notification.data)
+    return WearOpen.request(
+      "notification",
+      place?.optString("route"),
+      place?.optJSONObject("params") ?: JSONObject(),
+      detail,
+      null,
     )
   }
 
@@ -172,7 +183,7 @@ object WearNotificationActions {
     intent.removeExtra(WearNotificationKeys.EXTRA_DATA)
     intent.removeExtra(WearNotificationKeys.EXTRA_SECRET)
     if (actionId == null) return
-    if (!WearNotificationSecret.matches(WearNotificationSystem.secret(context), presented)) {
+    if (!WearOpen.secretMatches(WearNotificationSystem.secret(context), presented)) {
       android.util.Log.w("wear", "ignored a notification choice that no notification of this app made")
       return
     }

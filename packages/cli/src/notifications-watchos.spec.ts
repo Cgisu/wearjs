@@ -95,6 +95,20 @@ describe('notifications capability on, watchOS', () => {
     expect(source).toContain('identifier.firstIndex(of: "|")')
   })
 
+  it('submits an open request for each choice, the button’s place before the notification’s', () => {
+    expect(source).toContain(
+      'let place = (chosen?["open"] as? [String: Any]) ?? (payload?["open"] as? [String: Any])',
+    )
+    expect(source).toContain(
+      'WearOpen.shared.submit(\n      source: "notification", route: place?["route"] as? String,',
+    )
+    expect(source).toContain('detail: ["id": id, "actionId": actionId, "data": data])')
+    // Submitted before the action is held, and the action event still fires.
+    expect(source.indexOf('WearOpen.shared.submit(')).toBeLessThan(
+      source.indexOf('self.held.append(["id": id, "actionId": actionId, "data": data])'),
+    )
+  })
+
   it('names categories by a stable hash and prefixes every action id with it', () => {
     expect(source).toContain('"wearjs." + String(hash, radix: 16)')
     expect(source).toContain('hash = (hash ^ UInt32(byte)) &* 16777619')

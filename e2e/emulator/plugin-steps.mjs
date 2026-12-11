@@ -314,6 +314,92 @@ export const PLUGIN_STEPS = [
     },
   },
   {
+    // A tap on the card of a notification with buttons expands it in the
+    // notification stream instead of starting its content intent, so the
+    // taps are on the buttons: Later opens the notification's own screen
+    // (the button has none), Go opens its own.
+    name: '27 notifications with open: a real tap in the stream opens the screen on a cold start and while running',
+    needs: [...needs, '12 notifications: schedule, action event, forged intents ignored'],
+    // The process is ended with run-as, which a debug build allows.
+    debugOnly: true,
+    run: async context => {
+      const { device } = context
+      const id = app()
+      const post = async () => {
+        await openProbe(context, 'notify')
+        await tapAndRead(device, 'Schedule open', /scheduled 1|[A-Z_]{4,}/)
+      }
+      const heard = text => Number(/heard (\d+)/.exec(text)?.[1] ?? NaN)
+      // Cold: the process ends while the notification stays posted (a
+      // force-stop would remove it), then a tap on it starts the app.
+      await post()
+      device.key('KEYCODE_HOME')
+      await sleep(1000)
+      const before = device.pid(id)
+      runAs(device, id, `kill -9 ${before}`)
+      await context.waitFor(() => device.pid(id) === '', 'the probe process ended', {
+        timeout: 10_000,
+        interval: 500,
+      })
+      const coldHow = await chooseInStream(device, context, {
+        home: false,
+        card: 'Probe open',
+        button: 'Later',
+        shown: /opened tapped launch notification heard [1-9]/,
+      })
+      const cold = await device.waitForText(
+        /opened tapped launch notification heard [1-9]\d*/,
+        'the screen the notification opened, with the action heard',
+        20_000,
+      )
+      const coldPid = device.pid(id)
+      if (coldPid === '' || coldPid === before)
+        throw new Error('the tap did not start a new process')
+      // The stack is home and the target: Back leads home.
+      device.key('KEYCODE_BACK')
+      await device.waitForText(/probe \w+/, 'home below the opened screen')
+      // Running: the same notification again, chosen while the process lives.
+      await post()
+      const runningHow = await chooseInStream(device, context, {
+        card: 'Probe open',
+        button: 'Later',
+        shown: /opened tapped running notification/,
+      })
+      const running = await device.waitForText(
+        /opened tapped running notification heard \d+/,
+        'the screen opened while the app ran',
+        20_000,
+      )
+      if (device.pid(id) !== coldPid) throw new Error('the process changed while the app ran')
+      if (!(heard(running[0]) > heard(cold[0])))
+        throw new Error(`no new action event: ${running[0]}`)
+      // While the app runs the screen opens above the one it showed.
+      device.key('KEYCODE_BACK')
+      await device.waitForText(/(^| \| )notify( \| |$)/, 'the notify screen below the opened one')
+      // A button with its own open.
+      await post()
+      await chooseInStream(device, context, {
+        card: 'Probe open',
+        button: 'Go',
+        shown: /opened button running notification/,
+      })
+      const button = await device.waitForText(
+        /opened button running notification heard \d+/,
+        'the screen of the button',
+        20_000,
+      )
+      if (!(heard(button[0]) > heard(running[0])))
+        throw new Error(`no new action event: ${button[0]}`)
+      device.key('KEYCODE_BACK')
+      await device.waitForText(/(^| \| )notify( \| |$)/, 'the notify screen below the opened one')
+      return [
+        `cold (${coldHow}): ${cold[0].replace(/ up .*$/, '')}, new process, Back leads home`,
+        `running (${runningHow}): ${running[0].replace(/ up .*$/, '')}, same process, Back leads to the screen it showed`,
+        `button: ${button[0].replace(/ up .*$/, '')}`,
+      ]
+    },
+  },
+  {
     name: '6 storage and secure storage across a restart; clear keeps the shell keys',
     needs,
     run: async context => {
@@ -510,6 +596,55 @@ function prefsDigest(device) {
     if (sum && file) digest[file] = sum
   }
   return digest
+}
+
+/**
+ * Open the notification stream from the watch face (a swipe up) and choose
+ * the probe's notification titled `card` as a user does: tap it, which
+ * expands it, and tap its action `button`. Done once the screen matches
+ * `shown`; returns the taps it took. A timeout names what was on screen.
+ */
+async function chooseInStream(device, context, { card, button, shown, home = true }) {
+  // Home from the app; on the watch face it would open the app list.
+  if (home) {
+    device.key('KEYCODE_HOME')
+    await sleep(1500)
+  }
+  const h = device.height()
+  device.shell(`input swipe ${h / 2} ${Math.round(h * 0.88)} ${h / 2} ${Math.round(h * 0.15)} 300`)
+  await sleep(1500)
+  const taps = []
+  let last = ''
+  const tap = (node, name) => {
+    const [x1, y1, x2, y2] = node.bounds
+    device.shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`)
+    taps.push(name)
+  }
+  try {
+    await context.waitFor(
+      async () => {
+        const nodes = await device.nodes()
+        last = nodes
+          .map(n => (n.text || n.desc || '') + (n.clickable ? '*' : ''))
+          .filter(text => text !== '' && text !== '*')
+          .join(' | ')
+        if (shown.test(last)) return true
+        const action = button ? nodes.find(n => n.text === button && n.clickable) : undefined
+        const title = nodes.find(n => n.text === card)
+        if (action) tap(action, `button ${button}`)
+        else if (title && !taps.includes('card')) tap(title, 'card')
+        else device.swipeUp()
+        return false
+      },
+      `the notification ${card} in the stream`,
+      { timeout: 40_000, interval: 2000 },
+    )
+  } catch (error) {
+    throw new Error(
+      `${error instanceof Error ? error.message : error}; taps ${taps.join(', ')}; screen: ${last}`,
+    )
+  }
+  return taps.join(', ')
 }
 
 /**

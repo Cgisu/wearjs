@@ -772,6 +772,34 @@ describe('the development holder, for a host without open requests', () => {
     expect(g.__WEAR_OPEN__).toBe(JSON.stringify(request('r3')))
   })
 
+  // A notification with open whose action listener also navigates there.
+  it('a listener that navigates before the request is opened leaves the request nothing to change', async () => {
+    const ctrl = bare()
+    const app = build()
+    app.start(ctrl.host)
+    submitDevOpen(request('r5'))
+    app.navigate('run', { id: 'r5' })
+    await flush()
+    app.back()
+    await flush()
+    expect(ctrl.titles).toEqual(['Home', 'Run r5', 'Home'])
+    app.stop()
+  })
+
+  it('a listener that navigates after the request was opened opens the screen again', async () => {
+    const ctrl = bare()
+    const app = build()
+    app.start(ctrl.host)
+    submitDevOpen(request('r6'))
+    await flush()
+    app.navigate('run', { id: 'r6' })
+    await flush()
+    app.back()
+    await flush()
+    expect(ctrl.titles).toEqual(['Home', 'Run r6', 'Run r6', 'Run r6'])
+    app.stop()
+  })
+
   it('is not used by a host with open requests of its own', async () => {
     const ctrl = makeHost()
     const app = build()

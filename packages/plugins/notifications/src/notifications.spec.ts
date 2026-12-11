@@ -1,9 +1,12 @@
 import {
   BridgeGlobals,
+  listenDevOpen,
   resetBridge,
+  resetDevOpen,
   resetPlatform,
   setErrorReporter,
   setPlatform,
+  takeDevOpen,
 } from '@wearjs/core'
 import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
 import {
@@ -100,6 +103,48 @@ describe('normalizeNotification', () => {
       `the data of notification a is ${MAX_DATA_BYTES + 8} bytes as JSON; the limit is ${MAX_DATA_BYTES}`,
     )
   })
+
+  it('keeps the screen to open of the notification and of each button', () => {
+    const shaped = normalizeNotification({
+      id: 'a',
+      title: 't',
+      open: { route: 'run', params: { id: 'r7' } },
+      actions: [
+        { id: 'pause', title: 'Pause', open: { route: 'pause' } },
+        { id: 'skip', title: 'Skip' },
+      ],
+    })
+    expect(shaped.open).toEqual({ route: 'run', params: { id: 'r7' } })
+    expect(shaped.actions).toEqual([
+      { id: 'pause', title: 'Pause', open: { route: 'pause' } },
+      { id: 'skip', title: 'Skip' },
+    ])
+    // Without one, the shape has no open field.
+    expect('open' in normalizeNotification({ id: 'b', title: 't' })).toBe(false)
+  })
+
+  it.each([
+    [{ open: 'run' }, 'the open of notification a needs a route of 1 to 64 characters'],
+    [{ open: { route: '' } }, 'the open of notification a needs a route of 1 to 64 characters'],
+    [
+      { open: { route: 'r'.repeat(65) } },
+      'the open of notification a needs a route of 1 to 64 characters',
+    ],
+    [
+      { open: { route: 'run', params: [1] } },
+      'the params of the open of notification a must be a JSON object',
+    ],
+    [
+      { open: { route: 'run', params: { t: 'x'.repeat(MAX_DATA_BYTES) } } },
+      `the params of the open of notification a are ${MAX_DATA_BYTES + 8} bytes as JSON; the limit is ${MAX_DATA_BYTES}`,
+    ],
+    [
+      { actions: [{ id: 'go', title: 'Go', open: { params: {} } }] },
+      'the open of action go of notification a needs a route of 1 to 64 characters',
+    ],
+  ])('rejects the open %j', (fields, message) => {
+    expect(() => normalizeNotification({ id: 'a', title: 't', ...fields })).toThrow(message)
+  })
 })
 
 describe('DevNotifications', () => {
@@ -176,6 +221,68 @@ describe('DevNotifications', () => {
     expect(received).toEqual([
       { id: 'a', actionId: 'tap', data: { k: 1 } },
       { id: 'a', actionId: 'snooze', data: { k: 1 } },
+    ])
+  })
+})
+
+describe('DevNotifications.choose and the open request', () => {
+  const g = globalThis as { __WEAR_OPEN__?: unknown }
+  afterEach(() => {
+    resetDevOpen()
+    delete g.__WEAR_OPEN__
+  })
+
+  const shown = async () => {
+    const dev = new DevNotifications(() => 1000)
+    await dev.schedule({
+      notifications: [
+        {
+          id: 'run',
+          title: 'Run',
+          data: { n: 1 },
+          open: { route: 'summary', params: { run: '42' } },
+          actions: [
+            { id: 'share', title: 'Share', open: { route: 'share' } },
+            { id: 'later', title: 'Later' },
+          ],
+        },
+        { id: 'plain', title: 'Plain' },
+      ],
+    })
+    return dev
+  }
+
+  it('submits the request a shell would, before the app runs, and still emits action', async () => {
+    const dev = await shown()
+    const actions: unknown[] = []
+    await dev.addListener('action', event => void actions.push(event))
+    dev.choose('run')
+    expect(JSON.parse(String(g.__WEAR_OPEN__))).toEqual({
+      v: 1,
+      source: 'notification',
+      route: 'summary',
+      params: { run: '42' },
+      detail: { id: 'run', actionId: 'tap', data: { n: 1 } },
+    })
+    expect(actions).toEqual([{ id: 'run', actionId: 'tap', data: { n: 1 } }])
+  })
+
+  it('uses the place of the chosen button, else of the notification, and none without one', async () => {
+    const dev = await shown()
+    const held: unknown[] = []
+    const stop = listenDevOpen(() => held.push(JSON.parse(String(takeDevOpen()))))
+    dev.choose('run', 'share')
+    dev.choose('run', 'later')
+    dev.choose('plain')
+    stop()
+    expect(held).toEqual([
+      expect.objectContaining({
+        route: 'share',
+        params: {},
+        detail: expect.objectContaining({ actionId: 'share' }),
+      }),
+      expect.objectContaining({ route: 'summary', params: { run: '42' } }),
+      { v: 1, source: 'notification', detail: { id: 'plain', actionId: 'tap', data: {} } },
     ])
   })
 })

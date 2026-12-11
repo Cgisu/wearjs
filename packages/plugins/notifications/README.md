@@ -40,8 +40,9 @@ if (display === 'granted') {
 | `body`     | string                       | optional                                                                  |
 | `at`       | number                       | epoch milliseconds; omitted or in the past shows it now                   |
 | `priority` | `low` \| `default` \| `high` | default `default`                                                         |
-| `actions`  | `{ id, title }[]`            | up to 3 buttons; an action id cannot be `tap`                             |
+| `actions`  | `{ id, title, open? }[]`     | up to 3 buttons; an action id cannot be `tap`                             |
 | `data`     | JSON object                  | up to 4096 bytes as UTF-8 JSON; handed back with the chosen action        |
+| `open`     | `{ route, params? }`         | the screen a tap opens, and a button without its own `open`               |
 
 At most 64 notifications can be pending at once; `schedule` rejects past
 that with `Notifications.schedule failed: at most 64 notifications can be
@@ -79,6 +80,39 @@ launched the app is held until the first `action` listener is added. On
 watchOS, a notification shown while the app is in front is not reported when
 its banner is tapped: the app is already open.
 
+## Opening a screen
+
+A notification with `open`, or a button with its own, opens the app at that
+screen: each tap and each button hands the shell an open request with the
+source `notification`, the route and params of the chosen button's `open`,
+else of the notification's, and `detail` `{ id, actionId, data }`. A choice
+without `open` makes a request without a route, which `onOpen` may map to a
+place. The screen must declare `open`, which checks `params`
+([Opening the app at a screen](../../../docs/guide/app-model.md#opening-the-app-at-a-screen)).
+`route` has 1 to 64 characters and `params` is a JSON object of at most 4096
+bytes.
+
+```ts
+await Notifications.schedule({
+  notifications: [
+    {
+      id: 'run-42',
+      title: 'Run done',
+      open: { route: 'summary', params: { run: '42' } },
+      actions: [{ id: 'share', title: 'Share', open: { route: 'share', params: { run: '42' } } }],
+    },
+  ],
+})
+```
+
+The `action` event still fires for every tap and button, with or without
+`open`. When a notification or a button has `open`, the app opens at that
+screen; do not also navigate in the `action` listener for it. A navigation
+there that comes before the request is opened leaves the request nothing to
+change, and one that comes after opens the screen a second time. An app that chose the screen in its `action` listener can
+move that choice into `onOpen` and return the place: then a launch shows it
+first, without the restored screen before it.
+
 ## Push
 
 `registerForPush()` resolves with `{ token, platform: 'apns' | 'fcm',
@@ -103,7 +137,7 @@ The shell reads this payload:
 }
 ```
 
-`wearjs` is a JSON string `{ id, priority, data }`. A tap reaches the
+`wearjs` is a JSON string `{ id, priority, data, open? }`. A tap reaches the
 `action` listener with that `id` and `data`. `wear push` sends one from the
 developer's machine. On watchOS the shell also writes the token to
 `Library/Application Support/wearjs/push-token.json` in the app container
@@ -128,7 +162,7 @@ messages only, with the notification in `data.wearjs`:
 }
 ```
 
-`wearjs` is a JSON string `{ id, title, body?, priority?, data? }`. The shell
+`wearjs` is a JSON string `{ id, title, body?, priority?, data?, open? }`. The shell
 shows it like a local notification (same channels, icon, tap and `action`
 path); a message without `data.wearjs`, or with a damaged one, is ignored.
 The token is also written to `files/wearjs/push-token.json` in the app's
@@ -177,7 +211,9 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
   finishes launching, so a tap that launches the app is not missed.
   `willPresent` shows a notification that arrives while the app is in front
   (banner, list and sound; list only for `low`). `didReceive` records the
-  action in memory owned by the app, not by the script's runtime.
+  action in memory owned by the app, not by the script's runtime, and
+  submits the open request of the choice to the shell (`WearOpen`), which
+  offers it before the app script runs when the tap launched the app.
 - Project settings (generated with the capability): the
   `com.apple.developer.usernotifications.time-sensitive` entitlement on the
   watch app.
@@ -193,7 +229,11 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
   (`RECEIVE_BOOT_COMPLETED`), and shows those whose time passed.
 - A tap and each action open the app's activity through
   `PendingIntent.getActivity`; the activity hands the chosen action to the
-  handler, which removes the notification it came from.
+  handler, which removes the notification it came from. The intent also
+  carries the open request of the choice (`wearjs.open.request`) and the
+  install's secret (`wearjs.open.secret`), which the shell checks; the
+  secret is kept under the preference key of earlier versions, so the
+  notifications posted before an update keep matching.
 - Manifest entries (generated with the capability): `POST_NOTIFICATIONS`,
   `RECEIVE_BOOT_COMPLETED`, the two receivers (not exported), and a
   monochrome notification icon.
@@ -214,7 +254,8 @@ generates the native source, entitlement and manifest entries described
 above. Run `wear sync` after changing it. Off a watch, the JS API and its dev
 fallback work everywhere: `DevNotifications` records what was shown, keeps
 scheduled ones pending until `deliver()`, and `choose(id, actionId)`
-simulates the user.
+simulates the user: it hands the app the open request of the choice, as a
+shell does, then emits `action`.
 
 ## Failure table
 

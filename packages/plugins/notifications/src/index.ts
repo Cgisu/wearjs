@@ -5,6 +5,7 @@ import {
   invalidArgument,
   onDevPluginEvent,
   registerPlugin,
+  submitDevOpen,
   utf8Length,
   type PermissionState,
   type PluginListenerHandle,
@@ -19,11 +20,25 @@ import { NOTIFICATIONS_FAILURES } from './failures'
  */
 export type NotificationPriority = 'low' | 'default' | 'high'
 
+/**
+ * The screen to open the app at when the notification or one of its buttons
+ * is chosen: an open request with the source `notification`. The screen must
+ * declare `open`, which checks `params` as they arrive.
+ */
+export interface NotificationOpen {
+  /** A screen id of the app's routes, at most 64 characters. */
+  route: string
+  /** The raw params the screen's `open` checks: a JSON object of at most {@link MAX_DATA_BYTES}. */
+  params?: Record<string, unknown>
+}
+
 /** A button on the notification. Choosing it opens the app. */
 export interface NotificationAction {
   /** Reported as `actionId`; letters, digits, `.`, `_` and `-`, at most 64. Not `tap`. */
   id: string
   title: string
+  /** The screen this button opens; without it, the notification's `open`. */
+  open?: NotificationOpen
 }
 
 /** A notification as the app schedules it. */
@@ -47,6 +62,8 @@ export interface LocalNotification {
   actions?: NotificationAction[]
   /** Handed back with the chosen action: a JSON object of at most {@link MAX_DATA_BYTES}. */
   data?: Record<string, unknown>
+  /** The screen a tap on the notification opens, and a button without its own `open`. */
+  open?: NotificationOpen
 }
 
 /** A notification as the shell keeps it: every field present. */
@@ -59,6 +76,8 @@ export interface ScheduledNotification {
   priority: NotificationPriority
   actions: NotificationAction[]
   data: Record<string, unknown>
+  /** Present when the notification names a screen to open. */
+  open?: NotificationOpen
 }
 
 /** What the user chose. A plain tap on the notification is `actionId: 'tap'`. */
@@ -118,7 +137,7 @@ const fail = (detail: string): never => invalidArgument(`Notifications.schedule 
  */
 export const normalizeNotification = (value: unknown): ScheduledNotification => {
   if (!isObject(value)) return fail('each notification must be an object')
-  const { id, title, body, at, priority, actions, data } = value as Partial<LocalNotification>
+  const { id, title, body, at, priority, actions, data, open } = value as Partial<LocalNotification>
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
     return fail(`the id ${JSON.stringify(id)} must be 1 to 64 letters, digits, '.', '_' or '-'`)
   }
@@ -157,7 +176,14 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
       if (buttons.some(button => button.id === action.id)) {
         return fail(`notification ${id} has the action ${action.id} twice`)
       }
-      buttons.push({ id: action.id, title: action.title })
+      const button: NotificationAction = { id: action.id, title: action.title }
+      if (action.open !== undefined) {
+        button.open = checkOpen(
+          action.open,
+          `the open of action ${action.id} of notification ${id}`,
+        )
+      }
+      buttons.push(button)
     }
   }
   if (data !== undefined) {
@@ -169,7 +195,7 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
       )
     }
   }
-  return {
+  const shaped: ScheduledNotification = {
     id,
     title,
     body: body ?? '',
@@ -178,6 +204,23 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
     actions: buttons,
     data: data ?? {},
   }
+  if (open !== undefined) shaped.open = checkOpen(open, `the open of notification ${id}`)
+  return shaped
+}
+
+/** Checks the `open` of a notification or of a button: a route, and params within the limit. */
+const checkOpen = (value: unknown, what: string): NotificationOpen => {
+  if (!isObject(value) || typeof value.route !== 'string' || !/^.{1,64}$/.test(value.route)) {
+    return fail(`${what} needs a route of 1 to 64 characters`)
+  }
+  const { route, params } = value as { route: string; params?: unknown }
+  if (params === undefined) return { route }
+  if (!isObject(params)) return fail(`the params of ${what} must be a JSON object`)
+  const size = utf8Length(JSON.stringify(params))
+  if (size > MAX_DATA_BYTES) {
+    return fail(`the params of ${what} are ${size} bytes as JSON; the limit is ${MAX_DATA_BYTES}`)
+  }
+  return { route, params }
 }
 
 /** Checks a `schedule` call: a non-empty list, ids unique within it. */
@@ -397,10 +440,24 @@ export class DevNotifications implements NotificationsPlugin {
     this.events.emit(event, data)
   }
 
-  /** Simulates the user tapping notification `id` (`actionId` `tap`) or choosing an action. */
+  /**
+   * Simulates the user tapping notification `id` (`actionId` `tap`) or
+   * choosing an action. As a shell does, it submits the open request of the
+   * choice (the chosen button's `open`, else the notification's) to the
+   * development holder the app takes requests from, then emits `action`.
+   */
   choose(id: string, actionId = 'tap'): void {
     const notification = this.shown.filter(entry => entry.id === id).pop()
-    this.events.emit('action', { id, actionId, data: notification ? notification.data : {} })
+    const data = notification ? notification.data : {}
+    const button = notification?.actions.filter(action => action.id === actionId).pop()
+    const place = button?.open ?? notification?.open
+    submitDevOpen({
+      v: 1,
+      source: 'notification',
+      ...(place === undefined ? {} : { route: place.route, params: place.params ?? {} }),
+      detail: { id, actionId, data },
+    })
+    this.events.emit('action', { id, actionId, data })
   }
 }
 

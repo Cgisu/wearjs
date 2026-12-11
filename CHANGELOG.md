@@ -664,8 +664,8 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
-  The shells hand requests in; the notifications plugin makes them from a
-  later release.
+  The shells hand requests in, and a notification opens the screen it
+  names.
   - A screen declares `open` (`true`, or a function that checks the raw
     params and returns the route's params) and is closed to requests
     without it; `onOpen(request, ctx)` on the app may ignore a request or
@@ -704,6 +704,23 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
     and ignores it without the secret (the activity is exported, so any app
     can start it). The secret is the one the notifications plugin keeps,
     under the same preference key.
+  - Notifications: `open: { route, params? }` on a notification and on each
+    of its buttons, checked with the other fields (a route of 1 to 64
+    characters, params a JSON object of at most 4096 bytes), kept with the
+    scheduled notification and read from a push payload's `wearjs` JSON.
+    Each tap and button hands the shell a request with the source
+    `notification`, the place of the chosen button, else of the
+    notification, and `detail` `{ id, actionId, data }`: on watchOS from
+    `didReceive`, on Wear OS from the intent of the choice. The `action`
+    event fires as before. Migration: when a notification or a button has
+    `open`, do not also navigate in the `action` listener for it: a
+    navigation that comes after the request opened the screen opens it a
+    second time; a choice made in that listener can move into
+    `onOpen`. On Wear OS the install's secret moves from the plugin into the
+    shell under the same preference key, so notifications posted before
+    the update keep matching. The development fallback's `choose` (the
+    preview page, tests on Node) hands the app the request of the choice
+    through `submitDevOpen`, as a shell does, then emits `action`.
   - Testing kit: `t.open(request)`, `t.relaunch({ open, late })` and the
     scenario field `open`; recordings keep an offered request in their
     header and replay offers it, and `wear replay --to-scenario` writes it

@@ -136,6 +136,25 @@ describe('notifications capability on, Wear OS', () => {
     )
   })
 
+  it('carries the open request of each choice and the install’s secret to the shell', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain(
+      '.putExtra(WearOpen.EXTRA_REQUEST, openRequest(notification, actionId))',
+    )
+    expect(source).toContain('.putExtra(WearOpen.EXTRA_SECRET, secret(context))')
+    expect(source).toContain('fun secret(context: Context): String = WearOpen.secret(context)')
+    expect(source).toContain('return WearOpen.request(\n      "notification",')
+    const store = text(files, `${SRC}WearNotificationsStore.kt`)
+    // The chosen button's place, else the notification's.
+    expect(store).toContain(
+      'fun openFor(actionId: String): JSONObject? = actions.firstOrNull { it.id == actionId }?.open ?: open',
+    )
+    expect(store).not.toContain('WearNotificationSecret')
+    const test = text(files, 'WearNotificationsStoreTest.kt')
+    expect(test).toContain('fun keepsTheScreenToOpenOfTheNotificationAndOfEachButton()')
+    expect(test).toContain('fun aChoiceCarriesItsOpenRequest()')
+  })
+
   it('arms an inexact alarm and posts what is already due', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
     expect(source).toContain('alarms.setAndAllowWhileIdle(')
