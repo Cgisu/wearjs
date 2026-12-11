@@ -3087,6 +3087,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Security
 
+- The development channel of a debug build stops for the rest of the process
+  after eight failed requests in a row (about a minute) or when the dev server
+  answers that it no longer knows the app's session, where it retried without
+  end and said hello again: an app no longer keeps calling an address its
+  dev server has left. On Wear OS it also forgets the settings it read, so an
+  activity created again in the same process has no channel; a launch from
+  `wear dev` starts one again.
 - `fetch` stops sending the `Authorization`, `Cookie` and
   `Proxy-Authorization` headers the script set once a redirect leaves the
   origin of the hop before it (scheme, host or port; host names compared

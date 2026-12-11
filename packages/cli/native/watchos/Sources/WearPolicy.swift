@@ -381,3 +381,52 @@ final class WearLruCache<Key: Hashable, Value> {
     order.append(key)
   }
 }
+
+#if DEBUG
+// The rules of the development channel (WearDevChannel.swift) that need no
+// watch framework, so the unit tests and the Mac host tests run them.
+
+/// The failed requests in a row the development channel takes before it gives
+/// up: with the back-off of 1 s doubling to 15 s, eight failures span about a
+/// minute of waiting. A success starts the count again.
+struct WearDevFailures {
+  static let limit = 8
+  private var count = 0
+
+  /// Counts a failed request; true when it is the last one the budget allows.
+  mutating func fail() -> Bool {
+    count += 1
+    return count >= WearDevFailures.limit
+  }
+
+  mutating func reset() {
+    count = 0
+  }
+}
+
+/// A build id of a reload instruction: 1 to 32 ASCII letters, digits, `-` or `_`.
+func wearIsBundleId(_ id: String) -> Bool {
+  !id.isEmpty && id.utf8.count <= 32
+    && id.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 95 }
+}
+
+/// What the answer of the bundle route asks of the channel.
+enum WearDevBundleAnswer: Equatable {
+  case failed
+  /// The server holds another build than the instruction named.
+  case otherBuild
+  case load(Data)
+}
+
+func wearDevBundleAnswer(status: Int, header: String?, data: Data?, expected: String) -> WearDevBundleAnswer {
+  guard status == 200, let data = data else { return .failed }
+  guard header == expected else { return .otherBuild }
+  return .load(data)
+}
+
+/// The script text of a bundle, or nil when it is over `limit` bytes or not UTF-8.
+func wearDevBundleSource(_ data: Data, limit: Int) -> String? {
+  guard data.count <= limit else { return nil }
+  return String(data: data, encoding: .utf8)
+}
+#endif

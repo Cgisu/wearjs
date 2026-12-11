@@ -947,6 +947,9 @@ describe('watchos engine stack', () => {
             'macosx',
             'swiftc',
             '-parse-as-library',
+            // As a Debug build, so the rules of the development channel run too.
+            '-D',
+            'DEBUG',
             '-module-name',
             'Policy',
             '-F',

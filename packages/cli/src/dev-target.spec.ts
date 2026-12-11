@@ -190,8 +190,9 @@ describe('the generated watchOS shell', () => {
       .map(file => ({ path: file.path, content: file.content.toString() }))
   }
 
-  it('mentions the channel only between #if DEBUG and #endif', () => {
+  it('mentions the channel and the open request of the launch environment only between #if DEBUG and #endif', () => {
     let occurrences = 0
+    let openRequest = 0
     for (const file of generated()) {
       const stack: boolean[] = []
       file.content.split('\n').forEach((line, index) => {
@@ -202,8 +203,9 @@ describe('the generated watchOS shell', () => {
           stack[stack.length - 1] = false
         } else if (/^#endif\b/.test(trimmed)) {
           stack.pop()
-        } else if (/devchannel/i.test(line)) {
+        } else if (/devchannel|WEAR_OPEN_REQUEST/i.test(line)) {
           occurrences++
+          if (line.includes('WEAR_OPEN_REQUEST')) openRequest++
           if (!stack.some(Boolean)) {
             throw new Error(`${file.path}:${index + 1} uses the channel outside #if DEBUG`)
           }
@@ -212,6 +214,7 @@ describe('the generated watchOS shell', () => {
       expect(stack).toEqual([])
     }
     expect(occurrences).toBeGreaterThan(10)
+    expect(openRequest).toBeGreaterThan(0)
   })
 
   it('wraps the whole channel file in one #if DEBUG', () => {

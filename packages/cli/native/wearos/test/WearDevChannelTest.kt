@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -443,6 +444,147 @@ class WearDevChannelTest {
     val hellos = seen.withIndex().filter { it.value.contains("/hello") }.map { it.index }
     assertTrue(hellos.size >= 2)
     assertTrue(seen.indexOfFirst { it.endsWith(" [2]") } > hellos[1])
+  }
+
+  @Test
+  fun aFailureBudgetCountsFailuresInARowAndStartsAgainAfterASuccess() {
+    assertEquals(8, DevFailures.MAX_FAILURES)
+    val failures = DevFailures(3)
+    assertFalse(failures.fail())
+    assertFalse(failures.fail())
+    failures.reset()
+    assertFalse(failures.fail())
+    assertFalse(failures.fail())
+    assertTrue(failures.fail())
+  }
+
+  /**
+   * Plays a dev server that went away and a listener that took its port: the
+   * first [failing] answers of [failingRoute] are failures ([status], or no
+   * answer at all when it is null); after them every hello is answered, and
+   * every poll with a reload whose bundle the listener serves.
+   */
+  private class GoneServerHttp(
+    private val failingRoute: String,
+    private val failing: Int,
+    private val status: Int? = null,
+    private val helloFirst: Boolean = true,
+  ) : DevHttp {
+    val requests = LinkedBlockingQueue<String>()
+    @Volatile private var failed = 0
+    @Volatile private var helloServed = false
+
+    override fun request(method: String, url: String, body: String?, readTimeoutMs: Int): DevHttpResponse {
+      requests.add(method + " " + url.substringBefore('?'))
+      if (helloFirst && url.contains("/__wear/device/hello") && !helloServed) {
+        helloServed = true
+        return DevHttpResponse(200, """{"sessionId":"s1","pollMs":25000}""")
+      }
+      if (url.contains(failingRoute) && failed < failing) {
+        failed++
+        if (status == null) throw IOException("connection refused")
+        return DevHttpResponse(status, "")
+      }
+      if (url.contains("/__wear/device/hello")) return DevHttpResponse(200, """{"sessionId":"s2","pollMs":25000}""")
+      if (url.contains("/__wear/device/bundle")) {
+        return DevHttpResponse(200, "var taken = 1", mapOf("x-wear-bundle-id" to "9"))
+      }
+      if (url.contains("/__wear/device/commands")) return DevHttpResponse(200, """[{"channel":"reload","bundle":"9"}]""")
+      return DevHttpResponse(204, "")
+    }
+
+    override fun cancel() {}
+  }
+
+  /** Starts a channel on [http] with short waits; returns what it loaded, noted and whether it gave up. */
+  private fun runGoneServer(http: GoneServerHttp): Triple<LinkedBlockingQueue<String>, LinkedBlockingQueue<String>, CountDownLatch> {
+    val loaded = LinkedBlockingQueue<String>()
+    val notes = LinkedBlockingQueue<String>()
+    val gaveUp = CountDownLatch(1)
+    val channel = WearDevChannel(
+      DevChannelConfig("http://127.0.0.1:5173", "tok", "client-1"), "com.example.app", "Test Watch", http,
+      { _, build, _ -> loaded.add(build) },
+      note = { _, message -> notes.add(message) },
+      newBackoff = { DevBackoff(1, 1) },
+      onGiveUp = { gaveUp.countDown() },
+    ) { }
+    channel.begin()
+    assertTrue("the channel did not give up", gaveUp.await(5, TimeUnit.SECONDS))
+    Thread.sleep(200)
+    channel.stop()
+    return Triple(loaded, notes, gaveUp)
+  }
+
+  @Test
+  fun aServerThatStopsAnsweringPollsEndsTheChannelBeforeAnotherListenerIsHeard() {
+    val http = GoneServerHttp("/__wear/device/commands", DevFailures.MAX_FAILURES)
+    val (loaded, notes) = runGoneServer(http)
+    assertNull(loaded.poll())
+    val polls = http.requests.count { it.endsWith("/__wear/device/commands") }
+    assertEquals(DevFailures.MAX_FAILURES, polls)
+    assertFalse(http.requests.any { it.endsWith("/__wear/device/bundle") })
+    assertTrue(notes.any { it.contains("dev channel stopped: the dev server did not answer 8 requests in a row") })
+  }
+
+  @Test
+  fun helloFailuresInARowEndTheChannel() {
+    val http = GoneServerHttp("/__wear/device/hello", DevFailures.MAX_FAILURES, status = 403, helloFirst = false)
+    val (loaded) = runGoneServer(http)
+    assertNull(loaded.poll())
+    assertEquals(DevFailures.MAX_FAILURES, http.requests.count { it.endsWith("/__wear/device/hello") })
+    assertFalse(http.requests.any { it.endsWith("/__wear/device/commands") })
+  }
+
+  @Test
+  fun aServerThatNoLongerKnowsTheSessionEndsTheChannelWithoutAnotherHello() {
+    val http = GoneServerHttp("/__wear/device/commands", 1, status = 404)
+    val (loaded, notes) = runGoneServer(http)
+    assertNull(loaded.poll())
+    assertEquals(1, http.requests.count { it.endsWith("/__wear/device/hello") })
+    assertTrue(notes.any { it.contains("does not know this app's session") })
+  }
+
+  @Test
+  fun fewerFailuresThanTheBudgetAreRetried() {
+    val http = GoneServerHttp("/__wear/device/commands", DevFailures.MAX_FAILURES - 1)
+    val loaded = LinkedBlockingQueue<String>()
+    val gaveUp = CountDownLatch(1)
+    val channel = WearDevChannel(
+      DevChannelConfig("http://127.0.0.1:5173", "tok", "client-1"), "com.example.app", "Test Watch", http,
+      { _, build, _ -> loaded.add(build) },
+      note = { _, _ -> },
+      newBackoff = { DevBackoff(1, 1) },
+      onGiveUp = { gaveUp.countDown() },
+    ) { }
+    channel.begin()
+    assertEquals("9", loaded.poll(5, TimeUnit.SECONDS))
+    channel.stop()
+    assertEquals(1L, gaveUp.count)
+  }
+
+  @Test
+  fun aChannelThatGaveUpForgetsTheSettingsOfTheProcess() {
+    val directory = java.nio.file.Files.createTempDirectory("wear-dev").toFile()
+    try {
+      java.io.File(directory, DevChannelConfig.FILE_NAME).writeText("server=http://127.0.0.1:5173\ntoken=t\nclient=c\n")
+      val config = WearDevChannel.settings(directory)!!
+      // The file is read once; the process keeps its settings.
+      assertFalse(java.io.File(directory, DevChannelConfig.FILE_NAME).exists())
+      assertSame(config, WearDevChannel.settings(directory))
+      WearDevChannel.forget(config)
+      assertNull(WearDevChannel.settings(directory))
+      // A new channel file still starts a channel.
+      java.io.File(directory, DevChannelConfig.FILE_NAME).writeText("server=http://127.0.0.1:5174\ntoken=u\nclient=c\n")
+      val next = WearDevChannel.settings(directory)!!
+      assertEquals("http://127.0.0.1:5174", next.server)
+      // Forgetting an older channel's settings keeps the newer ones.
+      WearDevChannel.forget(config)
+      assertSame(next, WearDevChannel.settings(directory))
+      WearDevChannel.forget(next)
+      assertNull(WearDevChannel.settings(directory))
+    } finally {
+      directory.deleteRecursively()
+    }
   }
 
 //#wear if rhino

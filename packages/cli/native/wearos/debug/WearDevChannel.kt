@@ -93,7 +93,6 @@ object DevProtocol {
   const val BUNDLE_ID_HEADER = "__WEAR_TOKEN_BUNDLE_ID_HEADER__"
   /** The largest script, and the largest response, a development build reads. */
   const val MAX_BUNDLE_BYTES = __WEAR_TOKEN_MAX_BUNDLE_BYTES__
-  const val REQUEST_SNAPSHOT = """{"type":"requestSnapshot"}"""
 
   /** The token comes first, then the other parameters; every value is percent-encoded. */
   fun url(server: String, route: String, token: String, params: List<Pair<String, String>> = emptyList()): String {
@@ -223,6 +222,29 @@ class DevBackoff(private val initialMs: Long = 1_000, private val maxMs: Long = 
   }
 }
 
+/**
+ * The failed requests in a row one loop of the channel takes before the
+ * channel gives up: with the back-off of 1 s doubling to 15 s, eight failures
+ * span about a minute of waiting. A success starts the count again.
+ */
+class DevFailures(private val limit: Int = MAX_FAILURES) {
+  private var count = 0
+
+  /** Counts a failed request; true when it is the last one the budget allows. */
+  fun fail(): Boolean {
+    count++
+    return count >= limit
+  }
+
+  fun reset() {
+    count = 0
+  }
+
+  companion object {
+    const val MAX_FAILURES = 8
+  }
+}
+
 /** Event batches waiting to be sent; the oldest are dropped beyond the capacity. */
 class DevOutbox(private val capacity: Int) {
   private val items = ArrayDeque<String>()
@@ -340,8 +362,12 @@ private fun logcat(warning: Boolean, message: String) {
  * the sender registers the session (hello) and posts event batches in order,
  * the poller long-polls for commands. Neither runs on the engine or main
  * thread; commands go back to JavaScript through [deliver], which queues them
- * for the engine thread. Every network error is retried with a back-off and
- * never raised.
+ * for the engine thread. A network error is retried with a back-off and never
+ * raised. The channel gives up, stops and calls [onGiveUp] when one of its
+ * loops fails [failureLimit] requests in a row, or when the server answers
+ * that it does not know the session the channel registered: the server it
+ * was started for is gone, and whatever listens on its address later is not
+ * talked to.
  */
 class WearDevChannel internal constructor(
   private val config: DevChannelConfig,
@@ -354,18 +380,21 @@ class WearDevChannel internal constructor(
   private val onDisplay: ((dimmed: Boolean) -> Unit)? = null,
   /** Where the channel writes what it did. Logcat on a device; the JVM tests pass their own, since android.util.Log does not exist there. */
   private val note: (warning: Boolean, message: String) -> Unit = ::logcat,
+  private val failureLimit: Int = DevFailures.MAX_FAILURES,
+  /** The waits between retries; the JVM tests pass shorter ones. */
+  private val newBackoff: () -> DevBackoff = { DevBackoff() },
+  /** Called once when the channel gives up. */
+  private val onGiveUp: () -> Unit = {},
   private val deliver: (String) -> Unit,
 ) {
   private val lock = ReentrantLock()
   private val changed = lock.newCondition()
   private val outbox = DevOutbox(MAX_OUTBOX)
   private var sessionId: String? = null
-  private var everConnected = false
-  /** The script restarted: the next hello does not ask the new script for a snapshot, it sends one itself. */
-  private var rehello = false
   /** The build the running script came from, once a reload loaded one; sent with every later hello. */
   private var loadedBundle: String? = null
   private var stopped = false
+  private var gaveUp = false
   private val threads = ArrayList<Thread>()
 
   internal fun begin() {
@@ -398,7 +427,6 @@ class WearDevChannel internal constructor(
       if (stopped) return
       outbox.clear()
       sessionId = null
-      rehello = true
       changed.signalAll()
     }
   }
@@ -416,6 +444,21 @@ class WearDevChannel internal constructor(
 
   private fun isStopped(): Boolean = lock.withLock { stopped }
 
+  /** Ends the channel for good: [reason] goes to the log, and [onGiveUp] forgets the settings. */
+  private fun giveUp(reason: String) {
+    val first = lock.withLock {
+      val unset = !gaveUp
+      gaveUp = true
+      unset
+    }
+    if (!first) return
+    note(true, "dev channel stopped: $reason. Launch the app from wear dev to connect again.")
+    onGiveUp()
+    stop()
+  }
+
+  private fun failedRequests() = "the dev server did not answer $failureLimit requests in a row"
+
   private fun endpoint(route: String, params: List<Pair<String, String>> = emptyList()): String =
     DevProtocol.url(config.server, route, config.token, params)
 
@@ -425,13 +468,6 @@ class WearDevChannel internal constructor(
     return lock.withLock {
       while (!stopped && left > 0) left = changed.awaitNanos(left)
       !stopped
-    }
-  }
-
-  private fun lose(id: String) {
-    lock.withLock {
-      if (sessionId == id) sessionId = null
-      changed.signalAll()
     }
   }
 
@@ -450,21 +486,16 @@ class WearDevChannel internal constructor(
     val body = DevProtocol.helloBody(config.clientId, appId, deviceName, lock.withLock { loadedBundle })
     val response = attempt("POST", endpoint(DevProtocol.HELLO), body) ?: return false
     val id = (if (response.status == 200) DevProtocol.parseSessionId(response.body) else null) ?: return false
-    val again = lock.withLock {
+    lock.withLock {
       sessionId = id
-      val seenBefore = everConnected && !rehello
-      rehello = false
-      everConnected = true
       changed.signalAll()
-      seenBefore
     }
-    // The server forgot the session: ask the app to describe itself again.
-    if (again) deliver(DevProtocol.REQUEST_SNAPSHOT)
     return true
   }
 
   private fun sendLoop() {
-    val backoff = DevBackoff()
+    val backoff = newBackoff()
+    val failures = DevFailures(failureLimit)
     try {
       while (true) {
         val state = lock.withLock {
@@ -474,7 +505,15 @@ class WearDevChannel internal constructor(
         val id = state.first
         val batch = state.second
         if (id == null) {
-          if (hello()) backoff.reset() else if (!pause(backoff.next())) return
+          if (hello()) {
+            backoff.reset()
+            failures.reset()
+          } else if (failures.fail()) {
+            giveUp(failedRequests())
+            return
+          } else if (!pause(backoff.next())) {
+            return
+          }
           continue
         }
         if (batch == null) continue
@@ -484,8 +523,16 @@ class WearDevChannel internal constructor(
           status in 200..299 || status == 400 || status == 413 -> {
             lock.withLock { outbox.removeIfHead(batch) }
             backoff.reset()
+            failures.reset()
           }
-          status == 404 -> lose(id)
+          status == 404 -> {
+            giveUp("the dev server does not know this app's session")
+            return
+          }
+          failures.fail() -> {
+            giveUp(failedRequests())
+            return
+          }
           else -> if (!pause(backoff.next())) return
         }
       }
@@ -517,7 +564,8 @@ class WearDevChannel internal constructor(
   }
 
   private fun pollLoop() {
-    val backoff = DevBackoff()
+    val backoff = newBackoff()
+    val failures = DevFailures(failureLimit)
     try {
       while (true) {
         val id = lock.withLock {
@@ -534,9 +582,9 @@ class WearDevChannel internal constructor(
         )
         if (isStopped()) return
         when {
-          response == null -> if (!pause(backoff.next())) return
-          response.status == 200 -> {
+          response != null && response.status == 200 -> {
             backoff.reset()
+            failures.reset()
             for (item in DevItems.parse(response.body)) {
               when (item) {
                 is DevItem.Commands -> deliver(item.json)
@@ -546,7 +594,14 @@ class WearDevChannel internal constructor(
               }
             }
           }
-          response.status == 404 -> lose(id)
+          response != null && response.status == 404 -> {
+            giveUp("the dev server does not know this app's session")
+            return
+          }
+          failures.fail() -> {
+            giveUp(failedRequests())
+            return
+          }
           else -> if (!pause(backoff.next())) return
         }
       }
@@ -568,7 +623,8 @@ class WearDevChannel internal constructor(
     /**
      * The settings this process was started with: the channel file is deleted
      * once read, and an activity the system creates again in the same process
-     * keeps its channel.
+     * keeps its channel. A channel that gave up clears them, so only a new
+     * channel file starts another one.
      */
     @Volatile private var processConfig: DevChannelConfig? = null
 
@@ -577,13 +633,7 @@ class WearDevChannel internal constructor(
      * one: an ordinary debug build.
      */
     fun start(runtime: WearRuntime, directory: File): WearDevChannel? {
-      val present = File(directory, DevChannelConfig.FILE_NAME).isFile
-      val taken = DevChannelConfig.take(directory)
-      if (present && taken == null) {
-        Log.w("wear", "dev channel not started: the channel file needs a server URL (http or https) and a token")
-      }
-      val config = taken ?: processConfig ?: return null
-      processConfig = config
+      val config = settings(directory) ?: return null
       var created: WearDevChannel? = null
       val channel = WearDevChannel(
         config,
@@ -596,11 +646,34 @@ class WearDevChannel internal constructor(
             if (dimmed) runtime.enterDimmed(WearDimmed(burnIn = false, lowBit = false)) else runtime.exitDimmed(resumed = true)
           }
         },
+        onGiveUp = { forget(config) },
       ) { json -> runtime.deliverDevCommand(json) }
       created = channel
       channel.begin()
       Log.i("wear", "dev channel connecting to " + config.server)
       return channel
+    }
+
+    /**
+     * The settings of the channel file in [directory], which this process
+     * keeps from then on, or the ones it kept before; null for neither.
+     */
+    @Synchronized
+    internal fun settings(directory: File): DevChannelConfig? {
+      val present = File(directory, DevChannelConfig.FILE_NAME).isFile
+      val taken = DevChannelConfig.take(directory)
+      if (present && taken == null) {
+        Log.w("wear", "dev channel not started: the channel file needs a server URL (http or https) and a token")
+      }
+      val config = taken ?: processConfig ?: return null
+      processConfig = config
+      return config
+    }
+
+    /** Forgets [config] for the rest of the process, unless a newer channel file replaced it. */
+    @Synchronized
+    internal fun forget(config: DevChannelConfig) {
+      if (processConfig === config) processConfig = null
     }
   }
 }

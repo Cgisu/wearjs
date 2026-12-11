@@ -15,7 +15,12 @@ import notify
 ///   the Mac copies into Documents/__WEAR_TOKEN_COMMANDS_DIR__/.
 ///
 /// Without __WEAR_TOKEN_DEV_ENV_TRANSPORT__ the channel does not exist. It holds the runtime
-/// weakly and every network or file error is retried, never raised.
+/// weakly and a network or file error is retried, never raised. Over http the
+/// channel gives up and stops for the rest of the process after
+/// `WearDevFailures.limit` failed requests in a row, or when the server
+/// answers that it does not know the session the channel registered: the
+/// server it was started for is gone, and whatever listens on its address
+/// later is not talked to.
 ///
 /// A "reload" instruction, an item of the commands array with a "channel" key
 /// that is never passed to JavaScript, makes the runtime restart its script
@@ -75,12 +80,12 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
   // http transport
   private var session: URLSession?
   private var sessionId: String?
-  private var everConnected = false
   private var connecting = false
   private var outbox: [String] = []
   private var sending = false
   private var polling = false
   private var backoff: TimeInterval = 1
+  private var failures = WearDevFailures()
   private var retry: DispatchWorkItem?
   /// The script restarted: say hello again (same client id) once no batch of the old script is in flight.
   private var rehello = false
@@ -216,11 +221,6 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
     passCommands(self)
   }
 
-  static func isBundleId(_ id: String) -> Bool {
-    !id.isEmpty && id.utf8.count <= 32
-      && id.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 95 }
-  }
-
   private func instruct(_ channel: String, _ item: [String: Any]) {
     if channel == "display" {
       // Dims the screen as the always-on display does, or turns it on again.
@@ -235,7 +235,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
       print("[wear] dev channel: ignored an unknown instruction")
       return
     }
-    guard let id = item["bundle"] as? String, WearDevChannel.isBundleId(id) else {
+    guard let id = item["bundle"] as? String, wearIsBundleId(id) else {
       print("[wear] dev channel: ignored a reload without a valid bundle id")
       return
     }
@@ -250,7 +250,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
 
   /// Start the script of a loaded bundle. Called on the channel queue.
   private func restart(with data: Data, build: String, keepSnapshot: Bool) {
-    guard data.count <= WearDevChannel.maxBundleBytes, let source = String(data: data, encoding: .utf8) else {
+    guard let source = wearDevBundleSource(data, limit: WearDevChannel.maxBundleBytes) else {
       print("[wear] dev channel: build \(build) is too large or not text; not loaded")
       return
     }
@@ -337,14 +337,8 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
         return
       }
       self.sessionId = id
-      self.backoff = 1
-      if self.everConnected && !self.rehello {
-        // The server forgot the session: ask the app to describe itself again.
-        // (After a reload the new script describes itself on its own.)
-        self.deliver("{\"type\":\"requestSnapshot\"}")
-      }
+      self.succeeded()
       self.rehello = false
-      self.everConnected = true
       self.pump()
       self.poll()
     }
@@ -368,10 +362,10 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
       case 200..<300, 400, 413:
         // Delivered, or refused for good (malformed or too large): drop it either way.
         if self.outbox.first == batch { self.outbox.removeFirst() }
-        self.backoff = 1
+        self.succeeded()
         self.pump()
       case 404:
-        self.lost(id)
+        self.lost()
       default:
         self.fail()
       }
@@ -395,25 +389,43 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
         if let data = data, let text = String(data: data, encoding: .utf8), text != "[]" {
           self.receive(text)
         }
-        self.backoff = 1
+        self.succeeded()
         self.poll()
       case 404:
-        self.lost(id)
+        self.lost()
       default:
         self.fail()
       }
     }
   }
 
-  /// The server answered 404 for this session: say hello again (once per loss).
-  private func lost(_ id: String) {
-    if sessionId == id { sessionId = nil }
-    connect()
+  /// The server answered 404 for the session it gave this channel.
+  private func lost() {
+    giveUp("the dev server does not know this app's session")
   }
 
-  /// A network error: retry after 1 s, doubling to 15 s.
+  private func succeeded() {
+    backoff = 1
+    failures.reset()
+  }
+
+  /// Stops the channel for the rest of the process. Called on the channel queue.
+  private func giveUp(_ reason: String) {
+    guard !stopped else { return }
+    print("[wear] dev channel stopped: \(reason). Launch the app from wear dev to connect again.")
+    stop()
+    stopped = true
+  }
+
+  /// A failed request: retry after 1 s, doubling to 15 s. A retry resumes every
+  /// request of the channel, so a failure while one waits belongs to its round;
+  /// the channel gives up when the rounds in a row reach the limit.
   private func fail() {
     guard !stopped, retry == nil else { return }
+    if failures.fail() {
+      giveUp("the dev server did not answer \(WearDevFailures.limit) requests in a row")
+      return
+    }
     let delay = backoff
     backoff = min(backoff * 2, 15)
     let item = DispatchWorkItem { [weak self] in
@@ -451,16 +463,15 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
     let download = WearBundleDownload(limit: WearDevChannel.maxBundleBytes) { [weak self] status, header, data in
       self?.queue.async {
         guard let self = self, !self.stopped else { return }
-        guard status == 200, let data = data else {
+        switch wearDevBundleAnswer(status: status, header: header, data: data, expected: id) {
+        case .failed:
           print("[wear] dev channel: the bundle request failed (status \(status))")
-          return
-        }
-        // A newer build exists: its own instruction is queued behind this one.
-        guard header == id else {
+        case .otherBuild:
+          // A newer build exists: its own instruction is queued behind this one.
           print("[wear] dev channel: skipped build \(id); the server holds build \(header ?? "?")")
-          return
+        case .load(let data):
+          self.restart(with: data, build: id, keepSnapshot: keepSnapshot)
         }
-        self.restart(with: data, build: id, keepSnapshot: keepSnapshot)
       }
     }
     download.start(url)
@@ -614,14 +625,14 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
 private final class WearBundleDownload: NSObject, URLSessionDataDelegate {
   private let limit: Int
   private let finished: (Int, String?, Data?) -> Void
-  private var received = Data()
+  private var received: WearBoundedBody
   private var status = 0
   private var header: String?
-  private var tooLarge = false
 
   init(limit: Int, finished: @escaping (Int, String?, Data?) -> Void) {
     self.limit = limit
     self.finished = finished
+    self.received = WearBoundedBody(limit: limit)
   }
 
   func start(_ url: URL) {
@@ -645,8 +656,7 @@ private final class WearBundleDownload: NSObject, URLSessionDataDelegate {
     if let http = response as? HTTPURLResponse {
       status = http.statusCode
       header = http.value(forHTTPHeaderField: "__WEAR_TOKEN_BUNDLE_ID_HEADER__")
-      if http.expectedContentLength > Int64(limit) {
-        tooLarge = true
+      if !received.accept(expectedLength: http.expectedContentLength) {
         completionHandler(.cancel)
         return
       }
@@ -655,21 +665,19 @@ private final class WearBundleDownload: NSObject, URLSessionDataDelegate {
   }
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-    received.append(data)
-    if received.count > limit {
-      tooLarge = true
+    if !received.append(data) {
       dataTask.cancel()
     }
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    if tooLarge {
+    if received.exceeded {
       print("[wear] dev channel: refused a bundle over \(limit) bytes")
       finished(0, nil, nil)
     } else if error != nil {
       finished(0, nil, nil)
     } else {
-      finished(status, header, received)
+      finished(status, header, received.data)
     }
   }
 }

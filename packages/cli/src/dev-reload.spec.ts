@@ -1246,7 +1246,7 @@ describe('the generated shells: reload exists in debug code only', () => {
   }
 
   const RELOAD =
-    /restartScript|scriptRestarting|resetForReload|showReloadFailure|fetchBundle|loadBundleFile|WearBundleDownload|maxBundleBytes|wear-dev\/bundle|device\/bundle|"reload"/
+    /restartScript|scriptRestarting|resetForReload|showReloadFailure|fetchBundle|loadBundleFile|WearBundleDownload|maxBundleBytes|wearDevBundle|wearIsBundleId|WearDevFailures|wear-dev\/bundle|device\/bundle|"reload"/
 
   it('keeps the Swift restart path, the instruction handling and the bundle loading inside #if DEBUG', () => {
     let occurrences = 0
@@ -1275,11 +1275,18 @@ describe('the generated shells: reload exists in debug code only', () => {
     const channel = files('watchos').find(item => item.path === 'Sources/WearDevChannel.swift')
     const text = channel?.content ?? ''
     expect(text).toContain('static let maxBundleBytes = 8388608')
-    expect(text).toContain('static func isBundleId')
+    expect(text).toContain('guard let id = item["bundle"] as? String, wearIsBundleId(id) else {')
     expect(text).toContain('size <= WearDevChannel.maxBundleBytes')
-    expect(text).toContain('data.count <= WearDevChannel.maxBundleBytes')
+    expect(text).toContain('wearDevBundleSource(data, limit: WearDevChannel.maxBundleBytes)')
+    expect(text).toContain(
+      'switch wearDevBundleAnswer(status: status, header: header, data: data, expected: id) {',
+    )
+    expect(text).toContain('WearBundleDownload(limit: WearDevChannel.maxBundleBytes)')
     expect(text).toContain('wear-dev/bundle')
-    expect(text).toContain('header == id')
+    // The rules themselves (WearPolicy.swift) run in the unit tests and on the Mac host.
+    const policy = files('watchos').find(item => item.path === 'Sources/WearPolicy.swift')
+    expect(policy?.content).toContain('guard header == expected else { return .otherBuild }')
+    expect(policy?.content).toContain('guard data.count <= limit else { return nil }')
     // The only places that call into the runtime with a script.
     const callers = text.match(/runtime\?\.restartScript/g) ?? []
     expect(callers).toHaveLength(1)

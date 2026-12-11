@@ -304,4 +304,52 @@ final class WearPolicyTests: XCTestCase {
       [.string("Storage.get.1"), .string("{\"value\":null}")])
     XCTAssertEqual(wearResponseArgs(callbackId: "Haptics.play.2", result: .ok), [.string("Haptics.play.2"), .undefined])
   }
+
+#if DEBUG
+  // The rules of the development channel (Debug builds only).
+
+  func testTheDevChannelGivesUpAfterEightFailedRequestsInARow() {
+    XCTAssertEqual(WearDevFailures.limit, 8)
+    var failures = WearDevFailures()
+    for _ in 1..<WearDevFailures.limit { XCTAssertFalse(failures.fail()) }
+    failures.reset()
+    for _ in 1..<WearDevFailures.limit { XCTAssertFalse(failures.fail()) }
+    XCTAssertTrue(failures.fail())
+  }
+
+  func testABundleIdIsOneTo32SafeCharacters() {
+    XCTAssertTrue(wearIsBundleId("9"))
+    XCTAssertTrue(wearIsBundleId("build_2-a"))
+    XCTAssertTrue(wearIsBundleId(String(repeating: "a", count: 32)))
+    XCTAssertFalse(wearIsBundleId(""))
+    XCTAssertFalse(wearIsBundleId(String(repeating: "a", count: 33)))
+    XCTAssertFalse(wearIsBundleId("../app"))
+    XCTAssertFalse(wearIsBundleId("a b"))
+    XCTAssertFalse(wearIsBundleId("é"))
+  }
+
+  func testABundleBodyStopsPastTheEightMegabytesOfTheChannel() {
+    let limit = 8 * 1024 * 1024
+    var announced = WearBoundedBody(limit: limit)
+    XCTAssertFalse(announced.accept(expectedLength: Int64(limit) + 1))
+    var unknown = WearBoundedBody(limit: limit)
+    XCTAssertTrue(unknown.accept(expectedLength: -1))
+    XCTAssertTrue(unknown.append(Data(count: limit)))
+    XCTAssertFalse(unknown.append(Data(count: 1)))
+    XCTAssertTrue(unknown.exceeded)
+    XCTAssertEqual(unknown.data.count, 0)
+  }
+
+  func testOnlyTheNamedBuildUnderTheLimitIsLoaded() {
+    let text = Data("var app = 1".utf8)
+    XCTAssertEqual(wearDevBundleAnswer(status: 200, header: "9", data: text, expected: "9"), .load(text))
+    XCTAssertEqual(wearDevBundleAnswer(status: 200, header: "10", data: text, expected: "9"), .otherBuild)
+    XCTAssertEqual(wearDevBundleAnswer(status: 200, header: nil, data: text, expected: "9"), .otherBuild)
+    XCTAssertEqual(wearDevBundleAnswer(status: 404, header: "9", data: text, expected: "9"), .failed)
+    XCTAssertEqual(wearDevBundleAnswer(status: 0, header: nil, data: nil, expected: "9"), .failed)
+    XCTAssertEqual(wearDevBundleSource(text, limit: 11), "var app = 1")
+    XCTAssertNil(wearDevBundleSource(text, limit: 10))
+    XCTAssertNil(wearDevBundleSource(Data([0xff, 0xfe]), limit: 10))
+  }
+#endif
 }

@@ -140,7 +140,9 @@ Notes for researchers:
   Wear OS by a file in the app's private storage that the CLI writes with
   `adb shell run-as`, from the standard input of that command so that the
   token is in no command line, and the app deletes once read, and does
-  nothing in an app launched without that configuration. Launch intents carry no channel
+  nothing in an app launched without that configuration. It stops for the
+  rest of the process after eight failed requests in a row or when the
+  server no longer knows its session. Launch intents carry no channel
   settings. The watchOS local-networking exception of App Transport
   Security is in the Debug configuration's Info.plist only, and the
   manifest of a Wear OS release build does not allow cleartext HTTP.
