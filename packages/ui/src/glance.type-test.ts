@@ -5,8 +5,8 @@
  * the assertions: if the type they guard stops being an error, tsc reports the
  * directive as unused and the check fails.
  */
-import { defineGlance, WMetric, WScreen } from './index'
-import type { AuthoredScreen, MetricNode } from './index'
+import { defineGlance, WCard, WMetric, WScreen } from './index'
+import type { AuthoredCard, AuthoredScreen, MetricNode } from './index'
 
 const Stat = defineGlance({
   render: ({ label, value }: { label: string; value: number }) => WMetric({ label, value }),
@@ -29,3 +29,6 @@ export const screen: AuthoredScreen = WScreen({
 })
 // @ts-expect-error a metric is not a screen
 export const notAScreen: AuthoredScreen = Stat({ label: 'A', value: 1 })
+
+// A card is named by its type from the package index.
+export const card: AuthoredCard = WCard({ body: [Stat({ label: 'A', value: 1 })] })

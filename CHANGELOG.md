@@ -2571,6 +2571,7 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/ui` exports the `AuthoredCard` type, which `WCard` returns.
 - `@wearjs/cli`: the Wear OS progress ring no longer animates a new value
   while the screen is dimmed, where the always-on guidance asks to pause or
   remove all animations, progress indicators included

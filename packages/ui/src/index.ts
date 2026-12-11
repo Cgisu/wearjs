@@ -2,6 +2,7 @@ export * from './schema/nodes'
 export type {
   AuthoredScreen,
   AuthoredBodyNode,
+  AuthoredCard,
   AuthoredList,
   AuthoredButton,
   AuthoredToggle,
