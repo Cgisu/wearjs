@@ -269,12 +269,11 @@ describe('engine conformance in Node', () => {
     }
   })
 
-  it('answers plugin calls with failures as their tables give them to each shell', () => {
+  it('answers plugin calls with failures as their tables give them to each shell', async () => {
     // The failure table of each plugin package, by the plugin's name on the bridge.
     const tables = new Map<string, FailureTable<string>>()
     for (const name of fs.readdirSync(path.join(ROOT, 'packages', 'plugins'))) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const exports = require(path.join(ROOT, 'packages', 'plugins', name, 'src', 'failures'))
+      const exports = await import(path.join(ROOT, 'packages', 'plugins', name, 'src', 'failures'))
       for (const value of Object.values(exports) as FailureTable<string>[]) {
         if (typeof value === 'object' && value !== null && 'specs' in value) {
           tables.set(value.plugin, value)

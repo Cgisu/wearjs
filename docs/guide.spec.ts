@@ -228,8 +228,8 @@ const toCommonJs = (source: string, fileName: string): string =>
 interface Program {
   host: TestHost
   logs: { level: string; text: string }[]
-  /** `require` of the isolated module registry the program runs in. */
-  hostRequire: (id: string) => any
+  /** A module of the isolated registry the program runs in, loading it when needed. */
+  hostImport: (id: string) => Promise<any>
   /** Exports of a program file, loading it when it has not run yet. */
   load: (file: string) => any
   flush: () => Promise<void>
@@ -237,9 +237,10 @@ interface Program {
 
 /**
  * Run virtual files as CommonJS in an isolated module registry. Relative
- * imports resolve among the files; everything else goes through the jest
- * module map to the workspace sources. The developer-tools hook is off
- * (`__WEAR_DEV__` is not defined) and plugins use their dev fallbacks.
+ * imports resolve among the files; everything else resolves to the workspace
+ * sources through the test configuration's module aliases. The developer-tools
+ * hook is off (`__WEAR_DEV__` is not defined) and plugins use their dev
+ * fallbacks.
  */
 async function withProgram(
   files: Record<string, string>,
@@ -264,9 +265,18 @@ async function withProgram(
     ]),
   )
   const cache = new Map<string, { exports: any }>()
-  // The jest module map and the isolated registry apply to this `require`.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const hostRequire = (id: string): any => require(id)
+  // The program's `require` is synchronous and a module of the registry is
+  // loaded with an `import`: every module from outside the program that its
+  // files require is loaded before it runs.
+  const hostModules = new Map<string, any>()
+  const hostImport = async (id: string): Promise<any> => {
+    if (!hostModules.has(id)) hostModules.set(id, await import(id))
+    return hostModules.get(id)
+  }
+  const hostRequire = (id: string): any => {
+    if (!hostModules.has(id)) throw new Error(`${id} was not loaded before the program ran`)
+    return hostModules.get(id)
+  }
 
   const load = (file: string): any => {
     const cached = cache.get(file)
@@ -309,11 +319,15 @@ async function withProgram(
     return module.exports
   }
   const pending: Promise<void>[] = []
-  const program: Program = { host, logs, hostRequire, load, flush }
+  const program: Program = { host, logs, hostImport, load, flush }
 
   ;(globalThis as any).__WEAR_HOST__ = host
   try {
     await jest.isolateModulesAsync(async () => {
+      for (const [file, source] of Object.entries(files)) {
+        const required = toCommonJs(source, file).matchAll(/\brequire\((["'])([^"'.][^"']*)\1\)/g)
+        for (const [, , id] of required) await hostImport(id)
+      }
       await setup(program)
       load(entry)
       await flush()
@@ -591,8 +605,8 @@ describe('tutorial', () => {
     it('finishes a workout: store, haptic, storage and the screen behind it', async () => {
       await withProgram(finalFiles(), 'app/app.js', async program => {
         const { host } = program
-        const { DevHaptics } = program.hostRequire('@wearjs/plugin-haptics')
-        const { Storage } = program.hostRequire('@wearjs/plugin-storage')
+        const { DevHaptics } = await program.hostImport('@wearjs/plugin-haptics')
+        const { Storage } = await program.hostImport('@wearjs/plugin-storage')
         const play = jest.spyOn(DevHaptics.prototype, 'play')
         try {
           host.select('run')
@@ -636,7 +650,7 @@ describe('tutorial', () => {
           expect(host.find('metric').value).toBe('2')
         },
         async program => {
-          const { Storage } = program.hostRequire('@wearjs/plugin-storage')
+          const { Storage } = await program.hostImport('@wearjs/plugin-storage')
           await Storage.set({ key: 'workouts.done', value: '["swim","swim"]' })
         },
       )
@@ -1544,20 +1558,23 @@ describe('quoted messages', () => {
 /* Failures the plugin READMEs state                                   */
 /* ------------------------------------------------------------------ */
 
+/** The plugin packages, by folder. */
+const pluginFolders = (): string[] => fs.readdirSync(path.join(ROOT, 'packages', 'plugins'))
+
 /** The failure table of each plugin package (`src/failures.ts`), by folder. */
-const failureTables = (): Record<string, FailureTable<string>> =>
-  Object.fromEntries(
-    fs.readdirSync(path.join(ROOT, 'packages', 'plugins')).map(name => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const exports = require(path.join(ROOT, 'packages', 'plugins', name, 'src', 'failures'))
-      const table = Object.values(exports).find(
-        (value): value is FailureTable<string> =>
-          typeof value === 'object' && value !== null && 'specs' in value,
-      )
-      if (!table) throw new Error(`packages/plugins/${name}/src/failures.ts has no failure table`)
-      return [name, table]
-    }),
-  )
+const failureTables = async (): Promise<Record<string, FailureTable<string>>> => {
+  const tables: Record<string, FailureTable<string>> = {}
+  for (const name of pluginFolders()) {
+    const exports = await import(path.join(ROOT, 'packages', 'plugins', name, 'src', 'failures'))
+    const table = Object.values(exports).find(
+      (value): value is FailureTable<string> =>
+        typeof value === 'object' && value !== null && 'specs' in value,
+    )
+    if (!table) throw new Error(`packages/plugins/${name}/src/failures.ts has no failure table`)
+    tables[name] = table
+  }
+  return tables
+}
 
 interface StatedFailure {
   file: string
@@ -1598,8 +1615,11 @@ const messageParts = (message: string): string[] =>
     .filter(part => part.length >= 3)
 
 describe('failures in the plugin READMEs', () => {
-  const tables = failureTables()
-  const stated = Object.keys(tables).flatMap(name =>
+  let tables: Record<string, FailureTable<string>> = {}
+  beforeAll(async () => {
+    tables = await failureTables()
+  })
+  const stated = pluginFolders().flatMap(name =>
     statedFailures(`packages/plugins/${name}/README.md`).map(entry => ({ ...entry, name })),
   )
 
@@ -1852,8 +1872,8 @@ defineApp({ state: {}, screens: { home: () => { renders++; return WScreen({ titl
           'defineApp({ state: {}, screens: { home: () => WScreen({ body: [] }) } }).start()\n',
       },
       'a.js',
-      async ({ host, hostRequire, flush: wait }) => {
-        const { defineTheme } = hostRequire('@wearjs/ui')
+      async ({ host, hostImport, flush: wait }) => {
+        const { defineTheme } = await hostImport('@wearjs/ui')
         defineTheme({ muted: '#ABC' })
         await wait()
         expect(host.last.theme).toEqual({ muted: '#aabbcc' })
@@ -1865,8 +1885,8 @@ defineApp({ state: {}, screens: { home: () => { renders++; return WScreen({ titl
   })
 
   it('rejects a plugin call with no implementation, and a missing method', async () => {
-    await withProgram({ 'a.js': HEAD }, 'a.js', async ({ hostRequire }) => {
-      const { registerPlugin } = hostRequire('@wearjs/core')
+    await withProgram({ 'a.js': HEAD }, 'a.js', async ({ hostImport }) => {
+      const { registerPlugin } = await hostImport('@wearjs/core')
       const none = registerPlugin('Nothing', {})
       await expect(none.run()).rejects.toThrow('"Nothing" has no implementation for platform "dev"')
       const partial = registerPlugin('Partial', { dev: {} })

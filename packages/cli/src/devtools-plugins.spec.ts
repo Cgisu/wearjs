@@ -23,26 +23,23 @@ describe('the built-in plugins described to the developer tools', () => {
 
   const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
 
-  beforeAll(() => {
+  beforeAll(async () => {
     // A development build: the plugins describe themselves at load, and the
     // runtime publishes events while the flag is on.
     g.__WEAR_DEV__ = true
-    jest.isolateModules(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const core = require('@wearjs/core')
-      core.setPlatform('dev')
-      failures = { Ui: core.BRIDGE_FAILURES }
-      for (const plugin of BUILTIN_PLUGINS) {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        require(path.join(root, 'packages', 'plugins', pluginSlug(plugin), 'src'))
-      }
-      const hook = g.__WEAR_DEVTOOLS__ as {
-        subscribe(listener: (event: AnyEvent) => void): () => void
-        send(command: object): void
-      }
-      hook.subscribe(event => events.push(event))
-      send = command => hook.send(command)
-    })
+    jest.resetModules()
+    const core = await import('@wearjs/core')
+    core.setPlatform('dev')
+    failures = { Ui: core.BRIDGE_FAILURES }
+    for (const plugin of BUILTIN_PLUGINS) {
+      await import(path.join(root, 'packages', 'plugins', pluginSlug(plugin), 'src'))
+    }
+    const hook = g.__WEAR_DEVTOOLS__ as {
+      subscribe(listener: (event: AnyEvent) => void): () => void
+      send(command: object): void
+    }
+    hook.subscribe(event => events.push(event))
+    send = command => hook.send(command)
   })
 
   afterAll(() => {

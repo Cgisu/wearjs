@@ -167,7 +167,9 @@ describe('registerPlugin', () => {
   describe('without Proxy (Rhino / Wear OS)', () => {
     const RealProxy = globalThis.Proxy
     beforeEach(() => {
-      // Rhino 1.7.15 has no ES2015 Proxy; simulate that environment.
+      // Rhino 1.7.15 has no ES2015 Proxy; simulate that environment. The
+      // tests assert on awaited values: `.resolves` and `.rejects` of the
+      // test runner's matchers are built on Proxy.
       ;(globalThis as { Proxy?: unknown }).Proxy = undefined
     })
     afterEach(() => {
@@ -179,7 +181,7 @@ describe('registerPlugin', () => {
       const plugin = registerPlugin<EchoPlugin>('Echo', {
         wearos: () => ({ echo: async value => `wearos:${value}` }),
       })
-      await expect(plugin.echo('hi')).resolves.toBe('wearos:hi')
+      expect(await plugin.echo('hi')).toBe('wearos:hi')
     })
 
     it('throws UnimplementedError at registration when no implementation exists', () => {
@@ -214,14 +216,19 @@ describe('registerPlugin', () => {
           }
         }
         const plugin = registerPlugin<Counter>('Counter', { [platform]: () => new Counter() })
-        await expect(plugin.increment()).resolves.toBe(1)
-        await expect(plugin.increment()).resolves.toBe(2)
+        expect(await plugin.increment()).toBe(1)
+        expect(await plugin.increment()).toBe(2)
         let call: Promise<void> | undefined
         expect(() => {
           call = plugin.fail()
         }).not.toThrow()
-        await expect(call).rejects.toThrow('failed at once')
-        await expect((async () => plugin)()).resolves.toBe(plugin)
+        const failure = await (call as Promise<void>).then(
+          () => undefined,
+          (error: unknown) => error,
+        )
+        expect(failure).toBeInstanceOf(Error)
+        expect((failure as Error).message).toBe('failed at once')
+        expect(await (async () => plugin)()).toBe(plugin)
       },
     )
   })

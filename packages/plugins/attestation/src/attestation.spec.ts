@@ -363,12 +363,8 @@ describe('in the browser preview', () => {
     try {
       // A copy of the plugin and of the runtime of its own, resolved in the
       // preview whatever the tests before it resolved the exported one to.
-      let fresh: typeof Attestation | undefined
-      jest.isolateModules(() => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        fresh = (require('./index') as { Attestation: typeof Attestation }).Attestation
-      })
-      const preview = fresh as typeof Attestation
+      jest.resetModules()
+      const preview = (await import('./index')).Attestation
       await preview.createKey()
       await preview.getDeviceToken()
       const hook = dev.__WEAR_DEVTOOLS__ as {

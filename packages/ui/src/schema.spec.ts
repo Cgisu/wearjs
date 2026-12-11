@@ -1090,9 +1090,8 @@ describe('differences between the platforms', () => {
 })
 
 describe('schema bundle isolation', () => {
-  it('keeps the specs, validator and reference out of the main barrel', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const barrel = require('./index') as Record<string, unknown>
+  it('keeps the specs, validator and reference out of the main barrel', async () => {
+    const barrel = (await import('./index')) as Record<string, unknown>
     for (const name of [
       'NODE_SPECS',
       'IMAGE_SRC_PATTERN',

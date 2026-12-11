@@ -13,7 +13,6 @@ import {
   MAX_KEY_LENGTH,
   MAX_VALUE_LENGTH,
   SecureStorageError,
-  SecureStorage,
 } from './index'
 
 afterEach(() => {
@@ -317,8 +316,7 @@ describe('dev fallback', () => {
 
   it('is what the registry resolves in development', async () => {
     jest.resetModules()
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { SecureStorage } = require('./index')
+    const { SecureStorage } = await import('./index')
     await SecureStorage.set({ key: 'k', value: 'v' })
     await expect(SecureStorage.get({ key: 'k' })).resolves.toEqual({ value: 'v' })
     await expect(SecureStorage.keys()).resolves.toEqual({ keys: ['k'] })
@@ -326,10 +324,8 @@ describe('dev fallback', () => {
 
   it('is what the registry resolves on a watch', async () => {
     jest.resetModules()
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const core = require('@wearjs/core')
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { SecureStorage } = require('./index')
+    const core = await import('@wearjs/core')
+    const { SecureStorage } = await import('./index')
     const messages: any[] = []
     ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => messages.push(request))
     core.setPlatform('wearos')
@@ -366,12 +362,8 @@ describe('in the browser preview', () => {
     try {
       // A copy of the plugin and of the runtime of its own, resolved in the
       // preview whatever the tests before it resolved the exported one to.
-      let fresh: typeof SecureStorage | undefined
-      jest.isolateModules(() => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        fresh = (require('./index') as { SecureStorage: typeof SecureStorage }).SecureStorage
-      })
-      const preview = fresh as typeof SecureStorage
+      jest.resetModules()
+      const preview = (await import('./index')).SecureStorage
       await preview.set({ key: 'token', value: 'canary-preview-value' })
       await expect(preview.get({ key: 'token' })).resolves.toEqual({
         value: 'canary-preview-value',

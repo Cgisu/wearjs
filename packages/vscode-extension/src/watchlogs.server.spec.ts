@@ -17,14 +17,12 @@ interface DevServer {
   close(): Promise<void>
 }
 const cliDir = path.resolve(__dirname, '..', '..', 'cli', 'src')
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { startDevServer } = require(path.join(cliDir, 'commands', 'dev')) as {
-  startDevServer(dir: string, options: Record<string, unknown>): Promise<DevServer>
-}
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { initProject } = require(path.join(cliDir, 'commands', 'init')) as {
-  initProject(options: Record<string, unknown>): unknown
-}
+let startDevServer: (dir: string, options: Record<string, unknown>) => Promise<DevServer>
+let initProject: (options: Record<string, unknown>) => unknown
+beforeAll(async () => {
+  ;({ startDevServer } = await import(path.join(cliDir, 'commands', 'dev')))
+  ;({ initProject } = await import(path.join(cliDir, 'commands', 'init')))
+})
 
 const WAIT = 20000
 

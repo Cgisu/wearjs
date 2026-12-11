@@ -272,12 +272,9 @@ describe('another state source', () => {
 
 describe('two copies of wearx in one bundle', () => {
   it('share one collection, so a screen follows the stores of both', async () => {
-    let copy: typeof import('@wearjs/wearx') | undefined
-    jest.isolateModules(() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      copy = require('@wearjs/wearx')
-    })
-    if (!copy || copy.createStore === createStore) {
+    jest.resetModules()
+    const copy = await import('@wearjs/wearx')
+    if (copy.createStore === createStore) {
       throw new Error('precondition: a second copy of the module')
     }
     const first = createStore({ state: { a: 1 } })
