@@ -415,6 +415,26 @@ uses the Gradle wrapper scripts in `WEAR_EDITOR_GRADLE_WRAPPER` (a folder with `
 and `gradle/wrapper/gradle-wrapper.jar`) when it is set; otherwise the CLI makes them on
 the first build.
 
+### The packaged file
+
+```sh
+pnpm build
+pnpm --filter wearjs-vscode package
+pnpm --filter wearjs-vscode test:editor --packaged
+```
+
+With `--packaged` the check runs against `dist/wearjs-vscode-<version>.vsix` instead of
+the package folder. It first reads the file's entries (the list the package script pins,
+and its size limit), then installs the file with the editor's command line
+(`--install-extension`) into the check's own extensions folder and checks the installed
+version. The editor runs a suite only from a development extension, so the check writes
+a stand-in one into the temporary folder: it contributes nothing and holds the suite. The
+suite takes the `vscode` API of the installed extension, so the prompts it answers are
+the ones the installed extension shows, and its first step fails when the extension
+runs from anywhere but the installed folder. In this mode installed extensions are not
+turned off; the check's extensions folder holds only the one installed from the file.
+The steps are the same as above.
+
 ## How the preview works
 
 The panel's page contains one frame that points at the embed URL printed by

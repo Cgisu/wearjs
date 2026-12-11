@@ -40,6 +40,8 @@ interface Fixture {
   saveDir: string
   /** A folder with `gradlew` and `gradle/wrapper/` for the Wear OS project, when given. */
   gradleWrapper?: string
+  /** With `--packaged`: the folder the editor installed the packaged file into. */
+  installedExtension?: string
 }
 
 /** One run of the CLI, as scripts/editor-cli.mjs kept it. */
@@ -357,6 +359,16 @@ async function steps(): Promise<void> {
       () => vscode.extensions.all.find(item => item.packageJSON?.name === 'wearjs-vscode'),
       'the extension',
     )
+    if (fixture.installedExtension && extension.extensionPath !== fixture.installedExtension) {
+      throw new Error(
+        `the extension runs from ${extension.extensionPath}, not from the folder installed from the packaged file`,
+      )
+    }
+    if (fixture.installedExtension) {
+      note(
+        `the extension runs from the folder installed from the packaged file, version ${extension.packageJSON.version}`,
+      )
+    }
     await waitFor(() => extension.isActive, 'the activation on wear.config.json')
     const contributed = (
       extension.packageJSON as { contributes: { commands: { command: string }[] } }

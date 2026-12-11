@@ -712,6 +712,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   spec pins, and must stay under 512 KB. While the publisher is the placeholder
   `publisher-id-not-chosen`, the script says that the file cannot be
   published. CI runs the script after the build.
+- The VS Code extension's editor check runs against the packaged file with
+  `--packaged` (`pnpm --filter wearjs-vscode test:editor --packaged`): it
+  checks the entries of `dist/wearjs-vscode-<version>.vsix`, installs it with
+  the editor's command line into the check's own extensions folder, and runs
+  the suite from a stand-in development extension against the installed
+  extension, whose folder the first step checks. The default mode still
+  runs the package folder as a development extension.
 - The guide states two rules for screen functions
   ([What a render is](docs/guide/app-model.md#what-a-render-is)): an app
   does not depend on how often a screen function runs, and a tree that a

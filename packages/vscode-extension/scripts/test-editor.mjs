@@ -4,6 +4,17 @@
 // editor, which executes the extension's commands and checks what they do.
 //
 // Usage: pnpm --filter wearjs-vscode test:editor   (after `pnpm build`)
+//        pnpm --filter wearjs-vscode test:editor --packaged
+//                                       (after `pnpm --filter wearjs-vscode package`)
+//
+// With --packaged, the check runs against the packaged file in dist/ instead
+// of the package folder: it checks the file's entries, installs it with the
+// editor's command line into the check's own extensions folder, and runs the
+// suite from a stand-in development extension in the temporary folder, which
+// contributes nothing. The suite takes the `vscode` API of the installed
+// extension, so the prompts it answers are the ones the installed extension
+// shows, and its first step fails when the extension runs from anywhere but
+// the installed folder.
 //
 // With a Wear OS emulator running, the last step adds the wearos platform to
 // the project, opens the preview on the emulator and records its session
@@ -23,7 +34,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import testElectron from '@vscode/test-electron'
 import { FAULT, storeRecording } from '../../../e2e/lib/recording.mjs'
@@ -53,6 +64,11 @@ const fail = message => {
   process.exit(1)
 }
 
+const args = process.argv.slice(2)
+const packaged = args.includes('--packaged')
+const unknown = args.filter(arg => arg !== '--packaged')
+if (unknown.length > 0) fail(`unknown argument ${unknown[0]}; the one option is --packaged`)
+
 const editorPath = (() => {
   if (process.env.WEAR_EDITOR_PATH) return process.env.WEAR_EDITOR_PATH
   if (process.platform === 'darwin')
@@ -76,32 +92,96 @@ for (const value of [process.execPath, editorCli, cliBin]) {
   if (/\s/.test(value)) fail(`the path ${value} contains a space, which the CLI setting splits`)
 }
 
-// The suite runs inside the editor as CommonJS, with `vscode` from the editor.
-// It is written inside the package, so it gets the extension's `vscode` API.
-const suiteFile = path.join(
-  packageDir,
-  'node_modules',
-  '.cache',
-  'wearjs-vscode',
-  'editor',
-  'suite.js',
-)
-await build({
-  entryPoints: [path.join(packageDir, 'test', 'editor', 'suite.ts')],
-  outfile: suiteFile,
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  target: 'node22',
-  external: ['vscode'],
-  logLevel: 'warning',
-})
+const cacheDir = path.join(packageDir, 'node_modules', '.cache', 'wearjs-vscode', 'editor')
+/**
+ * The suite runs inside the editor as CommonJS. `vscode` is the module the
+ * editor provides, or, given `vscodeFrom`, the `vscode` module as an extension
+ * whose manifest is that file gets it.
+ */
+const buildSuite = (outfile, vscodeFrom) =>
+  build({
+    entryPoints: [path.join(packageDir, 'test', 'editor', 'suite.ts')],
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
+    external: ['vscode'],
+    logLevel: 'warning',
+    plugins: vscodeFrom
+      ? [
+          {
+            name: 'vscode-of-installed-extension',
+            setup(suite) {
+              suite.onResolve({ filter: /^vscode$/ }, () => ({
+                path: 'vscode',
+                namespace: 'installed-vscode',
+              }))
+              suite.onLoad({ filter: /.*/, namespace: 'installed-vscode' }, () => ({
+                contents: `module.exports = require('node:module').createRequire(${JSON.stringify(vscodeFrom)})('vscode')`,
+                loader: 'js',
+              }))
+            },
+          },
+        ]
+      : [],
+  })
+
+// The packaged file: the one .vsix that `package` wrote into dist/, checked
+// before it is installed.
+let vsixFile
+let vsix
+if (packaged) {
+  const dist = path.join(packageDir, 'dist')
+  const files = fs.readdirSync(dist).filter(file => file.endsWith('.vsix'))
+  if (files.length !== 1) {
+    fail(
+      `dist/ holds ${files.length} packaged files, not one. Run \`pnpm --filter wearjs-vscode package\` first.`,
+    )
+  }
+  vsixFile = path.join(dist, files[0])
+  const compiled = path.join(cacheDir, 'vsix.mjs')
+  await build({
+    entryPoints: [path.join(packageDir, 'src', 'build', 'vsix.ts')],
+    outfile: compiled,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    logLevel: 'warning',
+  })
+  const { checkVsix } = await import(pathToFileURL(compiled).href)
+  const zip = fs.readFileSync(vsixFile)
+  try {
+    vsix = checkVsix(zip)
+  } catch (error) {
+    fail(`the packaged file ${files[0]}: ${error instanceof Error ? error.message : error}`)
+  }
+  console.log(
+    `ok - the packaged file ${files[0]} holds the expected ${vsix.entries.length} entries in ${zip.length} bytes (version ${vsix.version}${vsix.preRelease ? ', pre-release' : ''})`,
+  )
+}
+
+// Without --packaged the suite is written inside the package, so it gets the
+// extension's `vscode` API.
+const suiteFile = path.join(cacheDir, 'suite.js')
+if (!packaged) await buildSuite(suiteFile)
+
+// The editor and its command line must not take this process for one of
+// their own: from a terminal of an open editor, the command line would
+// otherwise hand an install to that editor.
+for (const name of Object.keys(process.env)) {
+  if (name === 'ELECTRON_RUN_AS_NODE' || name.startsWith('VSCODE_')) delete process.env[name]
+}
 
 // A short folder: the editor's IPC socket lives under the user data folder.
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-editor-')))
 const projectDir = path.join(tmp, 'project')
 const logDir = path.join(tmp, 'cli')
 const userDir = path.join(tmp, 'user')
+const extensionsDir = path.join(tmp, 'extensions')
+// With --packaged: the development extension the editor needs for a test run.
+const standInDir = path.join(tmp, 'check-extension')
 fs.mkdirSync(projectDir)
 fs.mkdirSync(logDir)
 fs.mkdirSync(path.join(userDir, 'User'), { recursive: true })
@@ -215,10 +295,58 @@ try {
       2,
     ),
   )
+  let installedExtension
+  if (packaged) {
+    // The editor's command line installs the file into this run's own
+    // profile, as a user installs a .vsix.
+    execFileSync(
+      testElectron.resolveCliPathFromVSCodeExecutablePath(editorPath),
+      [
+        `--user-data-dir=${userDir}`,
+        `--extensions-dir=${extensionsDir}`,
+        '--install-extension',
+        vsixFile,
+      ],
+      // What it prints is in the error when it fails.
+      { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 120_000 },
+    )
+    const folders = fs.readdirSync(extensionsDir).filter(name => name.startsWith(`${vsix.id}-`))
+    if (folders.length !== 1) {
+      throw new Error(`the editor installed ${folders.length} folders of ${vsix.id}`)
+    }
+    installedExtension = path.join(extensionsDir, folders[0])
+    const installed = JSON.parse(
+      fs.readFileSync(path.join(installedExtension, 'package.json'), 'utf8'),
+    )
+    if (installed.version !== vsix.version) {
+      throw new Error(
+        `the installed extension has version ${installed.version}, not ${vsix.version}`,
+      )
+    }
+    fs.mkdirSync(standInDir)
+    fs.writeFileSync(
+      path.join(standInDir, 'package.json'),
+      JSON.stringify(
+        {
+          name: 'wearjs-editor-check',
+          publisher: 'editor-check',
+          version: '0.0.0',
+          engines: { vscode: '^1.93.0' },
+        },
+        null,
+        2,
+      ),
+    )
+    await buildSuite(
+      path.join(standInDir, 'suite.js'),
+      path.join(installedExtension, 'package.json'),
+    )
+  }
   fixture = path.join(tmp, 'fixture.json')
   fs.writeFileSync(
     fixture,
     JSON.stringify({
+      ...(installedExtension ? { installedExtension } : {}),
       projectDir,
       recording,
       sessionFile,
@@ -241,11 +369,6 @@ try {
   fail(`the project could not be prepared: ${error instanceof Error ? error.message : error}`)
 }
 
-// The editor must not take this process for one of its own.
-for (const name of Object.keys(process.env)) {
-  if (name === 'ELECTRON_RUN_AS_NODE' || name.startsWith('VSCODE_')) delete process.env[name]
-}
-
 const editorOutput = fs.createWriteStream(editorLog)
 let failure
 try {
@@ -253,16 +376,17 @@ try {
     stdout: editorOutput,
     stderr: editorOutput,
     vscodeExecutablePath: editorPath,
-    extensionDevelopmentPath: packageDir,
-    extensionTestsPath: suiteFile,
+    extensionDevelopmentPath: packaged ? standInDir : packageDir,
+    extensionTestsPath: packaged ? path.join(standInDir, 'suite.js') : suiteFile,
     extensionTestsEnv: { WEAR_EDITOR_FIXTURE: fixture },
     launchArgs: [
       projectDir,
       `--user-data-dir=${userDir}`,
-      `--extensions-dir=${path.join(tmp, 'extensions')}`,
+      `--extensions-dir=${extensionsDir}`,
       // Installed extensions stay off; the editor's built-in ones (its
-      // JavaScript debugger among them) stay on.
-      '--disable-extensions',
+      // JavaScript debugger among them) stay on. With --packaged the
+      // extensions folder holds the one installed from the file, which runs.
+      ...(packaged ? [] : ['--disable-extensions']),
       // This instance only, on the loopback address (the switch's default).
       `--remote-debugging-port=${debugPort}`,
     ],

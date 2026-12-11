@@ -477,8 +477,10 @@ of the following hold.
   extension (commands, devices view, preview panel, configuration schema,
   snippets, diagnostics from `wear doctor` and `wear sync --check`, a
   project view with capability toggles, welcome text, and a walkthrough),
-  which still needs a packaged extension file with a publisher and a
-  Marketplace listing. A tracked check runs the extension in Visual Studio
+  which is packaged into an extension file
+  (`pnpm --filter wearjs-vscode package`) that the editor check installs
+  and runs (`test:editor --packaged`), and which still needs a publisher
+  and a Marketplace listing. A tracked check runs the extension in Visual Studio
   Code on macOS (`pnpm --filter wearjs-vscode test:editor`) on a project
   made by `wear init`: the recording commands, the debugger, a session
   file, the preview panel and its lens, the diagnostics, and the platform

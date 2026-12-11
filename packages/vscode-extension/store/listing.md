@@ -122,6 +122,9 @@ npm or yarn; the extension is bundled, so the script passes
 `--no-dependencies` and nothing from `node_modules` is packaged. The same
 file is to go to the Marketplace and to Open VSX. While `publisher` is the
 placeholder, the script says that the file cannot be published.
+`pnpm --filter wearjs-vscode test:editor --packaged` installs the file into
+an editor profile of its own and runs the editor check against the
+installed extension.
 
 ## Open VSX
 
