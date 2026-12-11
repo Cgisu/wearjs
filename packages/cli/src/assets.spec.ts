@@ -17,6 +17,7 @@ import {
   scanAssets,
   sniffImage,
 } from './assets'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform } from './commands/add'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
@@ -28,7 +29,7 @@ import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeCasesKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 15000
 
 /** A decodable PNG: solid color, `width` x `height`. */

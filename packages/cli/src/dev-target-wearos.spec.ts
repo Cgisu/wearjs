@@ -3,6 +3,7 @@ import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform, platformContext } from './commands/add'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
@@ -18,7 +19,7 @@ import { DEV_CONFIG, devConfigShellCommand } from './platforms/wearos-devchannel
 import { GRADLE_WRAPPER_ARGS } from './platforms/wearos'
 import { installWorkspacePlugins } from '../test/workspace-plugins'
 
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 20000
 const APP_ID = 'com.example.devapp'
 

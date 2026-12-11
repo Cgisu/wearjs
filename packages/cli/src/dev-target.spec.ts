@@ -3,6 +3,7 @@ import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform, platformContext } from './commands/add'
 import { createConsoleParser, parseConsoleLine, startDevTarget } from './commands/dev-target'
 import type { DevTargetDeps, DevTargetSession } from './commands/dev-target'
@@ -18,7 +19,7 @@ import { getPlatformDefinition } from './platforms'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { devChannelScript } from './platforms/watchos-devchannel'
 
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 20000
 
 // ---------------------------------------------------------------------------

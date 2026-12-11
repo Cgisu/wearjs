@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform, platformContext } from './commands/add'
 import { startDevServer } from './commands/dev'
 import type { DevServer, DeviceBuild } from './commands/dev'
@@ -23,7 +24,7 @@ import { getPlatformDefinition } from './platforms'
 
 // Nothing here needs a package's `dist`: the test apps import nothing, and the
 // preview page is built from the sources.
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 30000
 
 const APP = [

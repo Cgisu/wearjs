@@ -55,3 +55,18 @@ export function stageProject(options: StageOptions = {}): string {
   for (const name of names) inputs.stagePackage(project, name)
   return project
 }
+
+/**
+ * The preview package and the packages it imports, staged from their sources
+ * in a new temporary folder; returns the preview's entry file. The dev server
+ * bundles the page's client from it (`previewEntry`); the staged copy keeps
+ * the imports of `@wearjs/ui`, `@wearjs/wearx` and `@wearjs/core` on their
+ * sources instead of the workspace links to built output.
+ */
+export function stagePreviewEntry(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-preview-'))
+  for (const name of ['@wearjs/preview', '@wearjs/ui', '@wearjs/wearx', '@wearjs/core']) {
+    inputs.stagePackage(dir, name)
+  }
+  return path.join(dir, 'node_modules', '@wearjs', 'preview', 'index.ts')
+}

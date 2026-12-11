@@ -5,12 +5,13 @@ import * as http from 'http'
 import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { initProject } from './commands/init'
 import { parsePageCommand, startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
 import { devtoolsMismatchMessage } from './commands/dev-sessions'
 
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 15000
 const DEVTOOLS_JS =
   'globalThis.WearDevtools = { mountDevtools() {}, createPageHookAdapter() { return {} } }\n'

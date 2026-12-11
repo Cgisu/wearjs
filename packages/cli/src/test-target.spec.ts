@@ -4,7 +4,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
 import { WEAR_VERSIONS } from '@wearjs/core'
-import { stageProject } from '../../../test-support/stage-project'
+import { stagePreviewEntry, stageProject } from '../../../test-support/stage-project'
 import { addPlatform } from './commands/add'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
@@ -27,7 +27,7 @@ import { runScenario, type RunRecord, type TestPlatform } from './testing/scenar
  * script a phase and sends a tap that no step asked for.
  */
 
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 
 const opens = `/* global __scenario */
 __scenario({

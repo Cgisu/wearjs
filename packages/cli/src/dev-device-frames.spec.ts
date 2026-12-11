@@ -5,6 +5,7 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { buildSync, transformSync } from 'esbuild'
 import * as ts from 'typescript'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform } from './commands/add'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
@@ -29,7 +30,7 @@ import { classLowering, WEAR_LOWERING_HELPERS } from './lowering'
 import { installWorkspacePlugins } from '../test/workspace-plugins'
 
 // Nothing here needs a package's `dist`: the preview page is built from the sources.
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 30000
 
 // What the two engines print for the same script (see the probes recorded in

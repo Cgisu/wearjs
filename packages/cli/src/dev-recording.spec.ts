@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
+import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
 import { RECORDINGS_DIR } from './commands/dev-record'
@@ -10,7 +11,7 @@ import { initProject } from './commands/init'
 // The page's Record, Stop and Replay: the route, the state it sends, the build
 // it delivers and the process it starts. The preview page is built from the
 // sources, and the replay is a script that prints what the real one prints.
-const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
+const PREVIEW_ENTRY = stagePreviewEntry()
 const SHELL = 'a1b2c3d4e5f60718'
 
 const until = async (condition: () => boolean, what: string, ms = 15000): Promise<void> => {

@@ -7,8 +7,9 @@ import { httpTransport, WatchLogClient } from './watchlogs'
 
 /*
  * The watch-log client against a real `wear dev --embed` server from the CLI
- * sources, with a scripted device session. The CLI is loaded by path, so the
- * extension's type check does not compile it.
+ * sources, with a scripted device session. The CLI and the helper that stages
+ * the preview's sources are loaded by path, so the extension's type check does
+ * not compile them.
  */
 
 interface DevServer {
@@ -19,9 +20,13 @@ interface DevServer {
 const cliDir = path.resolve(__dirname, '..', '..', 'cli', 'src')
 let startDevServer: (dir: string, options: Record<string, unknown>) => Promise<DevServer>
 let initProject: (options: Record<string, unknown>) => unknown
+let previewEntry: string
 beforeAll(async () => {
   ;({ startDevServer } = await import(path.join(cliDir, 'commands', 'dev')))
   ;({ initProject } = await import(path.join(cliDir, 'commands', 'init')))
+  const support = path.resolve(__dirname, '..', '..', '..', 'test-support', 'stage-project')
+  const { stagePreviewEntry } = (await import(support)) as { stagePreviewEntry(): string }
+  previewEntry = stagePreviewEntry()
 })
 
 const WAIT = 20000
@@ -79,7 +84,7 @@ describe('WatchLogClient with the dev server', () => {
       server = await startDevServer(dir, {
         port: 0,
         embed: true,
-        previewEntry: path.resolve(__dirname, '..', '..', 'preview', 'src', 'index.ts'),
+        previewEntry,
         devtoolsDir: path.join(dir, 'no-devtools'),
         log: (line: string) => void parser.feed(`${line}\n`),
       })
