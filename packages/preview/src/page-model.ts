@@ -252,6 +252,12 @@ export interface PreviewPageOptions {
    * `fetch` is the browser's.
    */
   network?: NetworkPolicy
+  /**
+   * The page was served to a frame through the embed URL (`wear dev --embed`):
+   * the parent may offer to save files (`createHostFiles`). Otherwise no
+   * message of a parent about files is taken.
+   */
+  embedded?: boolean
 }
 
 export type PanelMode = 'console' | 'none'
@@ -266,6 +272,7 @@ export interface NormalizedPageOptions {
   maxEntries: number
   panel: PanelMode
   network?: NetworkPolicy
+  embedded: boolean
 }
 
 /** The policy of `options.network` when it is one: a list of host names and, optionally, a positive body limit. */
@@ -617,6 +624,7 @@ export const normalizePageOptions = (
     maxEntries: typeof max === 'number' && max >= 1 ? Math.floor(max) : DEFAULT_MAX_ENTRIES,
     panel: options.panel === 'none' ? 'none' : 'console',
     ...(network ? { network } : {}),
+    embedded: options.embedded === true,
   }
 }
 

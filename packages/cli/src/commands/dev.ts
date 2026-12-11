@@ -413,12 +413,19 @@ if (tools && typeof tools.mountDevtools === 'function') {
   const page = createPreviewPage(root, Object.assign({}, config, { panel: 'none', storage }))
   // Made for each mount: the page and the inspector share one scheme (the
   // system's, or the one an embedding editor posts), read when it mounts.
-  const sharedFeatures = () => ({
+  // Session files: Save goes to the host that frames the page once it has
+  // offered to save (an editor's panel), and through the browser's download
+  // otherwise; Open uses the browser's file chooser.
+  const browserFiles = typeof tools.createBrowserFiles === 'function' ? tools.createBrowserFiles() : undefined
+  const sharedFeatures = () => Object.assign({
     highlight: path => page.highlight(path),
     onPreviewSelect: listener => page.onPick(listener),
     colorScheme: page.colorScheme,
     onColorSchemeChange: listener => page.onColorSchemeChange(listener),
-  })
+  }, browserFiles ? {
+    saveFile: file => page.saveToHost(file) || browserFiles.saveFile(file),
+    openFile: () => browserFiles.openFile(),
+  } : {})
   const adapterFor = target => {
     const shared = sharedFeatures()
     const relay = config.session && config.session.relay
@@ -1602,6 +1609,9 @@ export async function startDevServer(
                 size: options.size,
                 assetBase: ASSET_BASE,
                 network: pageNetwork(projectDir),
+                // Served to the editor's frame: the page may hand session files
+                // to the frame's host once the host offers it.
+                ...(embedOk ? { embedded: true } : {}),
                 session: {
                   eventsUrl: `${ROUTE.events}?token=${token}`,
                   logUrl: `${ROUTE.log}?token=${token}`,

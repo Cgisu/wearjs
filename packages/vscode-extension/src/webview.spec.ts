@@ -7,7 +7,11 @@ import {
   previewCsp,
   previewHtml,
   startingHtml,
-  themeRelayScript,
+  panelScript,
+  HOST_FILES_MESSAGE,
+  SAVE_FILE_ACCEPTED_MESSAGE,
+  SAVE_FILE_MESSAGE,
+  SAVE_FILE_RESULT_MESSAGE,
 } from './webview'
 
 const FRAME = `http://127.0.0.1:5798/?embed=${'0f'.repeat(24)}`
@@ -56,7 +60,7 @@ describe('the preview page', () => {
   })
 })
 
-describe('the theme relay script', () => {
+describe('the panel script: theme', () => {
   type Posted = { message: unknown; origin: string }
 
   /** Run the script against a stand-in webview body and frame. */
@@ -77,6 +81,8 @@ describe('the theme relay script', () => {
       },
     }
     const context = vm.createContext({
+      // No editor API here: the theme part runs without one.
+      window: { addEventListener: () => undefined },
       document: { body, getElementById: (id: string) => (id === 'wear-frame' ? frame : null) },
       MutationObserver: class {
         constructor(callback: () => void) {
@@ -85,7 +91,7 @@ describe('the theme relay script', () => {
         observe(): void {}
       },
     })
-    vm.runInContext(themeRelayScript('http://127.0.0.1:5798'), context)
+    vm.runInContext(panelScript('http://127.0.0.1:5798'), context)
     return {
       posted,
       load: () => onLoad?.(),
@@ -129,7 +135,142 @@ describe('the theme relay script', () => {
   })
 
   it('keeps a frame origin with markup from closing the script', () => {
-    expect(themeRelayScript('http://x</script>')).not.toContain('</script>')
+    expect(panelScript('http://x</script>')).not.toContain('</script>')
+  })
+})
+
+describe('the panel script: session files', () => {
+  const FRAME_ORIGIN = 'http://127.0.0.1:5798'
+  const WEBVIEW_ORIGIN = 'vscode-webview://0abc'
+
+  /** Run the script with a stand-in editor API, frame, and webview window. */
+  const run = () => {
+    const toFrame: { message: unknown; origin: string }[] = []
+    const toEditor: unknown[] = []
+    let onLoad: (() => void) | undefined
+    let onMessage: ((event: unknown) => void) | undefined
+    const frameWindow = {
+      postMessage: (message: unknown, origin: string) => toFrame.push({ message, origin }),
+    }
+    // The webview host, whose window the content cannot name: the editor sets
+    // `window.parent` of webview content to the content's own window.
+    const host = {}
+    const webviewWindow: Record<string, unknown> = {
+      location: { origin: WEBVIEW_ORIGIN },
+      addEventListener: (type: string, listener: (event: unknown) => void) => {
+        if (type === 'message') onMessage = listener
+      },
+    }
+    webviewWindow.parent = webviewWindow
+    const frame = {
+      contentWindow: frameWindow,
+      addEventListener: (_type: string, listener: () => void) => {
+        onLoad = listener
+      },
+    }
+    const context = vm.createContext({
+      acquireVsCodeApi: () => ({ postMessage: (message: unknown) => toEditor.push(message) }),
+      window: webviewWindow,
+      document: {
+        body: { getAttribute: () => null, classList: { contains: () => false } },
+        getElementById: (id: string) => (id === 'wear-frame' ? frame : null),
+      },
+      MutationObserver: class {
+        observe(): void {}
+      },
+    })
+    vm.runInContext(panelScript(FRAME_ORIGIN), context)
+    const plain = (value: unknown) => JSON.parse(JSON.stringify(value))
+    return {
+      load: () => onLoad?.(),
+      fromFrame: (data: unknown, origin = FRAME_ORIGIN, source: unknown = frameWindow) =>
+        onMessage?.({ data, origin, source }),
+      fromEditor: (data: unknown, origin = WEBVIEW_ORIGIN, source: unknown = host) =>
+        onMessage?.({ data, origin, source }),
+      toFrame: () => plain(toFrame),
+      toEditor: () => plain(toEditor),
+      frameWindow,
+    }
+  }
+  const request = { type: SAVE_FILE_MESSAGE, id: 'save-1', name: 'a.json', text: '{}' }
+
+  it('tells the frame, at its origin, that the editor saves files when it loads', () => {
+    const panel = run()
+    panel.load()
+    expect(panel.toFrame()).toEqual([
+      { message: { type: HOST_FILES_MESSAGE, save: true }, origin: FRAME_ORIGIN },
+    ])
+  })
+
+  it("relays a request of the frame's window and origin to the extension, with only its fields", () => {
+    const panel = run()
+    panel.fromFrame({ ...request, extra: 'dropped' })
+    expect(panel.toEditor()).toEqual([request])
+  })
+
+  it('relays nothing from another origin or another window, and nothing of another type', () => {
+    const panel = run()
+    panel.fromFrame(request, 'http://127.0.0.1:9999')
+    panel.fromFrame(request, FRAME_ORIGIN, {})
+    panel.fromFrame(request, 'null')
+    panel.fromFrame({ ...request, type: 'wear-host-theme' })
+    panel.fromFrame({ ...request, id: '' })
+    panel.fromFrame('text')
+    expect(panel.toEditor()).toEqual([])
+    expect(panel.toFrame()).toEqual([])
+  })
+
+  it('answers a request beyond the limits itself, as not saved', () => {
+    const panel = run()
+    panel.fromFrame({ ...request, name: 'n'.repeat(513) })
+    panel.fromFrame({ ...request, id: 'save-2', text: 5 })
+    expect(panel.toEditor()).toEqual([])
+    expect(
+      panel
+        .toFrame()
+        .map((item: { message: { id: string; saved: boolean }; origin: string }) => [
+          item.message.id,
+          item.message.saved,
+          item.origin,
+        ]),
+    ).toEqual([
+      ['save-1', false, FRAME_ORIGIN],
+      ['save-2', false, FRAME_ORIGIN],
+    ])
+  })
+
+  it("passes the extension's acceptance and answer to the frame's origin", () => {
+    const panel = run()
+    panel.fromEditor({ type: SAVE_FILE_ACCEPTED_MESSAGE, id: 'save-1', extra: 1 })
+    panel.fromEditor({
+      type: SAVE_FILE_RESULT_MESSAGE,
+      id: 'save-1',
+      saved: true,
+      message: 'Saved as a.json.',
+    })
+    expect(panel.toFrame()).toEqual([
+      { message: { type: SAVE_FILE_ACCEPTED_MESSAGE, id: 'save-1' }, origin: FRAME_ORIGIN },
+      {
+        message: {
+          type: SAVE_FILE_RESULT_MESSAGE,
+          id: 'save-1',
+          saved: true,
+          message: 'Saved as a.json.',
+        },
+        origin: FRAME_ORIGIN,
+      },
+    ])
+  })
+
+  it('passes on nothing that does not come from the webview host', () => {
+    const panel = run()
+    const answer = { type: SAVE_FILE_RESULT_MESSAGE, id: 'save-1', saved: true, message: 'x' }
+    panel.fromEditor(answer, 'https://elsewhere.example')
+    panel.fromEditor(answer, WEBVIEW_ORIGIN, null)
+    // The frame cannot pass for the host, even from the webview's origin.
+    panel.fromEditor(answer, WEBVIEW_ORIGIN, panel.frameWindow)
+    panel.fromEditor({ type: SAVE_FILE_MESSAGE, id: 'save-1', name: 'a', text: '{}' })
+    expect(panel.toFrame()).toEqual([])
   })
 })
 

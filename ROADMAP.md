@@ -565,8 +565,12 @@ of the following hold.
     Open in the `wear dev` page and the Chrome panel, checked in a browser
     and, for the panel, in Chrome's own DevTools, and a command that opens a
     file in Visual Studio Code, checked in the editor (the inspector reads
-    the file; a file of another version is refused). Remaining: Save inside
-    the page that the editor frames.
+    the file; a file of another version is refused). Save in the page that
+    the editor frames goes through the editor's save dialog; a browser check
+    covers it with a simulated parent, and the editor check drives the
+    framed page: the file written where the dialog says, the line that names
+    it, `Not saved.` for a cancelled dialog, no download begun, and only the
+    base name of a name with a directory part offered.
   - **The same inspector in every host.** The Chrome panel maps stack
     frames, opens the editor and attaches to a device session, as the dev
     page does. In place, checked in a browser with a simulated DevTools

@@ -683,6 +683,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   ([Other state sources](docs/guide/state.md#other-state-sources)). The
   collection lives in a slot on the global object, so two copies of a
   source package in one bundle share it.
+- Save in the inspector of the VS Code extension's preview panel writes the
+  session through the editor's save dialog, starting in the project folder,
+  and the bar says where it went, `Not saved.` for a cancelled dialog, or the
+  reason of a refusal. The panel offers saving to the framed page
+  (`wear-host-files`); the page hands the file to its parent at that origin
+  instead of downloading it, and the panel relays only requests of its frame.
+  `wear dev --embed` marks the page it serves to the frame as embedded. A page
+  without the offer downloads the file as before.
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
   The shells hand requests in, and a notification opens the screen it

@@ -25,7 +25,8 @@ export interface PreviewDeps {
   spawn(cwd: string, invocation: Invocation): ChildLike
   /** Stop the child and anything it started (see `stopProcessTree`). */
   stop(child: ChildLike): void
-  createPanel(): PanelLike
+  /** The panel of the preview of the project in `dir`. */
+  createPanel(dir: string): PanelLike
   /** `vscode.env.asExternalUri`: forwards the port in a remote workspace. */
   externalUri(url: string): Promise<string>
   output: { append(text: string): void; appendLine(line: string): void }
@@ -113,7 +114,7 @@ export class PreviewManager {
       this.halt(dir, existing)
     }
     const session: Session = existing ?? {
-      panel: this.deps.createPanel(),
+      panel: this.deps.createPanel(dir),
       generation: 0,
       tail: [],
       partial: { out: '', err: '' },

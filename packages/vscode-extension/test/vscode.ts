@@ -294,6 +294,10 @@ export const calls = {
   inputBoxes: [] as unknown[],
   /** The configurations `debug.startDebugging` was asked to start. */
   debugConfigurations: [] as unknown[],
+  /** The options of each `window.showSaveDialog`. */
+  saveDialogs: [] as { defaultUri?: Uri; filters?: unknown; saveLabel?: string; title?: string }[],
+  /** Files written with `workspace.fs.writeFile`. */
+  writes: [] as { uri: Uri; text: string }[],
 }
 
 /** A webview: its page, and the messages its page posts, which a test can send. */
@@ -304,6 +308,9 @@ export interface FakeWebview {
   onDidReceiveMessage(listener: (message: unknown) => unknown): { dispose(): unknown }
   /** Deliver a message as the page would post it; resolves when the listeners have run. */
   post(message: unknown): Promise<void>
+  /** Messages the extension posted to the page. */
+  posted: unknown[]
+  postMessage(message: unknown): Promise<boolean>
 }
 
 const makeWebview = (): FakeWebview => {
@@ -319,6 +326,11 @@ const makeWebview = (): FakeWebview => {
     post: async message => {
       await Promise.all(listeners.map(listener => listener(message)))
     },
+    posted: [],
+    postMessage(message) {
+      this.posted.push(message)
+      return Promise.resolve(true)
+    },
   }
 }
 
@@ -333,6 +345,8 @@ export const state = {
   /** What `workspace.openTextDocument` returns, by file path. */
   documents: new Map<string, EditableDocument>(),
   openDialogAnswer: undefined as Uri[] | undefined,
+  /** What `window.showSaveDialog` returns. */
+  saveDialogAnswer: undefined as Uri | undefined,
   inputBoxAnswer: undefined as string | undefined,
   informationAnswer: undefined as string | undefined,
   /** Whether the tree views report themselves as visible. */
@@ -395,6 +409,9 @@ export const reset = (): void => {
   state.textDocuments = []
   state.documents.clear()
   state.openDialogAnswer = undefined
+  state.saveDialogAnswer = undefined
+  calls.saveDialogs.length = 0
+  calls.writes.length = 0
   state.inputBoxAnswer = undefined
 }
 
@@ -493,6 +510,18 @@ export const workspace = {
       throw new Error(`no document ${uri.fsPath}`)
     }
     return found
+  },
+  fs: {
+    writeFile: async (uri: Uri, content: Uint8Array): Promise<void> => {
+      calls.writes.push({ uri, text: Buffer.from(content).toString('utf8') })
+    },
+  },
+  /** Relative to the first workspace folder when inside it, else the whole path. */
+  asRelativePath: (uri: Uri): string => {
+    const root = state.workspaceFolders?.[0]?.uri.fsPath
+    return root !== undefined && uri.fsPath.startsWith(`${root}/`)
+      ? uri.fsPath.slice(root.length + 1)
+      : uri.fsPath
   },
   applyEdit: async (edit: WorkspaceEdit): Promise<boolean> => {
     calls.edits.push(edit)
@@ -602,6 +631,15 @@ export const window = {
     return undefined
   },
   showOpenDialog: async (): Promise<Uri[] | undefined> => state.openDialogAnswer,
+  showSaveDialog: async (options: {
+    defaultUri?: Uri
+    filters?: unknown
+    saveLabel?: string
+    title?: string
+  }): Promise<Uri | undefined> => {
+    calls.saveDialogs.push(options)
+    return state.saveDialogAnswer
+  },
   createTerminal: (options: { name: string; cwd: string }) => {
     const terminal = { options, sent: [] as string[], shown: false }
     calls.terminals.push(terminal)

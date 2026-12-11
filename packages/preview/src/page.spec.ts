@@ -194,7 +194,12 @@ describe('normalizePageOptions', () => {
       session: undefined,
       maxEntries: DEFAULT_MAX_ENTRIES,
       panel: 'console',
+      embedded: false,
     })
+  })
+  it('takes embed mode only when it is true', () => {
+    expect(normalizePageOptions({ embedded: true }).embedded).toBe(true)
+    expect(normalizePageOptions({ embedded: 'yes' as unknown as boolean }).embedded).toBe(false)
   })
   it('keeps a size per skin for compare mode', () => {
     expect(

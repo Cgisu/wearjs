@@ -324,6 +324,40 @@ describe('watch logs', () => {
   })
 })
 
+describe('saving a session from the preview', () => {
+  it('answers a save request of the panel with the save dialog in the project and the file written', async () => {
+    const { children } = setup()
+    await stub.handlers.get('wear.openPreview')?.()
+    await settle()
+    printUrls(children[0])
+    await settle()
+    const panel = stub.calls.panels.find(item => item.viewType === 'wear.preview')
+    expect(panel?.webview.html).toContain('type: "wear-host-files", save: true')
+    stub.state.saveDialogAnswer = stub.Uri.file(path.join(root, 'sessions', 'run.json'))
+    const text = JSON.stringify({ format: 'wearjs-session', version: 1 })
+    await panel?.webview.post({
+      type: 'wear-save-file',
+      id: 'save-1',
+      name: '../outside/run.wear-session.json',
+      text,
+    })
+    expect(stub.calls.saveDialogs).toHaveLength(1)
+    expect(stub.calls.saveDialogs[0].defaultUri?.fsPath).toBe(
+      path.join(root, 'run.wear-session.json'),
+    )
+    expect(stub.calls.writes).toEqual([{ uri: stub.state.saveDialogAnswer, text }])
+    expect(panel?.webview.posted).toEqual([
+      { type: 'wear-save-file-accepted', id: 'save-1' },
+      {
+        type: 'wear-save-file-result',
+        id: 'save-1',
+        saved: true,
+        message: 'Saved as sessions/run.json.',
+      },
+    ])
+  })
+})
+
 describe('recording and replay', () => {
   const recordingsUrl = `http://127.0.0.1:5798/__wear/recording?token=${TOKEN}`
   const writeRecording = (name: string, entries: number): void => {

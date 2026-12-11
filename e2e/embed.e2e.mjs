@@ -1,14 +1,42 @@
 // `wear dev --embed`: an editor frames the page. A page on another site frames
 // the dev page through the embed URL and it loads; without the token the
-// server refuses the frame.
+// server refuses the frame. Save in the frame downloads the file, or, once the
+// framing page offers to save files, hands it to that page.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { launchBrowser } from './lib/browser.mjs'
+import { allowDownloads, clickAsUser, sessionFiles, waitForDownload } from './lib/files.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { startStaticServer } from './lib/static-server.mjs'
 import { runSuite } from './lib/suite.mjs'
 import { schemes, treeText, previewTitle } from './lib/inspector.mjs'
 
-const framing = src =>
-  `<!doctype html><meta charset="utf-8"><title>framing page</title><iframe id="frame" src="${src}" style="width:900px;height:700px;border:0"></iframe>`
+const framing = (src, script = '') =>
+  `<!doctype html><meta charset="utf-8"><title>framing page</title><iframe id="frame" src="${src}" style="width:900px;height:700px;border:0"></iframe>${script}`
+
+// Collects the downloads a page or frame begins (`Page.downloadWillBegin`).
+const listenDownloads = began => message => {
+  if (message.method === 'Page.downloadWillBegin') began.push(message.params.suggestedFilename)
+}
+
+// A host that saves files, as the editor's panel does: it offers saving to
+// the frame's origin when the frame loads, takes a request only from the
+// frame's window and origin, keeps it, and accepts and answers it.
+const SAVING_HOST = `<script>
+const frame = document.getElementById('frame')
+const origin = new URL(frame.src).origin
+window.received = []
+frame.addEventListener('load', () => frame.contentWindow.postMessage({ type: 'wear-host-files', save: true }, origin))
+window.addEventListener('message', event => {
+  const data = event.data
+  if (event.source !== frame.contentWindow || event.origin !== origin || !data || data.type !== 'wear-save-file') return
+  window.received.push({ id: data.id, name: data.name, text: data.text })
+  frame.contentWindow.postMessage({ type: 'wear-save-file-accepted', id: data.id }, origin)
+  // An answer that comes long after the acceptance, as from a dialog left open.
+  setTimeout(() => frame.contentWindow.postMessage({ type: 'wear-save-file-result', id: data.id, saved: true, message: 'Saved as host/' + data.name + '.' }, origin), 1500)
+})
+</script>`
 
 await runSuite('embed mode', async suite => {
   const project = createProject()
@@ -21,6 +49,7 @@ await runSuite('embed mode', async suite => {
   const server = await startStaticServer({
     pages: {
       '/with-token': framing(dev.embedUrl),
+      '/saving-host': framing(dev.embedUrl, SAVING_HOST),
       '/without-token': framing(dev.url),
       '/wrong-token': framing(wrongUrl),
     },
@@ -28,8 +57,11 @@ await runSuite('embed mode', async suite => {
   suite.cleanup(() => server.close())
   // `localhost` and `127.0.0.1` are different sites, the way an editor's webview is another origin.
   const framingOrigin = `http://localhost:${server.port}`
+  const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-e2e-embed-'))
+  suite.cleanup(() => fs.rmSync(downloads, { recursive: true, force: true }))
   const browser = await launchBrowser()
   suite.cleanup(() => browser.close())
+  await allowDownloads(browser, downloads)
   const top = await browser.newPage({ width: 1000, height: 760 })
   suite.onFailure(async () => `screenshot: ${await top.screenshot('embed-failure')}`)
 
@@ -128,6 +160,63 @@ await runSuite('embed mode', async suite => {
           `the framed page to follow ${kind}`,
         )
       }
+      await frame.detach()
+    },
+  )
+
+  /** Save the session from the framed inspector: the bar's Save, then the form's. */
+  const saveFromFrame = async frame => {
+    await frame.waitFor(
+      async () => (await treeText(frame)).includes('Outdoor Run'),
+      'the framed inspector to show the render',
+    )
+    if (!(await clickAsUser(frame, '.wd-bar button', '^Save$')))
+      throw new Error('no Save button in the bar')
+    await frame.waitForExpression("!!document.querySelector('.wd-save')", 'the save form')
+    if (!(await clickAsUser(frame, '.wd-save button[type=submit]', '^Save$')))
+      throw new Error('no Save button in the form')
+  }
+  const barText = frame =>
+    frame.evaluate("(document.querySelector('.wd-root')?.innerText ?? '').replace(/\\s+/g, ' ')")
+
+  await suite.step(
+    'without a host that offers saving, Save in the frame downloads the file as before',
+    async () => {
+      const before = sessionFiles(downloads)
+      const frame = await frameOf('/with-token', dev.embedUrl)
+      await saveFromFrame(frame)
+      await waitForDownload(downloads, /\.wear-session\.json$/, before, 'the downloaded session')
+      await frame.detach()
+    },
+  )
+
+  await suite.step(
+    'with a host that offers saving, Save hands the file to the parent and shows its answer, with no download',
+    async () => {
+      const before = sessionFiles(downloads)
+      const frame = await frameOf('/saving-host', dev.embedUrl)
+      const began = []
+      const stop = [frame.on(listenDownloads(began)), top.on(listenDownloads(began))]
+      await saveFromFrame(frame)
+      const received = await top.waitForExpression(
+        'window.received.length > 0 && window.received',
+        'the host to receive the request',
+      )
+      const [request] = received
+      if (!/\.wear-session\.json$/.test(request.name))
+        throw new Error(`the request names ${request.name}`)
+      const file = JSON.parse(request.text)
+      if (file.format !== 'wearjs-session' || !Array.isArray(file.events))
+        throw new Error(`the request carries no session file: ${request.text.slice(0, 120)}`)
+      // The answer comes 1.5 s after the acceptance; the page waits for it.
+      await frame.waitFor(
+        async () => (await barText(frame)).includes(`Saved as host/${request.name}.`),
+        "the frame to show the host's answer",
+      )
+      stop.forEach(off => off())
+      if (began.length > 0) throw new Error(`a download began: ${began.join(', ')}`)
+      const added = sessionFiles(downloads).filter(name => !before.includes(name))
+      if (added.length > 0) throw new Error(`a file was downloaded: ${added.join(', ')}`)
       await frame.detach()
     },
   )

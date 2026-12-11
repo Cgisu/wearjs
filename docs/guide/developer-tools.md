@@ -265,7 +265,7 @@ This file is not a wear.js session file. It is not JSON.
 This session file has version <n>; these tools open version <m>. Open it with the wear.js tools that saved it.
 ```
 
-Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser), the Chrome panel (the same, and Open session file is also on the panel's empty page), and Visual Studio Code (`wear.js: Open Session File`, below).
+Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser), the Chrome panel (the same, and Open session file is also on the panel's empty page), and Visual Studio Code: in the preview panel Save shows the editor's save dialog, starting in the project folder, and writes the file where you choose; the bar then says where it went, or `Not saved.` when the dialog is cancelled. To open a saved file there, use `wear.js: Open Session File` (below), which needs no running preview.
 
 ## Device sessions
 

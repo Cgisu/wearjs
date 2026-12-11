@@ -48,6 +48,16 @@ export {
   resolvePageScheme,
 } from './page-theme'
 export type { PageColorScheme } from './page-theme'
+export {
+  HOST_FILES_MESSAGE,
+  SAVE_ACCEPT_LIMIT_MS,
+  SAVE_FILE_ACCEPTED_MESSAGE,
+  SAVE_FILE_MESSAGE,
+  SAVE_FILE_RESULT_MESSAGE,
+  SAVE_NO_ANSWER,
+  createHostFiles,
+} from './page-files'
+export type { HostFiles, HostFilesOptions, HostMessageEvent, HostWindow } from './page-files'
 export { parseRecordingsState, recordingControls } from './page-recording'
 export type {
   RecordingAction,

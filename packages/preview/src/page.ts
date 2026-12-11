@@ -14,6 +14,7 @@ import { mountPreview } from './dom'
 import type { PreviewHandle } from './dom'
 import { createPreviewHost } from './host'
 import { createPolicyFetch } from './network'
+import { createHostFiles } from './page-files'
 import { hostThemeFromMessage, pageThemeAttributes, resolvePageScheme } from './page-theme'
 import type { PageColorScheme } from './page-theme'
 import { recordingControls } from './page-recording'
@@ -151,6 +152,13 @@ export interface PreviewPage {
    * the runtime lists its calls as the app's requests.
    */
   readonly fetch?: typeof fetch
+  /**
+   * Hand a session file to the host that frames the page, once it has said it
+   * can save (`wear-host-files`, embed mode only); resolves with the line the
+   * inspector shows. Undefined when no host has offered: the caller then
+   * saves another way, for example through the browser's download.
+   */
+  saveToHost(file: { name: string; text: string }): Promise<{ message: string }> | undefined
   destroy(): void
 }
 
@@ -1060,8 +1068,16 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       }
     }
   }
+  // Session files through the host that frames the page, after its offer.
+  const hostFiles = createHostFiles({
+    parent: win.parent === win ? null : win.parent,
+    embedded: config.embedded,
+  })
   const onHostMessage = (event: MessageEvent): void => {
     if (win.parent === win || event.source !== win.parent) {
+      return
+    }
+    if (hostFiles.receive(event)) {
       return
     }
     const posted = hostThemeFromMessage(event.data)
@@ -1156,6 +1172,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     resolveDeviceFrames,
     openInEditor,
     fetch: pageFetch,
+    saveToHost: file => hostFiles.save(file),
     destroy() {
       destroyed = true
       if (appFetch && win.fetch === appFetch && pageFetch) {

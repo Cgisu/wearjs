@@ -36,19 +36,44 @@ export const THEME_KINDS = [
   'vscode-light',
 ] as const
 
+/** `type` of the message that tells the framed page the editor saves its files. */
+export const HOST_FILES_MESSAGE = 'wear-host-files'
+/** `type` of the framed page's request to save a file: `{ type, id, name, text }`. */
+export const SAVE_FILE_MESSAGE = 'wear-save-file'
+/** `type` of the extension's message that it took a request: `{ type, id }`. */
+export const SAVE_FILE_ACCEPTED_MESSAGE = 'wear-save-file-accepted'
+/** `type` of the extension's answer to a request: `{ type, id, saved, message }`. */
+export const SAVE_FILE_RESULT_MESSAGE = 'wear-save-file-result'
+
+/** Limits of a request the panel relays: the length of its id, its name and its text. */
+export const SAVE_LIMITS = { id: 64, name: 512, text: 32 * 1024 * 1024 } as const
+
 /**
- * The page's only script: it reads the editor's theme kind from the body of
+ * The page's only script. It reads the editor's theme kind from the body of
  * the webview (`data-vscode-theme-kind`, or the `vscode-*` classes) and posts
  * it to the framed dev page when the frame loads and whenever the editor
  * changes it, addressed to the frame's origin only.
  * code.visualstudio.com/api/extension-guides/webview#theming-webview-content
+ *
+ * When the frame loads it also tells the page that the editor saves files,
+ * and it relays the page's save requests to the extension: only a message
+ * whose origin is the frame's origin and whose source is the frame's window,
+ * with the shape of a request within `SAVE_LIMITS`. The extension's
+ * acceptance and answer come from the webview's host, on the webview's own
+ * origin, and go to the frame, addressed to its origin. The editor replaces
+ * `window.parent` in webview content with the content's own window, so the
+ * host's window cannot be named: a message counts as the host's when its
+ * origin is the webview's own and its source is not the frame.
+ * code.visualstudio.com/api/extension-guides/webview#passing-messages-from-a-webview-to-an-extension
  */
-export const themeRelayScript = (frameOrigin: string): string => {
+export const panelScript = (frameOrigin: string): string => {
   const literal = (value: unknown): string => JSON.stringify(value).replace(/</g, '\\u003c')
   return `(function () {
   var frame = document.getElementById('wear-frame');
   var origin = ${literal(frameOrigin)};
   var kinds = ${literal(THEME_KINDS)};
+  var limits = ${literal(SAVE_LIMITS)};
+  var editor = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
   var last = null;
   function kind() {
     var body = document.body;
@@ -65,10 +90,38 @@ export const themeRelayScript = (frameOrigin: string): string => {
     last = theme;
     frame.contentWindow.postMessage({ type: ${literal(HOST_THEME_MESSAGE)}, theme: theme }, origin);
   }
-  if (frame) frame.addEventListener('load', function () { post(true); });
+  function toFrame(message) {
+    if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, origin);
+  }
+  function offerFiles() {
+    if (editor) toFrame({ type: ${literal(HOST_FILES_MESSAGE)}, save: true });
+  }
+  function shortText(value, limit) {
+    return typeof value === 'string' && value.length <= limit;
+  }
+  if (frame) frame.addEventListener('load', function () { post(true); offerFiles(); });
   new MutationObserver(function () { post(false); }).observe(document.body, {
     attributes: true,
     attributeFilter: ['class', 'data-vscode-theme-kind']
+  });
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!editor || !data || typeof data !== 'object') return;
+    if (frame && event.source === frame.contentWindow && event.origin === origin) {
+      if (data.type !== ${literal(SAVE_FILE_MESSAGE)} || !shortText(data.id, limits.id) || data.id === '') return;
+      if (shortText(data.name, limits.name) && shortText(data.text, limits.text)) {
+        editor.postMessage({ type: data.type, id: data.id, name: data.name, text: data.text });
+      } else {
+        toFrame({ type: ${literal(SAVE_FILE_RESULT_MESSAGE)}, id: data.id, saved: false, message: 'Not saved: the editor takes a session file of at most 32 MB with a name of at most 512 characters.' });
+      }
+      return;
+    }
+    if (!event.source || (frame && event.source === frame.contentWindow) || event.origin !== window.location.origin) return;
+    if ((data.type === ${literal(SAVE_FILE_ACCEPTED_MESSAGE)} || data.type === ${literal(SAVE_FILE_RESULT_MESSAGE)}) && shortText(data.id, limits.id)) {
+      toFrame(data.type === ${literal(SAVE_FILE_ACCEPTED_MESSAGE)}
+        ? { type: data.type, id: data.id }
+        : { type: data.type, id: data.id, saved: data.saved === true, message: typeof data.message === 'string' ? data.message : '' });
+    }
   });
 })();`
 }
@@ -96,14 +149,15 @@ ${script}</body>
 
 /**
  * The page that frames the dev server. `frameUrl` is the (already forwarded)
- * embed URL; its script relays the editor's theme to the frame.
+ * embed URL; its script relays the editor's theme to the frame and the
+ * frame's save requests to the extension (`panelScript`).
  */
 export const previewHtml = (frameUrl: string, nonce: string = createNonce()): string => {
   const origin = new URL(frameUrl).origin
   return page(
     previewCsp(origin, nonce),
     `<iframe id="wear-frame" src="${escapeHtml(frameUrl)}" title="wear.js preview"></iframe>`,
-    `<script nonce="${escapeAttribute(nonce)}">${themeRelayScript(origin)}</script>\n`,
+    `<script nonce="${escapeAttribute(nonce)}">${panelScript(origin)}</script>\n`,
   )
 }
 

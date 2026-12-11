@@ -119,6 +119,24 @@ The panel follows the editor's theme kind. A source frame that the session had
 mapped opens its file at that line and column, when the path lies inside the
 project; any other path is not opened.
 
+Save in the inspector of the preview panel writes the session through the
+editor. When the framed page loads, the panel's script tells it, at the frame's
+origin, that the editor saves files (`wear-host-files`). The page then posts a
+request (`wear-save-file`, with an id, a suggested name and the text) to its
+parent at that origin, instead of starting a download. The script relays only
+a request from the frame's window and origin within its size limits. The
+extension accepts it (`wear-save-file-accepted`), shows the save dialog in the
+project folder with the base name of the suggested name (a directory part from
+the page is never used), checks that the text is a JSON object, writes it with
+the workspace file system, and answers (`wear-save-file-result`): `Saved as
+<path>.`, `Not saved.` for a cancelled dialog, or the reason of a refusal. One
+dialog is open at a time; a second request meanwhile is refused. The page
+waits 10 seconds for the acceptance and then says `Not saved: the editor did
+not answer.`; after the acceptance only the answer ends the request, however
+long the dialog stays open. A page of an earlier CLI ignores the offer and
+downloads as before, and the page offers nothing to a parent that does not
+send it.
+
 ## Getting a project ready
 
 The views are shown once the extension is active: in a workspace with a
@@ -360,25 +378,28 @@ runs the CLI through `scripts/editor-cli.mjs`, which keeps a copy of what each r
 prints, since the output of a task is not readable through the API. The quick picks and
 notifications of the extension are answered by the suite, not shown.
 
-| Step                                     | What is checked                                                                                                                                                                                                                                            |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Activation                               | the extension activates on `wear.config.json` and registers every command of the manifest                                                                                                                                                                  |
-| Diagnostics                              | `capabilities.health` without its usage descriptions gives `config-invalid` on the file; a syntax error in the app shows at its line; both go after the fix                                                                                                |
-| List Recordings                          | the task `wear: replay --list` ends with 0 and lists the recording                                                                                                                                                                                         |
-| Replay Recording                         | the recording is offered, and its replay ends with 0 and no difference                                                                                                                                                                                     |
-| Write as Scenario                        | the task ends with 0 and the scenario file exists                                                                                                                                                                                                          |
-| Replay with Debugger                     | a debug session starts and stops in the replay; ending the session ends the replay's processes                                                                                                                                                             |
-| Open Session File                        | the panel takes the name inside the file, which the inspector read; a file of version 2 is refused and its panel closed                                                                                                                                    |
-| Open Preview, Preview lens, Stop Preview | the panel opens and `wear dev --embed` prints its address; a lens for each screen, and the one for the first screen runs without a problem reported; Stop closes the panel and ends the server                                                             |
-| Start and Stop Recording                 | without a preview on a target, each says what it needs                                                                                                                                                                                                     |
-| Run, Build, Add Platform                 | Run on Simulator or Emulator, Run on Watch, Build, Build for Release and Add Platform ask for the platform; dismissed, they start nothing                                                                                                                  |
-| Devices                                  | Refresh Devices ends; Select Target, Run and Open Preview on Target offer one target per device that `wear devices --json` lists (compared by platform), or say there are none. The items of the Wear Devices view are not readable through the editor API |
+| Step                                     | What is checked                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Activation                               | the extension activates on `wear.config.json` and registers every command of the manifest                                                                                                                                                                                                                                                                       |
+| Diagnostics                              | `capabilities.health` without its usage descriptions gives `config-invalid` on the file; a syntax error in the app shows at its line; both go after the fix                                                                                                                                                                                                     |
+| List Recordings                          | the task `wear: replay --list` ends with 0 and lists the recording                                                                                                                                                                                                                                                                                              |
+| Replay Recording                         | the recording is offered, and its replay ends with 0 and no difference                                                                                                                                                                                                                                                                                          |
+| Write as Scenario                        | the task ends with 0 and the scenario file exists                                                                                                                                                                                                                                                                                                               |
+| Replay with Debugger                     | a debug session starts and stops in the replay; ending the session ends the replay's processes                                                                                                                                                                                                                                                                  |
+| Open Session File                        | the panel takes the name inside the file, which the inspector read; a file of version 2 is refused and its panel closed                                                                                                                                                                                                                                         |
+| Open Preview, Preview lens, Stop Preview | the panel opens and `wear dev --embed` prints its address; a lens for each screen, and the one for the first screen runs without a problem reported; Stop closes the panel and ends the server                                                                                                                                                                  |
+| Save in the preview                      | through the editor's debugging port, in the page the panel frames: with the save dialog answered by the suite, Save writes a session file that parses, and the inspector says where it went; no download starts; a cancelled dialog gives `Not saved.` and writes nothing; a request whose name has a directory part reaches the dialog with the base name only |
+| Start and Stop Recording                 | without a preview on a target, each says what it needs                                                                                                                                                                                                                                                                                                          |
+| Run, Build, Add Platform                 | Run on Simulator or Emulator, Run on Watch, Build, Build for Release and Add Platform ask for the platform; dismissed, they start nothing                                                                                                                                                                                                                       |
+| Devices                                  | Refresh Devices ends; Select Target, Run and Open Preview on Target offer one target per device that `wear devices --json` lists (compared by platform), or say there are none. The items of the Wear Devices view are not readable through the editor API                                                                                                      |
 
 Requirements: macOS with Visual Studio Code in `/Applications`, or `WEAR_EDITOR_PATH`
 set to the editor's executable; nothing is downloaded. The editor runs with its own user
 data and extensions folders in the temporary folder and with installed extensions off
 (its built-in JavaScript debugger stays on), so an editor that is open meanwhile is not
-touched. A window opens for about a minute and closes when the suite ends. The run is
+touched. It also gets a debugging port on the loopback address, through which the suite
+drives the page in the preview panel's frame; the extension itself opens no such port.
+A window opens for about a minute and closes when the suite ends. The run is
 limited to ten minutes. It prints `ok - <step>` or `not ok - <step>: <reason>`, and on a
 failure the last lines the editor printed. It is not part of `pnpm test`.
 

@@ -9,9 +9,11 @@
 // /Applications/Visual Studio Code.app on macOS. Nothing is downloaded; without
 // an installed editor the check fails with a message. The editor gets its own
 // user data and extensions folders, so an editor that is open meanwhile is
-// not touched.
+// not touched. It also gets a debugging port on the loopback address, which
+// the suite uses to drive the dev page inside the preview panel's frame.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -83,6 +85,20 @@ const userDir = path.join(tmp, 'user')
 fs.mkdirSync(projectDir)
 fs.mkdirSync(logDir)
 fs.mkdirSync(path.join(userDir, 'User'), { recursive: true })
+
+// Where the check's stubbed save dialog puts session files.
+const saveDir = path.join(tmp, 'saved')
+fs.mkdirSync(saveDir)
+// A free loopback port for this editor instance's debugging endpoint: the
+// suite reaches the dev page inside the preview panel's frame through it.
+const debugPort = await new Promise((resolve, reject) => {
+  const server = net.createServer()
+  server.once('error', reject)
+  server.listen(0, '127.0.0.1', () => {
+    const { port } = server.address()
+    server.close(() => resolve(port))
+  })
+})
 
 const resultsFile = path.join(tmp, 'results.txt')
 const editorLog = path.join(tmp, 'editor.log')
@@ -185,6 +201,8 @@ try {
       logDir,
       node: process.execPath,
       cliBin,
+      debugPort,
+      saveDir,
     }),
   )
 } catch (error) {
@@ -215,6 +233,8 @@ try {
       // Installed extensions stay off; the editor's built-in ones (its
       // JavaScript debugger among them) stay on.
       '--disable-extensions',
+      // This instance only, on the loopback address (the switch's default).
+      `--remote-debugging-port=${debugPort}`,
     ],
   })
 } catch (error) {

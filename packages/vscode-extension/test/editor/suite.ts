@@ -10,6 +10,10 @@
  * it gets the same `vscode` API object as the extension, and the first step
  * checks that a replaced `window` function is the one the extension calls.
  *
+ * The dev page inside the preview panel's frame is driven over the debugging
+ * port of this editor instance (`./frame`), with the extension's save dialog
+ * answered here as well.
+ *
  * Each step prints `ok - <step>` or `not ok - <step>: <reason>`; the first
  * failure ends the run with an error, which ends the editor with a failure.
  * Device names are never printed.
@@ -19,6 +23,8 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { isReplayDebugSession } from '../../src/recording'
+import { connectEditor } from './frame'
+import type { EditorProtocol, Frame } from './frame'
 
 interface Fixture {
   projectDir: string
@@ -28,6 +34,10 @@ interface Fixture {
   logDir: string
   node: string
   cliBin: string
+  /** The loopback debugging port of this editor instance, for the preview's frame. */
+  debugPort: number
+  /** Where the stubbed save dialog puts session files. */
+  saveDir: string
 }
 
 /** One run of the CLI, as scripts/editor-cli.mjs kept it. */
@@ -224,6 +234,71 @@ function follow(): vscode.Disposable[] {
   ]
 }
 
+// The dev page in the preview panel's frame, over the editor's debugging port.
+let protocol: EditorProtocol | undefined
+/** The frame of the preview that `wear dev` of `run` serves (its embed address). */
+async function previewFrame(run: CliRun): Promise<Frame> {
+  const embed = /embed: (http\S+)/.exec(run.text)?.[1]
+  if (!embed) {
+    throw new Error('wear dev printed no embed address')
+  }
+  const origin = new URL(embed).origin
+  protocol ??= await connectEditor(fixture.debugPort)
+  const frame = await protocol.frame(url => url.startsWith(`${origin}/?embed=`))
+  await waitFor(
+    () => frame.evaluate<boolean>("!!document.querySelector('.wd-bar button')"),
+    "the inspector's bar in the frame",
+  )
+  return frame
+}
+/** Click the first element of the frame that matches, as a user would. */
+const clickIn = async (frame: Frame, selector: string, text: string): Promise<void> => {
+  const clicked = await frame.evaluate<boolean>(
+    `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.textContent.trim() === ${JSON.stringify(text)}); if (!el) return false; el.click(); return true })()`,
+    true,
+  )
+  if (!clicked) {
+    throw new Error(`no "${text}" in ${selector} of the frame`)
+  }
+}
+const barText = (frame: Frame): Promise<string> =>
+  frame.evaluate<string>(
+    "(document.querySelector('.wd-root')?.innerText ?? '').replace(/\\s+/g, ' ')",
+  )
+/** Wait for the inspector's bar to show `line`; a timeout reports what it shows. */
+const barSays = (frame: Frame, line: string): Promise<boolean> =>
+  waitFor(async () => {
+    const text = await barText(frame)
+    if (!` ${text} `.includes(` ${line} `)) {
+      throw new Error(`the bar shows: ${text.slice(0, 300)}`)
+    }
+    return true
+  }, `the line "${line}"`)
+/** Save from the inspector in the frame: the bar's Save, then the form's. */
+async function saveInFrame(frame: Frame): Promise<void> {
+  await clickIn(frame, '.wd-bar button', 'Save')
+  await waitFor(
+    () => frame.evaluate<boolean>("!!document.querySelector('.wd-save')"),
+    'the save form in the frame',
+  )
+  await clickIn(frame, '.wd-save button[type=submit]', 'Save')
+}
+const downloadsBegun = (frame: Frame): string[] =>
+  frame.events
+    .filter(event => event.method === 'Page.downloadWillBegin')
+    .map(event => String(event.params?.suggestedFilename))
+
+// The save dialog of the extension, answered by the check.
+const saveDialogs: vscode.SaveDialogOptions[] = []
+let saveDialogAnswer: vscode.Uri | undefined
+function answerSaveDialog(): void {
+  const window = vscode.window as unknown as Record<string, unknown>
+  window.showSaveDialog = async (options: vscode.SaveDialogOptions) => {
+    saveDialogs.push(options)
+    return saveDialogAnswer
+  }
+}
+
 const taskEnd = (name: string, timeout = 60_000): Promise<{ exitCode: number | undefined }> =>
   waitFor(() => taskEnds.find(end => end.name === name), `the end of the task "${name}"`, timeout)
 
@@ -265,6 +340,7 @@ export async function run(): Promise<void> {
   try {
     await steps()
   } finally {
+    protocol?.close()
     for (const disposable of disposables) {
       disposable.dispose()
     }
@@ -481,6 +557,74 @@ async function steps(): Promise<void> {
       )
     }
   })
+
+  await step(
+    "Save in the framed inspector writes the session file through the editor's save dialog, with no download",
+    async () => {
+      answerSaveDialog()
+      const [dev] = runsOf('dev', '--port', '0', '--embed')
+      const frame = await previewFrame(dev)
+      const target = path.join(fixture.saveDir, 'check.wear-session.json')
+      saveDialogAnswer = vscode.Uri.file(target)
+      await saveInFrame(frame)
+      await waitFor(() => fs.existsSync(target), 'the session file to be written')
+      const written = JSON.parse(fs.readFileSync(target, 'utf8')) as {
+        format?: string
+        events?: unknown[]
+      }
+      if (written.format !== 'wearjs-session' || !Array.isArray(written.events)) {
+        throw new Error(`the file is not a session file: ${JSON.stringify(written).slice(0, 120)}`)
+      }
+      const dialog = saveDialogs[0]
+      if (
+        !dialog?.defaultUri ||
+        path.dirname(dialog.defaultUri.fsPath) !== fixture.projectDir ||
+        !/\.wear-session\.json$/.test(dialog.defaultUri.fsPath)
+      ) {
+        throw new Error(`the dialog suggested ${dialog?.defaultUri?.fsPath}`)
+      }
+      const line = `Saved as ${vscode.workspace.asRelativePath(saveDialogAnswer, false)}.`
+      await barSays(frame, line)
+      const begun = downloadsBegun(frame)
+      if (begun.length > 0) {
+        throw new Error(`a download began in the frame: ${begun.join(', ')}`)
+      }
+    },
+  )
+
+  await step('a cancelled save dialog says Not saved. and writes nothing', async () => {
+    const [dev] = runsOf('dev', '--port', '0', '--embed')
+    const frame = await previewFrame(dev)
+    const before = fs.readdirSync(fixture.saveDir)
+    const dialogs = saveDialogs.length
+    saveDialogAnswer = undefined
+    await saveInFrame(frame)
+    await waitFor(() => saveDialogs.length > dialogs, 'the save dialog')
+    await barSays(frame, 'Not saved.')
+    const after = fs.readdirSync(fixture.saveDir)
+    if (after.length !== before.length) {
+      throw new Error(`files were written: ${after.filter(name => !before.includes(name))}`)
+    }
+  })
+
+  await step(
+    'a save request whose name carries a directory part reaches the dialog with its base name only',
+    async () => {
+      const [dev] = runsOf('dev', '--port', '0', '--embed')
+      const frame = await previewFrame(dev)
+      const dialogs = saveDialogs.length
+      saveDialogAnswer = undefined
+      // Posted by the page to its parent, at the parent's origin, as the inspector's Save does.
+      await frame.evaluate(
+        `window.parent.postMessage({ type: 'wear-save-file', id: 'check-dir', name: '../../outside/evil.wear-session.json', text: '{}' }, location.ancestorOrigins[0])`,
+      )
+      await waitFor(() => saveDialogs.length > dialogs, 'the save dialog')
+      const suggested = saveDialogs[dialogs].defaultUri?.fsPath
+      if (suggested !== path.join(fixture.projectDir, 'evil.wear-session.json')) {
+        throw new Error(`the dialog suggested ${suggested}`)
+      }
+    },
+  )
 
   await step('the Preview lens shows above each screen and opens one in the preview', async () => {
     const document = await vscode.workspace.openTextDocument(appUri)

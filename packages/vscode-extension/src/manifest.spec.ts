@@ -335,6 +335,21 @@ describe('manifest', () => {
       fs.rmSync(root, { recursive: true, force: true })
     }
   }, 30000)
+
+  it('opens no debugging port of the editor and speaks no DevTools protocol', () => {
+    // Only the editor check's launcher gives its own editor such a port; the
+    // shipped sources reach the framed page through postMessage alone.
+    const sources = fs
+      .readdirSync(path.join(packageDir, 'src'), { recursive: true, encoding: 'utf8' })
+      .filter(name => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+    expect(sources.length).toBeGreaterThan(10)
+    const found = sources.filter(name =>
+      /remote-debugging|remoteDebugging|webSocketDebuggerUrl|Target\.attachToTarget|Runtime\.evaluate|Page\.enable/.test(
+        fs.readFileSync(path.join(packageDir, 'src', name), 'utf8'),
+      ),
+    )
+    expect(found).toEqual([])
+  })
 })
 
 describe('tasks', () => {

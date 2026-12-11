@@ -587,6 +587,21 @@ describe('wear dev --embed', () => {
   )
 
   it(
+    'marks only the page served through the embed URL as embedded',
+    async () => {
+      const server = await start(true)
+      const embeddedOf = (html: string): unknown => {
+        const match = /<script type="application\/json" id="wear-config">(.*?)<\/script>/.exec(html)
+        return (JSON.parse(match?.[1] ?? '{}') as { embedded?: unknown }).embedded
+      }
+      const framed = await request(server, `/?embed=${embedToken(server)}`, { headers: CROSS })
+      expect(embeddedOf(framed.body)).toBe(true)
+      expect(embeddedOf((await request(server, '/')).body)).toBeUndefined()
+    },
+    WAIT,
+  )
+
+  it(
     'refuses a missing, empty or wrong token on a cross-site request',
     async () => {
       const server = await start(true)

@@ -79,6 +79,7 @@ import {
   sessionPanelTitle,
 } from './sessionfile'
 import { createNonce } from './webview'
+import { createSaveHandler } from './savesession'
 import { PreviewManager } from './preview'
 import type { ChildLike } from './preview'
 import { CONFIG_FILE, findProject, nearestProject } from './project'
@@ -710,11 +711,23 @@ export function activate(
     }
   }
 
+  const saveSession = createSaveHandler<vscode.Uri>({
+    chooseTarget: (folder, name) =>
+      vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.file(path.join(folder, name)),
+        filters: SESSION_FILE_FILTERS,
+        saveLabel: 'Save Session',
+        title: 'Save a wear.js session file',
+      }),
+    write: (uri, text) => vscode.workspace.fs.writeFile(uri, Buffer.from(text, 'utf8')),
+    describe: uri => vscode.workspace.asRelativePath(uri, false),
+  })
+
   preview = new PreviewManager({
     spawn: deps.spawn ?? ((cwd, invocation) => spawnServer(invocation, cwd)),
     stop: stopProcessTree,
-    createPanel: () =>
-      vscode.window.createWebviewPanel(
+    createPanel: dir => {
+      const panel = vscode.window.createWebviewPanel(
         'wear.preview',
         'wear.js Preview',
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
@@ -723,11 +736,19 @@ export function activate(
           // runs in a sandboxed iframe whose `allow-scripts` flag is set only when
           // enableScripts is true, and nested frames inherit the sandbox, so with
           // false the framed page would not run. The page itself runs one script,
-          // allowed by its nonce, that relays the editor's theme to the frame.
+          // allowed by its nonce, that relays the editor's theme to the frame and
+          // the frame's save requests to the extension.
           enableScripts: true,
           retainContextWhenHidden: true,
         },
-      ),
+      )
+      // A session file the inspector in the frame saves: the editor's save dialog.
+      const saving = panel.webview.onDidReceiveMessage(message =>
+        saveSession(message, answer => void panel.webview.postMessage(answer), dir),
+      )
+      panel.onDidDispose(() => saving.dispose())
+      return panel
+    },
     externalUri: async url =>
       (await vscode.env.asExternalUri(vscode.Uri.parse(url))).toString(true),
     output,
