@@ -63,6 +63,13 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Test what reads the built packages
+        # The unit tests above run on the sources, without a build. One
+        # describe reads a plugin's failure table through the exports of the
+        # built package and skips without it ("the failure table of a built
+        # plugin package"); it runs here.
+        run: npx vitest run --project cli packages/cli/src/testing/to-scenario-roundtrip.spec.ts
+
       - name: Check the packed packages
         # Packs every publishable package and runs publint and
         # are-the-types-wrong on each tarball: the manifest, the files it

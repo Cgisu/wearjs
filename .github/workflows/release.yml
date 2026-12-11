@@ -16,8 +16,9 @@ concurrency:
 jobs:
   ci:
     # Every job of ci.yml on the tagged commit: the Node 22 and 24 lanes
-    # (audit, engine records, lint, formatting, unit tests, build, packed
-    # packages, VS Code extension package, knip, type-tests), the browser
+    # (audit, engine records, lint, formatting, unit tests, build, the specs
+    # that read the built packages, packed packages, VS Code extension
+    # package, knip, type-tests), the browser
     # checks, the Wear OS engine rebuild, the generated shells on Linux and
     # macOS with the Mac-only specs, and the on-device interaction lanes for
     # Wear OS and watchOS.
