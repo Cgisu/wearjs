@@ -19,6 +19,8 @@
         "examples/*/app/*.{js,ts}",
         // A project the third-party plugin check installs, not code of the repository.
         ".github/fixtures/third-party-plugin/*.{js,mjs}",
+        // Run by the release-artifact scripts of the CI shell jobs.
+        ".github/fixtures/find-markers.mjs",
       ],
       // scripts/check-packages.mjs starts attw by its path in node_modules/.bin.
       "ignoreDependencies": ["@arethetypeswrong/cli"],

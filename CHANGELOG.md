@@ -3151,6 +3151,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   no longer part of a command's arguments.
 - `wear doctor` reports an Apple key (`.p8`) or certificate file (`.p12`)
   that git tracks as signing material (`signing-material-tracked`).
+- The CI workflow builds a release artifact of each shell from the starter
+  project and fails when any file of it holds text of the development
+  channel, or when the Release watch app's `Info.plist` has an App Transport
+  Security exception; the debug artifact must hold all of that text.
 
 ## [0.1.0-alpha.1] - 2026-07-05
 

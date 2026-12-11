@@ -207,6 +207,14 @@ jobs:
           # the release Kotlin too (release-only code paths).
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
+      - name: Search the release build for the development channel
+        # Builds the starter's release APK (shrunk, unsigned: no upload key)
+        # and its debug APK, and fails when the release APK holds text of the
+        # development channel or the debug APK lacks any of it.
+        run: |
+          cd /tmp/smoke/platforms/wearos
+          sh $GITHUB_WORKSPACE/.github/fixtures/release-artifact-wearos.sh
+
       - name: Generate, test, and build the Wear OS shell with Rhino (wearos.engine)
         run: |
           mkdir -p /tmp/rhino && cd /tmp/rhino
@@ -330,6 +338,16 @@ jobs:
             -DCONFIG_VERSION="\"$(cat Vendor/quickjs/VERSION)\"" -D_GNU_SOURCE \
             -I Vendor/quickjs $(find Vendor/quickjs -name '*.c' ! -name quickjs.c) Sources/*.c
           sh $GITHUB_WORKSPACE/.github/fixtures/typecheck-watchos.sh
+
+      - name: Search the Release build for the development channel
+        # Builds the starter's watch app in Release and in Debug for the
+        # simulator, unsigned, and fails when the Release app holds text of
+        # the development channel or an App Transport Security exception, or
+        # the Debug app lacks either.
+        run: |
+          brew install xcodegen
+          cd /tmp/smoke/platforms/watchos
+          sh $GITHUB_WORKSPACE/.github/fixtures/release-artifact-watchos.sh
 
       - name: Generate and compile the watchOS shell with every capability on
         run: |
