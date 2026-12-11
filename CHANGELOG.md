@@ -694,6 +694,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - The VS Code extension's editor check sets an answer with the Bridge panel's
   form in the page the preview panel frames, and checks that the app's next
   call of its plugin takes it.
+- The VS Code extension's editor check records a device session of a
+  running Wear OS emulator: Open Preview on Target, Start Recording, one tap
+  in the mirror of the device in the framed page, Stop Recording, and the
+  recording in List Recordings. Without a ready emulator the step is
+  reported as skipped. The check uses the Gradle wrapper scripts in
+  `WEAR_EDITOR_GRADLE_WRAPPER` for that project when it is set, and the run
+  is limited to thirty minutes.
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
   The shells hand requests in, and a notification opens the screen it

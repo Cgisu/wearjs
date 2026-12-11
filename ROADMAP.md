@@ -540,8 +540,9 @@ of the following hold.
     In Visual Studio Code itself, a check lists a recording, replays it,
     writes it as a scenario, and replays it under the editor's debugger,
     which stops in the replay; ending the debug session ends the replay.
-    Remaining: Start Recording and Stop Recording in the editor on a device
-    session.
+    With a Wear OS emulator running, the same check opens the preview on
+    it, starts a recording from the editor, taps once in the mirror of the
+    device, stops the recording, and finds it in List Recordings.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.

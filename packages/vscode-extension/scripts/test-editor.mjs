@@ -5,8 +5,15 @@
 //
 // Usage: pnpm --filter wearjs-vscode test:editor   (after `pnpm build`)
 //
+// With a Wear OS emulator running, the last step adds the wearos platform to
+// the project, opens the preview on the emulator and records its session
+// from the editor; the check starts no emulator itself, and without one that
+// step is skipped and says so. The first build of that project creates the
+// Gradle wrapper with the system Gradle; WEAR_EDITOR_GRADLE_WRAPPER names a
+// folder with `gradlew` and `gradle/wrapper/gradle-wrapper.jar` to use instead.
+//
 // The editor that runs is the installed one: WEAR_EDITOR_PATH, else
-// /Applications/Visual Studio Code.app on macOS. Nothing is downloaded; without
+// /Applications/Visual Studio Code.app on macOS. The editor is not downloaded; without
 // an installed editor the check fails with a message. The editor gets its own
 // user data and extensions folders, so an editor that is open meanwhile is
 // not touched. It also gets a debugging port on the loopback address, which
@@ -34,8 +41,12 @@ const Greeter = registerPlugin('Greeter', { dev: { greet: async () => 'hello' } 
 globalThis.__wearCheckGreet = () =>
   Greeter.greet().then(() => 'ok', error => String(error && error.code))
 `
-/** The whole run, editor start and end included. */
-const RUN_LIMIT_MS = 10 * 60_000
+/**
+ * The whole run, editor start and end included. With a Wear OS emulator
+ * running, the last step builds the app for it with Gradle, which takes
+ * minutes the first time.
+ */
+const RUN_LIMIT_MS = 30 * 60_000
 
 const fail = message => {
   console.error(`not ok - ${message}`)
@@ -217,6 +228,11 @@ try {
       cliBin,
       debugPort,
       saveDir,
+      // Gradle wrapper scripts for the Wear OS step, so its first build runs
+      // no system Gradle: a folder with `gradlew` and `gradle/wrapper/`.
+      ...(process.env.WEAR_EDITOR_GRADLE_WRAPPER
+        ? { gradleWrapper: path.resolve(process.env.WEAR_EDITOR_GRADLE_WRAPPER) }
+        : {}),
     }),
   )
 } catch (error) {

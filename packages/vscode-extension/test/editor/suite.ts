@@ -38,6 +38,8 @@ interface Fixture {
   debugPort: number
   /** Where the stubbed save dialog puts session files. */
   saveDir: string
+  /** A folder with `gradlew` and `gradle/wrapper/` for the Wear OS project, when given. */
+  gradleWrapper?: string
 }
 
 /** One run of the CLI, as scripts/editor-cli.mjs kept it. */
@@ -820,5 +822,172 @@ async function steps(): Promise<void> {
     },
   )
 
+  // Last: choosing a target in Open Preview on Target keeps it selected.
+  await recordOnEmulator()
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors')
 }
+
+const RECORD_ON_EMULATOR =
+  'Start Recording and Stop Recording record a device session of the Wear OS emulator, which List Recordings lists'
+
+/**
+ * Open Preview on Target with a running Wear OS emulator: the development
+ * build runs there as a device session of the preview. Start Recording, one
+ * tap in the framed page's mirror of the device, Stop Recording, and the
+ * recording among the project's recordings. Without a ready emulator the
+ * step is skipped and says so.
+ */
+async function recordOnEmulator(): Promise<void> {
+  const listed = JSON.parse(
+    execFileSync(fixture.node, [fixture.cliBin, 'devices', '--json'], {
+      cwd: fixture.projectDir,
+      encoding: 'utf8',
+      timeout: 120_000,
+    }),
+  ) as { platform: string; kind: string; state: string; name: string }[]
+  const emulator = listed.find(
+    item => item.platform === 'wearos' && item.kind === 'simulator' && item.state === 'ready',
+  )
+  if (!emulator) {
+    report(`ok - ${RECORD_ON_EMULATOR} # SKIP no Wear OS emulator is running`)
+    return
+  }
+  await step(RECORD_ON_EMULATOR, async () => {
+    execFileSync(fixture.node, [fixture.cliBin, 'add', 'wearos'], {
+      cwd: fixture.projectDir,
+      stdio: 'ignore',
+      timeout: 300_000,
+    })
+    if (fixture.gradleWrapper) {
+      // The given wrapper scripts: the build then runs no system Gradle to make them.
+      const shell = path.join(fixture.projectDir, 'platforms', 'wearos')
+      fs.copyFileSync(path.join(fixture.gradleWrapper, 'gradlew'), path.join(shell, 'gradlew'))
+      fs.chmodSync(path.join(shell, 'gradlew'), 0o755)
+      fs.mkdirSync(path.join(shell, 'gradle', 'wrapper'), { recursive: true })
+      fs.copyFileSync(
+        path.join(fixture.gradleWrapper, 'gradle', 'wrapper', 'gradle-wrapper.jar'),
+        path.join(shell, 'gradle', 'wrapper', 'gradle-wrapper.jar'),
+      )
+    }
+    const runs = runsOf('dev').length
+    answer(pickLabel(`wearos · ${emulator.name}`))
+    await vscode.commands.executeCommand('wear.openPreviewOnTarget')
+    const dev = await waitFor(
+      () => runsOf('dev').slice(runs)[0],
+      'wear dev --target wearos to start',
+    )
+    if (!dev.args.includes('--target') || !dev.args.includes('wearos')) {
+      throw new Error(`Open Preview on Target ran wear ${dev.args.join(' ')}`)
+    }
+    const current = (): CliRun => runsOf('dev').find(item => item.pid === dev.pid) ?? dev
+    const output = (): string => current().text
+    try {
+      const building = Date.now()
+      await waitFor(
+        () => /wearos app started on the emulator/.test(output()) || (ended(dev) && 'ended'),
+        'the development build to start on the emulator',
+        900_000,
+      )
+      if (ended(dev)) {
+        throw new Error(`wear dev ended:\n${output().slice(-1500)}`)
+      }
+      note(
+        `the build and launch on the emulator took ${Math.round((Date.now() - building) / 1000)} s`,
+      )
+      const frame = await previewFrame(current())
+      // The page lists the emulator's session as a target; choosing it draws its mirror.
+      const mirror = '.wear-stage .wear-watch:not([hidden])'
+      const mirrorTitle = (): Promise<string> =>
+        frame.evaluate<string>(`document.querySelector('${mirror} .wear-title')?.textContent ?? ''`)
+      const chooseDevice = (): Promise<boolean> =>
+        frame.evaluate<boolean>(
+          `(() => { const s = document.querySelector('select[aria-label=Target]'); const o = s ? [...s.options].find(o => o.value !== '' && o.value !== 'web') : undefined; if (!o) return false; if (s.value !== o.value) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })) } return true })()`,
+        )
+      await waitFor(chooseDevice, 'the emulator among the targets of the page', 120_000)
+
+      const recorded = (): string | undefined =>
+        /recording [^\n]* to \.wear\/recordings\/(\d{4}-\S+)/.exec(output())?.[1]
+      const said = statusMessages.length
+      await vscode.commands.executeCommand('wear.startRecording')
+      if (!statusMessages.slice(said).includes('wear.js: recording started')) {
+        throw new Error(
+          `Start Recording said ${JSON.stringify([...statusMessages.slice(said), ...messages.map(m => m.text)])}`,
+        )
+      }
+      const name = await waitFor(recorded, 'the recording to start', 180_000)
+      // The app restarts in its recording form; the page draws it again.
+      await waitFor(
+        async () => (await chooseDevice()) && (await mirrorTitle()) === 'Workouts',
+        'the mirror to draw the first screen of the recorded app',
+        120_000,
+      )
+      const tapped = await frame.evaluate<boolean>(
+        `(() => { const b = [...document.querySelectorAll('${mirror} button[data-wear-path]')].find(e => e.textContent.trim().startsWith('Outdoor Run')); if (!b) return false; b.click(); return true })()`,
+        true,
+      )
+      if (!tapped) {
+        throw new Error('no "Outdoor Run" row in the mirror')
+      }
+      await waitFor(
+        async () => (await mirrorTitle()) === 'Workout',
+        'the emulator to show the detail screen',
+        60_000,
+      )
+
+      const stopped = statusMessages.length
+      await vscode.commands.executeCommand('wear.stopRecording')
+      if (!statusMessages.slice(stopped).includes('wear.js: recording stopped')) {
+        throw new Error(`Stop Recording said ${JSON.stringify(statusMessages.slice(stopped))}`)
+      }
+      const folder = path.join(fixture.projectDir, '.wear', 'recordings', name)
+      const entries = (): number => {
+        try {
+          return fs
+            .readFileSync(path.join(folder, 'records.jsonl'), 'utf8')
+            .split('\n')
+            .filter(line => line.startsWith('{"n":')).length
+        } catch {
+          return 0
+        }
+      }
+      await waitFor(
+        () => entries() > 0,
+        'the recording to hold the records of the session',
+        120_000,
+      )
+      const header = JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8')) as {
+        platform?: string
+      }
+      if (header.platform !== 'wearos') {
+        throw new Error(`the recording is of ${header.platform}`)
+      }
+      note(`the recording holds ${entries()} entries`)
+
+      const lists = runsOf('replay', '--list').length
+      await vscode.commands.executeCommand('wear.listRecordings')
+      const listing = await waitFor(
+        () =>
+          runsOf('replay', '--list')
+            .slice(lists)
+            .find(item => item.ended),
+        'wear replay --list to end',
+        60_000,
+      )
+      if (!listing.text.includes(name)) {
+        throw new Error('wear replay --list did not list the recording made on the emulator')
+      }
+
+      await vscode.commands.executeCommand('wear.stopPreview')
+      await waitFor(() => !alive(dev.child) && !alive(dev.pid), 'wear dev to end', 60_000)
+    } catch (error) {
+      // What wear dev printed says where the session stopped.
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(`${message}\n# wear dev printed:\n${output().slice(-2500)}`)
+    }
+  })
+}
+
+/** Whether a run of the CLI has ended. */
+const ended = (run: CliRun): boolean =>
+  runsOf(...run.args).find(item => item.pid === run.pid)?.ended ?? false
