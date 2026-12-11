@@ -182,6 +182,39 @@ describe('serializeScreen', () => {
     )
   })
 
+  it('leaves the authored nodes as they were, so one node can be placed in several trees', () => {
+    const freeze = <T>(value: T): T => {
+      if (typeof value === 'object' && value !== null) {
+        Object.values(value).forEach(freeze)
+        Object.freeze(value)
+      }
+      return value
+    }
+    const onTap = jest.fn()
+    const shared = freeze(button({ key: 'stop', label: 'Stop', onTap }))
+    const group = freeze(
+      card({
+        key: 'laps',
+        body: [text('Laps'), list({ items: [{ id: 'a', title: 'Lap 1', onTap }] })],
+      }),
+    )
+    // A key that is present without a value is left out of the payload.
+    const unkeyed = freeze({ ...text('Total'), key: undefined })
+    const before = JSON.stringify([shared, group, unkeyed])
+
+    const first = new HandlerRegistry()
+    const second = new HandlerRegistry()
+    const a = serializeScreen(screen({ title: 'A', body: [shared, group, unkeyed] }), first)
+    const b = serializeScreen(screen({ title: 'B', body: [unkeyed, group, shared] }), second)
+
+    expect(JSON.stringify([shared, group, unkeyed])).toBe(before)
+    expect(b.body).toEqual([a.body[2], a.body[1], a.body[0]])
+    expect('key' in a.body[2]).toBe(false)
+    first.dispatch((a.body[0] as { onTap: string }).onTap)
+    second.dispatch((b.body[2] as { onTap: string }).onTap)
+    expect(onTap).toHaveBeenCalledTimes(2)
+  })
+
   it('leaves lists without onSelect handler-free', () => {
     const registry = new HandlerRegistry()
     const tree = serializeScreen(

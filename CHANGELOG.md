@@ -701,6 +701,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   reported as skipped. The check uses the Gradle wrapper scripts in
   `WEAR_EDITOR_GRADLE_WRAPPER` for that project when it is set, and the run
   is limited to thirty minutes.
+- The guide states two rules for screen functions
+  ([What a render is](docs/guide/app-model.md#what-a-render-is)): an app
+  does not depend on how often a screen function runs, and a tree that a
+  screen function returned is not changed afterwards.
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
   The shells hand requests in, and a notification opens the screen it
