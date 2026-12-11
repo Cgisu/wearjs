@@ -177,13 +177,16 @@ around it. In order:
      against the code. Remaining: the install steps need the packages on
      npm, and the documentation site still carries the earlier guide.
    - _A publish pipeline that works._ The alpha tag's publish run failed.
-     Before the next tag: the npm organization for the scope exists; each
-     package's first publish is done by hand, because
+     In place: the release workflow runs every CI job on the tagged commit
+     and publishes only when all of them pass, and it checks that the tag
+     names every package's version; a prerelease publishes under the
+     dist-tag of its label (`alpha`, `beta`, `rc` or `next`), never
+     `latest`, and any other prerelease fails. Remaining before the next
+     tag: the npm organization for the scope exists; each package's first
+     publish is done by hand, because
      [trusted publishing](https://docs.npmjs.com/trusted-publishers) can
      only be configured for a package that already exists, and later
-     releases move to it; prereleases publish under an explicit dist-tag
-     rather than `latest`; and the release workflow runs the same checks as
-     CI. Provenance needs a public source repository
+     releases move to it. Provenance needs a public source repository
      ([npm docs](https://docs.npmjs.com/generating-provenance-statements)),
      so the repository goes public before the release tag is pushed. Every
      package ships a README and a license file.

@@ -4,9 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow (release.yml) calls this workflow for the tagged
+  # commit and publishes only when every job here passes.
+  workflow_call:
+
+permissions:
+  contents: read
 
 # A newer push to the same branch or pull request supersedes the run in
-# progress — the macOS and emulator lanes are too slow to queue up.
+# progress — the macOS and emulator lanes are too slow to queue up. Called
+# from the release workflow, github.ref is the tag, so the group is the
+# tag's own and differs from the release workflow's group.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

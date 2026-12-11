@@ -376,6 +376,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- The release workflow calls the CI workflow for the tagged commit and
+  publishes only when every CI job passes, where it ran lint, formatting,
+  unit tests, build and type-tests on Node 22 only. Before publishing,
+  `scripts/release-tag.mjs` fails unless every publishable package's
+  version is the tag without its `v`, and derives the dist-tag: `latest`
+  for a version without a prerelease part, `alpha`, `beta`, `rc` or `next`
+  for a prerelease (`v0.2.0-alpha.1` publishes under `alpha`). A tag with
+  any other prerelease part fails, where a shell expression took the first
+  part of any prerelease, a number included. The publishing job runs on
+  Node 24 and is the only job granted `id-token: write`. Trusted publishing
+  needs npm 11.5.1 or later.
 - Wear OS: the activity is `singleTop`. A start while the app runs (the
   launcher, a tile, whose intent carries no flags, or another app) reaches
   the running activity through `onNewIntent` instead of making a second

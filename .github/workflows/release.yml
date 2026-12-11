@@ -4,13 +4,34 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: read
-  id-token: write # npm provenance
+# Each job states what it needs; nothing is granted by default.
+permissions: {}
+
+# One release run per tag at a time; a run that has started is never
+# cancelled. The group differs from the one ci.yml sets for the same tag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  ci:
+    # Every job of ci.yml on the tagged commit: the Node 22 and 24 lanes
+    # (audit, engine records, lint, formatting, unit tests, build, packed
+    # packages, VS Code extension package, knip, type-tests), the browser
+    # checks, the Wear OS engine rebuild, the generated shells on Linux and
+    # macOS with the Mac-only specs, and the on-device interaction lanes for
+    # Wear OS and watchOS.
+    # None is skipped: publishing waits for all of them.
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   publish:
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -18,31 +39,31 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          # Trusted publishing needs npm 11.5.1 or later
+          # (docs.npmjs.com/trusted-publishers). The job installs no npm of
+          # its own, so the npm version is the one the Node release ships;
+          # Node 22 releases ship npm 10.
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify
-        run: |
-          pnpm lint
-          pnpm format:check
-          pnpm test
-          pnpm build
-          pnpm typecheck
+      - name: Check the tag against the package versions
+        # Fails unless every publishable package's version is the tag without
+        # its `v`, and derives the dist-tag: `latest` for a version without a
+        # prerelease part, `alpha`, `beta`, `rc` or `next` for a prerelease
+        # (v0.2.0-alpha.1 publishes under `alpha`). Any other prerelease fails.
+        id: release
+        run: node scripts/release-tag.mjs "$GITHUB_REF_NAME"
+
+      - name: Build
+        run: pnpm build
 
       - name: Publish to npm
-        # A prerelease must not become `latest`: v1.2.3-alpha.1 publishes
-        # under the `alpha` dist-tag, a plain v1.2.3 under `latest`.
         # Provenance needs a public source repository.
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          case "$version" in
-            *-*) dist_tag="${version#*-}"; dist_tag="${dist_tag%%.*}" ;;
-            *) dist_tag=latest ;;
-          esac
-          pnpm -r --filter './packages/**' publish --access public --no-git-checks --provenance --tag "$dist_tag"
+        run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --provenance --tag "$DIST_TAG"
         env:
+          DIST_TAG: ${{ steps.release.outputs.dist-tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

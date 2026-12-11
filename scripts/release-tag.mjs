@@ -1,0 +1,121 @@
+// Checks a release tag before the release workflow publishes, and derives
+// the npm dist-tag from it.
+//
+//   node scripts/release-tag.mjs v0.2.0-alpha.1
+//
+// The tag is `v` followed by the version. Every publishable package (each
+// workspace package under packages/ that is not private, the set that
+// `pnpm -r --filter './packages/**' publish` publishes) must have that
+// version. A version without a prerelease part publishes under `latest`; a
+// prerelease publishes under its label, which is one of PRERELEASE_TAGS,
+// optionally followed by a number (`-alpha`, `-alpha.1`). Anything else
+// fails, so a prerelease never becomes `latest` and a dist-tag is never a
+// number or a version.
+//
+// Prints the dist-tag. Under GitHub Actions it also writes `dist-tag=<tag>`
+// to the file that GITHUB_OUTPUT names, for a later step.
+import { spawnSync } from 'node:child_process'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/** The prerelease labels a release tag may carry, each its own dist-tag. */
+export const PRERELEASE_TAGS = ['alpha', 'beta', 'rc', 'next']
+
+const NUMBER = '(?:0|[1-9]\\d*)'
+const TAG = new RegExp(`^v(${NUMBER}\\.${NUMBER}\\.${NUMBER})(?:-([0-9A-Za-z.-]+))?$`)
+const PRERELEASE = new RegExp(`^(${PRERELEASE_TAGS.join('|')})(?:\\.${NUMBER})?$`)
+
+/**
+ * The version and the dist-tag of a release tag.
+ *
+ * @param {string} tag the git tag, e.g. `v0.2.0-alpha.1`
+ * @returns {{ version: string, distTag: string }}
+ * @throws {Error} when the tag is not `v<major>.<minor>.<patch>` with an
+ *   optional prerelease part of an accepted label
+ */
+export function parseReleaseTag(tag) {
+  const match = TAG.exec(tag)
+  if (!match) {
+    throw new Error(
+      `release tag "${tag}" is not v<major>.<minor>.<patch> with an optional -<prerelease>`,
+    )
+  }
+  const [, release, prerelease] = match
+  const version = tag.slice(1)
+  if (prerelease === undefined) return { version: release, distTag: 'latest' }
+  const label = PRERELEASE.exec(prerelease)
+  if (!label) {
+    throw new Error(
+      `release tag "${tag}": the prerelease part "${prerelease}" must be ` +
+        `${PRERELEASE_TAGS.join(', ')}, optionally followed by .<number>`,
+    )
+  }
+  return { version, distTag: label[1] }
+}
+
+/**
+ * The packages whose version differs from the release version, one line each.
+ *
+ * @param {string} version the version the tag names
+ * @param {{ name: string, version: string }[]} packages the publishable packages
+ * @returns {string[]} an empty list when every package has the version
+ */
+export function versionProblems(version, packages) {
+  if (packages.length === 0) return ['no publishable package found']
+  return packages
+    .filter(pkg => pkg.version !== version)
+    .map(pkg => `${pkg.name} is at ${pkg.version}, the tag names ${version}`)
+}
+
+/**
+ * The workspace packages under packages/ that are not private.
+ *
+ * @param {string} root the repository root
+ * @returns {{ name: string, version: string }[]}
+ */
+export function publishablePackages(root) {
+  const listing = spawnSync('pnpm', ['-r', 'list', '--json', '--depth', '-1'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  if (listing.status !== 0) throw new Error(`pnpm list failed\n${listing.stderr}`)
+  const packages = path.join(fs.realpathSync(root), 'packages') + path.sep
+  return JSON.parse(listing.stdout)
+    .filter(pkg => !pkg.private && fs.realpathSync(pkg.path).startsWith(packages))
+    .map(pkg => ({ name: pkg.name, version: pkg.version }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function main(args) {
+  if (args.length !== 1) {
+    console.error('usage: node scripts/release-tag.mjs <tag>')
+    return 2
+  }
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  let release
+  try {
+    release = parseReleaseTag(args[0])
+  } catch (error) {
+    console.error(`release-tag: ${error.message}`)
+    return 1
+  }
+  const packages = publishablePackages(root)
+  const problems = versionProblems(release.version, packages)
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(`release-tag: ${problem}`)
+    return 1
+  }
+  console.error(
+    `release-tag: ${packages.length} packages at ${release.version}, dist-tag ${release.distTag}`,
+  )
+  console.log(release.distTag)
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `dist-tag=${release.distTag}\n`)
+  }
+  return 0
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2))
+}
