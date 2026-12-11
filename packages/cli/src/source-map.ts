@@ -410,8 +410,10 @@ export function composeBuildMaps(
     : composeMaps(maps.lowering, maps.bundle, options)
 }
 
+// Kept off the start of a line: a tool that reads this file, such as the
+// test runner's transform, takes a comment there for the map of the file.
+const INLINE_MAP_PREFIX = '//# sourceMappingURL=data:application/json;charset=utf-8;base64,'
+
 /** The comment that carries `map` inline at the end of a script. */
 export const inlineSourceMapComment = (map: object): string =>
-  `//# sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(
-    JSON.stringify(map),
-  ).toString('base64')}`
+  `${INLINE_MAP_PREFIX}${Buffer.from(JSON.stringify(map)).toString('base64')}`
