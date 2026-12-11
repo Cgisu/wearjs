@@ -49,6 +49,12 @@ export interface CommandSpec {
   /** Variables added to the command's environment. */
   env?: Record<string, string>
   /**
+   * Text written to the command's standard input, which is then closed: for
+   * a value that must not appear in the command's arguments, which other
+   * processes can read.
+   */
+  input?: string
+  /**
    * A command that runs for the whole session (a console that streams the
    * app's output). It is started, not awaited, and its handle is returned.
    */

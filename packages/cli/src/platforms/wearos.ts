@@ -74,6 +74,7 @@ import { SHRINK_RULES_PATH, shrinkRules } from './wearos-shrink'
 import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
+  devConfigInput,
   devConfigShellCommand,
   wearDevChannelDebugKt,
   wearDevChannelReleaseKt,
@@ -1551,7 +1552,8 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           ? [
               {
                 command: 'adb',
-                args: [...adb, 'shell', devConfigShellCommand(applicationId, devChannel)],
+                args: [...adb, 'shell', devConfigShellCommand(applicationId)],
+                input: devConfigInput(devChannel),
                 launch: true,
               },
             ]

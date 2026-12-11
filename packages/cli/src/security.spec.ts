@@ -16,7 +16,7 @@ import {
   wearGeneratedSwift,
   type ShellConstants,
 } from './platforms/shell-constants'
-import { devConfigShellCommand } from './platforms/wearos-devchannel'
+import { devConfigInput, devConfigShellCommand } from './platforms/wearos-devchannel'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 import { workspacePlugins } from '../test/workspace-plugins'
 
@@ -320,17 +320,18 @@ describe('the Wear OS development channel', () => {
     )
   })
 
-  it('writes the file only with values no shell interprets', () => {
+  it('writes the file from standard input, with values that cannot add a line', () => {
     const values = { server: 'http://127.0.0.1:5173', token: 'ab12', client: 'dev-1' }
-    expect(devConfigShellCommand('com.example.a', values)).toBe(
-      "run-as com.example.a sh -c 'umask 077; mkdir -p no_backup && { echo server=http://127.0.0.1:5173; echo token=ab12; echo client=dev-1; } > no_backup/wear-dev-channel.properties'",
+    expect(devConfigShellCommand('com.example.a')).toBe(
+      "run-as com.example.a sh -c 'umask 077; mkdir -p no_backup && cat > no_backup/wear-dev-channel.properties'",
     )
-    for (const bad of ["a'b", 'a b', 'a;b', 'a$(id)', 'a`id`', 'a|b', 'a\nb', '']) {
-      expect(() => devConfigShellCommand('com.example.a', { ...values, token: bad })).toThrow(
-        'has characters adb cannot pass on',
+    expect(devConfigInput(values)).toBe('server=http://127.0.0.1:5173\ntoken=ab12\nclient=dev-1\n')
+    for (const bad of ["a'b", 'a b', 'a;b', 'a$(id)', 'a`id`', 'a|b', 'a\nb', 'a\\b', '']) {
+      expect(() => devConfigInput({ ...values, token: bad })).toThrow(
+        'has characters the channel file cannot hold',
       )
     }
-    expect(() => devConfigShellCommand("com.example.a'; id", values)).toThrow(
+    expect(() => devConfigShellCommand("com.example.a'; id")).toThrow(
       'is not an Android application id',
     )
   })

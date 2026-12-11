@@ -49,33 +49,43 @@ export const DEV_CONFIG = {
 /** The largest channel file the app reads. */
 export const MAX_DEV_CONFIG_BYTES = 4096
 
-/** Characters a value may have: it passes through `adb shell` and `sh -c` unquoted. */
+/** Characters a value may have: it is one line of the channel file, read as Java properties. */
 const SAFE_DEV_VALUE = /^[A-Za-z0-9:/._-]+$/
 const APPLICATION_ID = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/
 
 /**
- * The `adb shell` command that writes the channel file as the app. `run-as`
- * works for a debuggable build only (developer.android.com/tools/adb), and
- * runs in the app's data directory. Every value is checked first, so nothing
- * in the line is interpreted by a shell.
+ * The `adb shell` command that writes the channel file as the app from its
+ * standard input ({@link devConfigInput}), so the token is not part of any
+ * command line on the computer or on the watch. `run-as` works for a
+ * debuggable build only (developer.android.com/tools/adb), and runs in the
+ * app's data directory. The application id is checked first, so nothing in
+ * the line is interpreted by a shell.
  */
-export const devConfigShellCommand = (
-  applicationId: string,
-  values: { server: string; token: string; client: string },
-): string => {
+export const devConfigShellCommand = (applicationId: string): string => {
   if (!APPLICATION_ID.test(applicationId)) {
     throw new Error(`"${applicationId}" is not an Android application id`)
   }
-  const lines = (Object.keys(DEV_CONFIG.keys) as (keyof typeof DEV_CONFIG.keys)[]).map(key => {
-    const value = values[key]
-    if (!SAFE_DEV_VALUE.test(value)) {
-      throw new Error(`the development channel ${key} "${value}" has characters adb cannot pass on`)
-    }
-    return `echo ${DEV_CONFIG.keys[key]}=${value}`
-  })
   const target = `${DEV_CONFIG.directory}/${DEV_CONFIG.file}`
-  return `run-as ${applicationId} sh -c 'umask 077; mkdir -p ${DEV_CONFIG.directory} && { ${lines.join('; ')}; } > ${target}'`
+  return `run-as ${applicationId} sh -c 'umask 077; mkdir -p ${DEV_CONFIG.directory} && cat > ${target}'`
 }
+
+/**
+ * The text of the channel file, one `key=value` line per setting, that
+ * {@link devConfigShellCommand} reads from its standard input. A value with
+ * another character, a line break among them, would change the file's lines.
+ */
+export const devConfigInput = (values: { server: string; token: string; client: string }): string =>
+  (Object.keys(DEV_CONFIG.keys) as (keyof typeof DEV_CONFIG.keys)[])
+    .map(key => {
+      const value = values[key]
+      if (!SAFE_DEV_VALUE.test(value)) {
+        throw new Error(
+          `the development channel ${key} "${value}" has characters the channel file cannot hold`,
+        )
+      }
+      return `${DEV_CONFIG.keys[key]}=${value}\n`
+    })
+    .join('')
 
 /** Route of the dev server that serves the current device bundle. */
 export const BUNDLE_ROUTE = '/__wear/device/bundle'

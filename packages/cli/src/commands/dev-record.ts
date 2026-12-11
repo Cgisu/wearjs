@@ -93,6 +93,14 @@ export function parseRedactNames(names: readonly string[]): string[] {
 /** The folder of a project's recordings, relative to the project. */
 export const RECORDINGS_DIR = path.join('.wear', 'recordings')
 
+/**
+ * The modes of what a recording writes: the folders only for their owner,
+ * the files readable and writable by their owner only. A recording holds
+ * what the watch sent into the script, which can be personal data.
+ */
+export const RECORDING_DIR_MODE = 0o700
+export const RECORDING_FILE_MODE = 0o600
+
 /** A recording ends once its files hold this many bytes. */
 export const MAX_RECORDING_BYTES = 64 * 1024 * 1024
 
@@ -286,15 +294,20 @@ export function createRecordings(options: RecordingsOptions): Recordings {
     return name
   }
 
+  // The mode applies when a file is created; the folder of a recording is new.
+  const writePrivate = (file: string, content: string): void => {
+    fs.writeFileSync(file, content, { mode: RECORDING_FILE_MODE })
+  }
+
   const writeHeader = (recording: Active): void => {
-    fs.writeFileSync(
+    writePrivate(
       path.join(recording.dir, 'header.json'),
       `${JSON.stringify(recording.header, null, 2)}\n`,
     )
   }
 
   const append = (recording: Active, file: string, line: string): void => {
-    fs.appendFileSync(path.join(recording.dir, file), `${line}\n`)
+    fs.appendFileSync(path.join(recording.dir, file), `${line}\n`, { mode: RECORDING_FILE_MODE })
     recording.bytes += Buffer.byteLength(line) + 1
   }
 
@@ -338,14 +351,18 @@ export function createRecordings(options: RecordingsOptions): Recordings {
       return
     }
     const platform = posted.platform === 'wearos' ? 'wearos' : 'watchos'
-    fs.mkdirSync(root, { recursive: true })
+    // The folders above keep the default mode; the recordings folder is the
+    // owner's only, also when an earlier run made it with a wider one.
+    fs.mkdirSync(path.dirname(root), { recursive: true })
+    fs.mkdirSync(root, { recursive: true, mode: RECORDING_DIR_MODE })
+    fs.chmodSync(root, RECORDING_DIR_MODE)
     const ignore = path.join(root, '.gitignore')
     if (!fs.existsSync(ignore)) {
-      fs.writeFileSync(ignore, '*\n')
+      writePrivate(ignore, '*\n')
     }
     const name = folderName(session)
     const dir = path.join(root, name)
-    fs.mkdirSync(dir)
+    fs.mkdirSync(dir, { mode: RECORDING_DIR_MODE })
     const recording: Active = {
       name,
       dir,
@@ -365,13 +382,13 @@ export function createRecordings(options: RecordingsOptions): Recordings {
       gaps: 0,
     }
     writeHeader(recording)
-    fs.writeFileSync(path.join(dir, 'records.jsonl'), '')
+    writePrivate(path.join(dir, 'records.jsonl'), '')
     if (options.appData) {
-      fs.writeFileSync(path.join(dir, 'events.jsonl'), '')
+      writePrivate(path.join(dir, 'events.jsonl'), '')
     }
-    fs.writeFileSync(path.join(dir, 'bootstrap.js'), makeBootstrapJs(platform))
+    writePrivate(path.join(dir, 'bootstrap.js'), makeBootstrapJs(platform))
     for (const [file, content] of Object.entries(form.files)) {
-      fs.writeFileSync(path.join(dir, file), content)
+      writePrivate(path.join(dir, file), content)
     }
     active.set(session.id, recording)
     options.out(`recording ${session.name ?? session.id} to ${RECORDINGS_DIR}/${name}`)

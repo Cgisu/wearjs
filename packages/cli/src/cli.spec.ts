@@ -4,7 +4,7 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { transformSync } from 'esbuild'
 import { ConfigError, loadConfig, validateConfig, writeConfig } from './config'
-import { spawnPlan } from './exec'
+import { runCommand, spawnPlan } from './exec'
 import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
@@ -900,6 +900,20 @@ describe('vendor commands', () => {
     expect(spawnPlan('./gradlew', ['assembleDebug'], 'darwin')).toEqual({
       command: './gradlew',
       args: ['assembleDebug'],
+    })
+  })
+
+  it("hands a step's input to the command on its standard input and closes it", async () => {
+    // The command reads until its input is closed and exits 0 for the text it was given.
+    const reader = [
+      '-e',
+      "let t = ''; process.stdin.on('data', c => (t += c)); process.stdin.on('end', () => process.exit(t === 'token=ab12\\n' ? 0 : 3))",
+    ]
+    await expect(runCommand(process.execPath, reader, { input: 'token=ab12\n' })).resolves.toEqual({
+      code: 0,
+    })
+    await expect(runCommand(process.execPath, reader, { input: 'other\n' })).resolves.toEqual({
+      code: 3,
     })
   })
 

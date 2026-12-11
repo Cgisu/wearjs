@@ -12,7 +12,8 @@ export interface RunResult {
 export type CommandRunner = (
   command: string,
   args: string[],
-  options?: { cwd?: string; env?: Record<string, string> },
+  /** `input` is written to the command's standard input, which is then closed. */
+  options?: { cwd?: string; env?: Record<string, string>; input?: string },
 ) => Promise<RunResult>
 
 /**
@@ -58,18 +59,23 @@ export function spawnPlan(
 }
 
 const runner =
-  (stdio: 'inherit' | ['inherit', number, 'inherit']): CommandRunner =>
+  (output: 'inherit' | number): CommandRunner =>
   (command, args, options = {}) =>
     new Promise((resolve, reject) => {
       const plan = spawnPlan(command, args)
       const child = spawn(plan.command, plan.args, {
-        stdio,
+        stdio: [options.input === undefined ? 'inherit' : 'pipe', output, 'inherit'],
         cwd: options.cwd,
         env: options.env ? { ...process.env, ...options.env } : process.env,
         windowsVerbatimArguments: plan.windowsVerbatimArguments,
       })
       child.on('error', reject)
       child.on('close', code => resolve({ code: code ?? 1 }))
+      if (options.input !== undefined && child.stdin) {
+        // A command that ends before it reads its input reports through its exit code.
+        child.stdin.on('error', () => undefined)
+        child.stdin.end(options.input)
+      }
     })
 
 export const runCommand: CommandRunner = runner('inherit')
@@ -79,7 +85,7 @@ export const runCommand: CommandRunner = runner('inherit')
  * standard error: for a command whose own standard output is data, such as
  * `wear test --target --json`.
  */
-export const runCommandToStderr: CommandRunner = runner(['inherit', 2, 'inherit'])
+export const runCommandToStderr: CommandRunner = runner(2)
 
 export interface CaptureResult {
   code: number

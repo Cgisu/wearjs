@@ -215,6 +215,40 @@ describe('the recordings of a dev server', () => {
     })
   })
 
+  // Windows has no owner, group and other bits to check.
+  it.skipIf(process.platform === 'win32')(
+    'writes the folders and the files for their owner only, also into a folder made before',
+    () => {
+      // A recordings folder that an earlier run made with a wider mode.
+      fs.mkdirSync(path.join(dir, RECORDINGS_DIR), { recursive: true })
+      fs.chmodSync(path.join(dir, RECORDINGS_DIR), 0o755)
+      const recordings = make({ appData: true })
+      recordings.record(session, header())
+      recordings.record(session, entry(0))
+      recordings.event(session, { type: 'log', at: 3, level: 'info', message: 'hi' })
+      const name = '2026-12-04-0905-pixel-watch-3'
+      const mode = (file: string): string =>
+        (fs.statSync(file).mode & 0o777).toString(8).padStart(3, '0')
+      expect(mode(path.join(dir, RECORDINGS_DIR))).toBe('700')
+      expect(mode(folderOf(name))).toBe('700')
+      const files = fs.readdirSync(folderOf(name)).sort()
+      expect(files).toEqual([
+        'app.js',
+        'app.js.map',
+        'app.stage1.js',
+        'bootstrap.js',
+        'events.jsonl',
+        'header.json',
+        'records.jsonl',
+      ])
+      for (const file of files) {
+        expect(`${file} ${mode(path.join(folderOf(name), file))}`).toBe(`${file} 600`)
+      }
+      expect(mode(path.join(dir, RECORDINGS_DIR, '.gitignore'))).toBe('600')
+      recordings.close()
+    },
+  )
+
   it('joins the parts of a record and marks the records that did not arrive', () => {
     const recordings = make()
     recordings.record(session, header())

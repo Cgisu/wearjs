@@ -3143,6 +3143,14 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   the Rhino pin and the `provenance.json` of the prebuilt Wear OS library.
   That file now records the QuickJS archive and its checksum
   (`quickjsArchive`); the libraries are unchanged.
+- `wear dev --record` creates the recordings folder and each recording's
+  folder for their owner only (mode 0700) and writes their files with mode
+  0600; an existing recordings folder is set to 0700.
+- `wear dev --target wearos` passes the server address, the device token and
+  the client id to `adb shell run-as` on its standard input, so the token is
+  no longer part of a command's arguments.
+- `wear doctor` reports an Apple key (`.p8`) or certificate file (`.p12`)
+  that git tracks as signing material (`signing-material-tracked`).
 
 ## [0.1.0-alpha.1] - 2026-07-05
 

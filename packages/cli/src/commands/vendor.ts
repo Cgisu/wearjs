@@ -129,6 +129,7 @@ async function runSpecs(
     const result = await deps.runner(spec.command, spec.args, {
       cwd,
       ...(spec.env ? { env: spec.env } : {}),
+      ...(spec.input === undefined ? {} : { input: spec.input }),
     })
     executed.push({ command: spec.command, args: spec.args })
     if (result.code !== 0) {

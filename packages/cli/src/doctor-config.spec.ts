@@ -319,8 +319,20 @@ describe('reviewConfig', () => {
       expect(findings[0].fix).toContain('git rm --cached')
     })
 
+    it('is a problem when an Apple key or certificate file is tracked', () => {
+      const findings = review({
+        trackedFiles: ['app/app.js', 'keys/AuthKey_ABC123DEFG.p8', 'certs/Distribution.P12'],
+      })
+      expect(ids(findings)).toEqual(['signing-material-tracked'])
+      expect(findings[0].message).toBe(
+        'git tracks signing material: keys/AuthKey_ABC123DEFG.p8, certs/Distribution.P12.',
+      )
+    })
+
     it('ignores other files, and says nothing outside a git repository', () => {
-      expect(review({ trackedFiles: ['keystore.properties', 'app/jks.js'] })).toEqual([])
+      expect(
+        review({ trackedFiles: ['keystore.properties', 'app/jks.js', 'notes.p8.md', 'p12.txt'] }),
+      ).toEqual([])
       expect(review({ trackedFiles: undefined })).toEqual([])
     })
 

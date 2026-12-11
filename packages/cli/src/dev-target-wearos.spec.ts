@@ -15,7 +15,7 @@ import type { StreamExit, StreamHandle } from './exec'
 import { getPlatformDefinition } from './platforms'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
-import { DEV_CONFIG, devConfigShellCommand } from './platforms/wearos-devchannel'
+import { DEV_CONFIG, devConfigInput, devConfigShellCommand } from './platforms/wearos-devchannel'
 import { GRADLE_WRAPPER_ARGS } from './platforms/wearos'
 import { installWorkspacePlugins } from '../test/workspace-plugins'
 
@@ -247,6 +247,7 @@ interface Call {
   command: string
   args: string[]
   cwd?: string
+  input?: string
 }
 
 class FakeLog implements StreamHandle {
@@ -317,10 +318,9 @@ const until = async (condition: () => boolean, what: string): Promise<void> => {
 }
 
 /** The settings a `run-as` step writes into the channel file, as the app reads them. */
-const configOf = (shellLine: string): Record<string, string> =>
-  Object.fromEntries(
-    [...shellLine.matchAll(/echo (\w+)=([^;\s]+)/g)].map(match => [match[1], match[2]]),
-  )
+/** The settings of the channel file's text, one `key=value` line each. */
+const configOf = (text: string): Record<string, string> =>
+  Object.fromEntries([...text.matchAll(/^(\w+)=(\S+)$/gm)].map(match => [match[1], match[2]]))
 
 describe('wear dev --target wearos', () => {
   let dir: string
@@ -342,14 +342,19 @@ describe('wear dev --target wearos', () => {
 
   const makeDeps = (): DevTargetDeps => ({
     runner: async (command, args, options) => {
-      runs.push({ command, args, cwd: options?.cwd })
+      runs.push({
+        command,
+        args,
+        cwd: options?.cwd,
+        ...(options?.input === undefined ? {} : { input: options.input }),
+      })
       // "gradle wrapper" creates the wrapper script that the next step runs.
       if (command === 'gradle' && args[0] === 'wrapper' && options?.cwd) {
         fs.writeFileSync(path.join(options.cwd, 'gradlew'), '#!/bin/sh\n')
       }
-      const write = args.find(arg => arg.startsWith('run-as '))
-      if (write !== undefined) {
-        written = configOf(write)
+      // The run-as step writes its standard input into the channel file.
+      if (args.some(arg => arg.startsWith('run-as '))) {
+        written = configOf(options?.input ?? '')
       }
       if (args.includes('start')) {
         onLaunch?.(written)
@@ -453,7 +458,7 @@ describe('wear dev --target wearos', () => {
             '-s',
             'emulator-5554',
             'shell',
-            `run-as ${APP_ID} sh -c 'umask 077; mkdir -p no_backup && { echo server=http://10.0.2.2:${port}; echo token=${started.server.deviceToken}; echo client=client-1; } > no_backup/${DEV_CONFIG.file}'`,
+            `run-as ${APP_ID} sh -c 'umask 077; mkdir -p no_backup && cat > no_backup/${DEV_CONFIG.file}'`,
           ],
           [
             'adb',
@@ -467,6 +472,9 @@ describe('wear dev --target wearos', () => {
             `${APP_ID}/wearjs.shell.MainActivity`,
           ],
         ])
+        expect(runs.find(call => call.input !== undefined)?.input).toBe(
+          `server=http://10.0.2.2:${port}\ntoken=${started.server.deviceToken}\nclient=client-1\n`,
+        )
         expect(runs.every(call => call.cwd?.endsWith(path.join('platforms', 'wearos')))).toBe(true)
         expect(lines.some(line => line.includes('Type r then Enter to relaunch'))).toBe(true)
         expect(lines.some(line => line.includes('bundling the app with developer tools on'))).toBe(
@@ -602,17 +610,7 @@ describe('wear dev --target wearos', () => {
             'app/build/outputs/apk/debug/app-debug.apk',
           ],
           ['adb', '-s', 'R5CT1234ABC', 'reverse', `tcp:${port}`, `tcp:${port}`],
-          [
-            'adb',
-            '-s',
-            'R5CT1234ABC',
-            'shell',
-            devConfigShellCommand(APP_ID, {
-              server: `http://127.0.0.1:${port}`,
-              token: started.server.deviceToken,
-              client: 'client-1',
-            }),
-          ],
+          ['adb', '-s', 'R5CT1234ABC', 'shell', devConfigShellCommand(APP_ID)],
           [
             'adb',
             '-s',
@@ -626,6 +624,21 @@ describe('wear dev --target wearos', () => {
           ],
         ])
         expect(logs[0].args).toEqual(['-s', 'R5CT1234ABC', 'logcat', '--pid=4321'])
+        // The settings reach the run-as step on its standard input; no command
+        // line holds the device token.
+        expect(runs.filter(call => call.input !== undefined)).toEqual([
+          expect.objectContaining({
+            args: ['-s', 'R5CT1234ABC', 'shell', devConfigShellCommand(APP_ID)],
+            input: devConfigInput({
+              server: `http://127.0.0.1:${port}`,
+              token: started.server.deviceToken,
+              client: 'client-1',
+            }),
+          }),
+        ])
+        expect(
+          runs.filter(call => call.args.some(arg => arg.includes(started.server.deviceToken))),
+        ).toEqual([])
       },
       WAIT,
     )

@@ -174,13 +174,20 @@ export const isBroadAllowEntry = (entry: string): boolean => {
 /** The Wear OS project's copy of wearos.googleServicesFile, relative to the project. */
 const GOOGLE_SERVICES_COPY = `platforms/wearos/${GOOGLE_SERVICES_TARGET}`
 
+/**
+ * Signing material by name: the Wear OS keystore settings, Java keystores,
+ * and Apple's key (`.p8`, an App Store Connect or APNs key) and certificate
+ * (`.p12`) files.
+ */
 const isSigningFile = (file: string): boolean => {
   const normalized = file.replace(/\\/g, '/')
   const lower = normalized.toLowerCase()
   return (
     normalized === 'platforms/wearos/keystore.properties' ||
     lower.endsWith('.jks') ||
-    lower.endsWith('.keystore')
+    lower.endsWith('.keystore') ||
+    lower.endsWith('.p8') ||
+    lower.endsWith('.p12')
   )
 }
 
