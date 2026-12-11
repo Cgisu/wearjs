@@ -197,6 +197,23 @@ describe('a release bundle', () => {
   })
 })
 
+describe('the release bundle of an app without a store', () => {
+  it('builds without @wearjs/wearx installed, so it holds none of its code', () => {
+    // The UI runtime reaches state through the slot of @wearjs/core only.
+    const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-no-store-'))
+    try {
+      initProject({ projectDir: plain, appName: 'Plain', appId: 'com.example.plain' })
+      for (const dir of ['core', 'ui']) stagePackage(plain, dir)
+      expect(fs.existsSync(path.join(plain, 'node_modules/@wearjs/wearx'))).toBe(false)
+      const bundle = buildDeviceBundle(plain)
+      expect(bundle).toContain('__WEAR_STATE__')
+      expect(boot(bundle).titles.length).toBeGreaterThan(0)
+    } finally {
+      fs.rmSync(plain, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('a development bundle', () => {
   let bundle: string
   beforeAll(() => {

@@ -185,7 +185,11 @@ const isSigningFile = (file: string): boolean => {
 
 const LEVEL_ORDER: FindingLevel[] = ['problem', 'warning', 'note']
 
-/** The packages read even when the project does not list them: every app bundles them. */
+/**
+ * The packages read even when the project does not list them: every app
+ * bundles the first two, and wearx, when it is installed, shares the state
+ * slot with them.
+ */
 const RUNTIME_PACKAGES = ['@wearjs/core', '@wearjs/ui', '@wearjs/wearx']
 
 /**

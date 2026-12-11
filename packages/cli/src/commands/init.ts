@@ -43,7 +43,11 @@ export interface InitResult {
  */
 export const TYPESCRIPT_RANGE = '^5.9.3'
 
-/** The packages every project depends on; the CLI is a devDependency. */
+/**
+ * The packages every project depends on; the CLI is a devDependency. wearx,
+ * the state management, is listed although `@wearjs/ui` does not need it, so
+ * that a project can create stores from its first edit.
+ */
 export const PROJECT_DEPENDENCIES = ['@wearjs/core', '@wearjs/ui', '@wearjs/wearx'] as const
 
 /** An npm package name derived from free text. */

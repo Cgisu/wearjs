@@ -359,14 +359,19 @@ describe('creating a project', () => {
     })
   })
 
-  it('lists exactly the packages the starter imports, and the peers of @wearjs/ui', () => {
+  it('lists exactly the packages the starter imports, the peers of @wearjs/ui, and wearx', () => {
     const cwd = makeDir()
     createProject({ directory: 'deps', cwd })
     const dir = path.join(cwd, 'deps')
     const manifest = readJson(path.join(dir, 'package.json'))
     const ui = readJson(path.join(REPO, 'packages/ui/package.json'))
+    // wearx, the state management, is there for the app's first store.
     const wanted = [
-      ...new Set([...importsOf(path.join(dir, 'app/app.ts')), ...Object.keys(ui.peerDependencies)]),
+      ...new Set([
+        ...importsOf(path.join(dir, 'app/app.ts')),
+        ...Object.keys(ui.peerDependencies),
+        '@wearjs/wearx',
+      ]),
     ]
     expect(Object.keys(manifest.dependencies).sort()).toEqual(wanted.sort())
     for (const name of [...Object.keys(manifest.dependencies), '@wearjs/cli']) {

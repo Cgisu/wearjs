@@ -6,21 +6,11 @@ This page lists what `packages/wearx/src/index.ts` exports, with the signatures 
 
 ## Contents
 
-- Functions: [`beginCollect`](#begincollect), [`createStore`](#createstore), [`endCollect`](#endcollect), [`getNamedStores`](#getnamedstores), [`observeStores`](#observestores)
-- Interfaces: [`StoreChange`](#storechange), [`StoreConfig`](#storeconfig), [`StoreReads`](#storereads), [`WearxStore`](#wearxstore)
+- Functions: [`createStore`](#createstore), [`getNamedStores`](#getnamedstores), [`observeStores`](#observestores)
+- Interfaces: [`StateSlot`](#stateslot), [`StoreChange`](#storechange), [`StoreConfig`](#storeconfig), [`WearxStore`](#wearxstore)
 - Types: [`BoundActions`](#boundactions), [`Computed`](#computed), [`Listener`](#listener), [`SetState`](#setstate), [`Store`](#store)
 
 ## Functions
-
-### `beginCollect`
-
-```ts
-function beginCollect(): void
-```
-
-Begin tracking which stores a render reads (called by the view layer). A
-collection begun while another is active is nested: reads go to the new
-one until [`endCollect`](#endcollect), which makes the outer one active again.
 
 ### `createStore`
 
@@ -31,17 +21,6 @@ function createStore<S extends object, C = object, A = object>(
 ```
 
 Create a wearx store.
-
-### `endCollect`
-
-```ts
-function endCollect(): StoreReads[]
-```
-
-End tracking and return what was read since the matching
-[`beginCollect`](#begincollect), one entry per store in the order the stores were
-first read; the collection that was active before it is active again.
-Without an active collection it returns an empty list.
 
 ### `getNamedStores`
 
@@ -60,6 +39,28 @@ function observeStores(observer: (change: StoreChange) => void): () => void
 Observe every change to a named store; returns an unsubscribe.
 
 ## Interfaces
+
+### `StateSlot`
+
+```ts
+interface StateSlot {
+  v: 1
+  r: Map<object, { subscribe(listener: Listener): () => void; changed(): boolean }> | undefined
+  s: Map<string, { getState(): Readonly<object>; setState(partial: object): void }>
+  o: Set<(change: StoreChange) => void>
+}
+```
+
+The global slot through which state sources and the UI runtime meet
+(`globalThis.__WEAR_STATE__`, owned and documented by `@wearjs/core` as
+`WearStateSlot`). wearx imports nothing: it declares the slot's form here
+and makes the slot when it needs it first.
+
+- `v`: The version of the slot's form.
+- `r`: The reads: during a render, the open collection, where `select` and
+  computed values register one read per store; otherwise undefined.
+- `s`: The named sources: named stores are entered here for the developer tools.
+- `o`: The observers, told of every change of a named store.
 
 ### `StoreChange`
 
@@ -84,29 +85,11 @@ interface StoreConfig<S extends object, C, A> {
 }
 ```
 
-- `name`: Optional name. Named stores can be observed (see [`observeStores`](#observestores)),
-  which is how developer tools show and patch them. Unnamed stores are
-  never reported.
+- `name`: Optional name. Named stores can be observed (see [`observeStores`](#observestores))
+  and are entered in the state slot (see [`StateSlot`](#stateslot)), which is how
+  developer tools show and patch them. Unnamed stores are never reported.
 - `computed`: Derived values, recomputed on read from current state.
 - `actions`: Mutations; each receives `set` first, then the caller's arguments.
-
-### `StoreReads`
-
-```ts
-interface StoreReads {
-  store: WearxStore<object>
-  changed(): boolean
-}
-```
-
-What one render read from one store: the store, and whether a value read
-then differs now.
-
-- `changed`: Run each selector and computed function that was read again on the
-  current state and compare the result with the value read, by
-  `Object.is`. True at the first difference, and when one of them throws
-  (the render that runs it again reports the error). Nothing is collected
-  while it runs.
 
 ### `WearxStore`
 

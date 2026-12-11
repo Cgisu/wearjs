@@ -115,6 +115,80 @@ A change to `best` in this store would not call the callback, because the select
 
 A screen subscribes to every store it reads, and a store change does not render a screen that did not read it, nor one whose reads of that store return the same values. Named stores are listed by `getNamedStores()`; creating a second store with a name that is already used replaces the first one in that list.
 
+## Other state sources
+
+The runtime does not depend on wearx. It reaches state through a read contract that `@wearjs/core` owns, and wearx is the built-in source of it. Another state source, such as a signal library or a cache of server data, can make screens follow it the same way.
+
+While a screen function runs, the runtime keeps a collection open. A source registers what the screen read with `trackRead(key, make)`: `key` is an object of the source's own, and the collection holds one read per key, so ten reads of one source are one entry and one subscription. `trackRead` returns the read already registered under `key`, or the one that `make` returns, and `undefined` outside a render. A read has two functions:
+
+| Function              | Meaning                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `subscribe(listener)` | Calls `listener` after each write to the source and returns a function that unsubscribes.     |
+| `changed()`           | Whether a value read during that render differs now. The source keeps the values in the read. |
+
+```js
+// run
+import { trackRead } from '@wearjs/core'
+import { defineApp, WScreen, WMetric } from '@wearjs/ui'
+
+// A value with listeners of its own.
+function source(initial) {
+  let value = initial
+  const listeners = new Set()
+  const key = {}
+  return {
+    get() {
+      const read = trackRead(key, () => {
+        const seen = []
+        return {
+          seen,
+          subscribe(listener) {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          },
+          changed: () => seen.some(old => !Object.is(old, value)),
+        }
+      })
+      if (read) read.seen.push(value)
+      return value
+    },
+    set(next) {
+      value = next
+      listeners.forEach(listener => listener())
+    },
+  }
+}
+
+const pace = source(5)
+
+defineApp({
+  state: {},
+  screens: {
+    home: () =>
+      WScreen({
+        title: `Pace ${pace.get()}`,
+        body: [WMetric({ label: 'Pace', value: pace.get(), unit: 'min/km' })],
+      }),
+  },
+}).start()
+
+pace.set(6)
+// expect: Pace 6
+```
+
+The runtime and every source keep these rules:
+
+1. The runtime calls `changed()` only from a listener of the same read's `subscribe`, outside any render. `changed()` must not write.
+2. A `changed()` that throws counts as a change.
+3. A write that arrives while a render runs renders again, whatever `changed()` would say.
+4. Subscriptions are renewed when a render is committed: the old ones end, then those of the committed render start.
+5. A render that throws commits nothing: its reads are dropped and the subscriptions of the last good render stay.
+6. A source that commits values on its own schedule tells its listeners when it commits, and its reads' `changed()` returns true then. That is the only way a source asks for a render.
+
+`beginReads()` and `endReads()` open and close a collection, and `untracked(run)` runs a function with none open; the runtime uses them around a render, and a source does not need them.
+
+The collection lives in a slot on the global object, `globalThis.__WEAR_STATE__`, which `stateSlot()` returns and makes on first use: `{ v: 1, r, s, o }`, where `r` is the open collection (a `Map` from key to read, or `undefined`), `s` the named sources and `o` the observers of their changes. Every app bundles the code that reads the slot, so its keys are one letter; the type `WearStateSlot` of `@wearjs/core` names them. Because the collection lives there, two copies of a source package in one bundle still share it. wearx writes to the slot directly and imports nothing. A named source that the [developer tools](developer-tools.md) should show and patch is entered in `s` under its name, as an object with `getState()` and `setState(partial)`, and tells each function in `o` of every change with `{ name, state, changedKeys }`; wearx does this for every named store.
+
 ## When to use which
 
 | State                                      | Where                                                               |

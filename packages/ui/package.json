@@ -54,8 +54,7 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
-    "@wearjs/core": "workspace:^",
-    "@wearjs/wearx": "workspace:^"
+    "@wearjs/core": "workspace:^"
   },
   "devDependencies": {
     "@wearjs/core": "workspace:^",

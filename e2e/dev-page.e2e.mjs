@@ -215,6 +215,50 @@ await runSuite('dev page and inspector', async suite => {
     await clickTab(page, 'Tree')
   })
 
+  await suite.step('the State panel shows a named store, and a patch of it renders', async () => {
+    await clickTab(page, 'State')
+    await page.waitFor(
+      () => clickByText(page, '.scopes .wd-chip', '^log$'),
+      'the log store among the state scopes',
+    )
+    await page.waitFor(
+      async () => /Current state of log/.test(await panelText(page)),
+      'the State panel to show the state of the log store',
+    )
+    const changes = () =>
+      page.evaluate("document.querySelectorAll('.timeline-pane .timeline li').length")
+    const before = await changes()
+    // What the store holds now, from the last change the tools saw, to put back.
+    const done = await page.evaluate(
+      "JSON.stringify(window.__WEAR_DEVTOOLS__.buffered().filter(e => e.type === 'state' && e.store === 'log').pop()?.state.done ?? [])",
+    )
+    // The command the panel sends for an edit of a store.
+    const patch = list =>
+      page.evaluate(
+        `window.__WEAR_DEVTOOLS__.send({ type: 'patchStore', store: 'log', partial: { done: ${list} } })`,
+      )
+    await patch(JSON.stringify(['run', 'swim', 'yoga', 'run', 'swim', 'yoga', 'run']))
+    await page.waitFor(
+      async () => /\b7\s*workouts\b/.test(await previewText(page)),
+      'the preview to count the 7 patched workouts',
+    )
+    await page.waitFor(
+      async () => (await changes()) === before + 1,
+      'the timeline of the log store to list the patch',
+    )
+    const latest = await page.evaluate(
+      "document.querySelector('.timeline-pane .timeline li .keys')?.textContent ?? ''",
+    )
+    if (latest.trim() !== 'done') throw new Error(`the latest change names "${latest}", not done`)
+    await patch(done)
+    const count = JSON.parse(done).length
+    await page.waitFor(
+      async () => new RegExp(`\\b${count}\\s*workouts\\b`).test(await previewText(page)),
+      `the preview to count ${count} workouts again`,
+    )
+    await clickTab(page, 'Tree')
+  })
+
   await suite.step('an empty panel says what appears there and the next step', async () => {
     await clickTab(page, 'Bridge')
     if (!(await clickByText(page, '.wd-panel button', '^Clear$')))

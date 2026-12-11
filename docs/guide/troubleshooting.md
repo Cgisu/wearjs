@@ -146,7 +146,7 @@ Warnings, where `<engine>` is `Rhino (Wear OS)` or `QuickJS (watchOS, Wear OS)`:
 Could not resolve "@wearjs/ui"
 ```
 
-This is esbuild's message, shown by `wear sync` and the dev page. Install the package in the project (`@wearjs/core`, `@wearjs/ui`, and `@wearjs/wearx` for every app; the plugins the app imports) with your package manager. `wear init` prints a hint that lists only `@wearjs/core` and `@wearjs/ui`; `@wearjs/ui` imports `@wearjs/wearx` as well.
+This is esbuild's message, shown by `wear sync` and the dev page. Install the package in the project (`@wearjs/core` and `@wearjs/ui` for every app, `@wearjs/wearx` for an app that creates stores, and the plugins the app imports) with your package manager. A project that `wear init` creates lists all three.
 
 ## Platforms and builds
 

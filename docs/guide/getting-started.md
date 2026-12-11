@@ -72,7 +72,7 @@ A project made with `--javascript` has `app/app.js` and `app/app.scenario.js`, a
 
 ## Install
 
-To add wear.js to a folder that already exists, install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/ui` imports `@wearjs/wearx` and declares it as a peer, so install it too. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
+To add wear.js to a folder that already exists, install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/wearx`, the state management, is a package of its own that `@wearjs/ui` does not need; install it for the stores of [State with wearx](state.md), as a new project does. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
 
 ```sh
 npm install --save-dev @wearjs/cli

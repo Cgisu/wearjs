@@ -1,14 +1,37 @@
 import {
-  beginCollect,
   createStore,
-  endCollect,
   getNamedStores,
   observeStores,
+  type StateSlot,
   type StoreChange,
 } from './index'
 
+// A collection opened and closed the way the UI runtime does it, through the
+// global slot alone (wearx imports nothing, and neither do these specs).
+type Collection = NonNullable<StateSlot['r']>
+const slot = (): StateSlot => {
+  const scope = globalThis as { __WEAR_STATE__?: StateSlot }
+  return (scope.__WEAR_STATE__ ??= { v: 1, r: undefined, s: new Map(), o: new Set() })
+}
+const waiting: (Collection | undefined)[] = []
+const beginReads = () => {
+  waiting.push(slot().r)
+  slot().r = new Map()
+}
+/** The reads of the collection, with the store each belongs to, in the order first read. */
+const endReads = () => {
+  const reads = slot().r
+  if (!reads) return []
+  slot().r = waiting.pop()
+  return Array.from(reads.entries()).map(([store, read]) => ({
+    store,
+    changed: () => read.changed(),
+    subscribe: read.subscribe,
+  }))
+}
+
 // The stores a collection read, in the order they were first read.
-const storesOf = (reads: ReturnType<typeof endCollect>) => reads.map(read => read.store)
+const storesOf = (reads: ReturnType<typeof endReads>) => reads.map(read => read.store)
 
 interface Session {
   workoutId: string | undefined
@@ -120,9 +143,9 @@ describe('createStore', () => {
     expect(store.select(s => s.hr)).toBe(65)
 
     // During a render: the store is collected so the screen can subscribe.
-    beginCollect()
+    beginReads()
     const value = store.select(s => s.hr)
-    const tracked = endCollect()
+    const tracked = endReads()
     expect(value).toBe(65)
     expect(storesOf(tracked)).toEqual([store])
   })
@@ -135,9 +158,9 @@ describe('createStore', () => {
 
     // A screen that renders only from a computed value must still re-render
     // when the store changes, so the read is collected like a select.
-    beginCollect()
+    beginReads()
     const value = store.computed.inWorkout
-    const tracked = endCollect()
+    const tracked = endReads()
     expect(value).toBe(false)
     expect(storesOf(tracked)).toEqual([store])
   })
@@ -145,10 +168,10 @@ describe('createStore', () => {
   it('collects only the stores a render actually reads', () => {
     const a = makeStore()
     const b = makeStore()
-    beginCollect()
+    beginReads()
     a.select(s => s.hr)
     a.select(s => s.workoutId)
-    const tracked = endCollect()
+    const tracked = endReads()
     // One entry per store, however many reads.
     expect(storesOf(tracked)).toEqual([a])
     expect(storesOf(tracked)).not.toContain(b)
@@ -158,27 +181,27 @@ describe('createStore', () => {
     const outer = makeStore()
     const inner = makeStore()
     const later = makeStore()
-    beginCollect()
+    beginReads()
     outer.select(s => s.hr)
-    beginCollect()
+    beginReads()
     inner.select(s => s.hr)
-    expect(storesOf(endCollect())).toEqual([inner])
+    expect(storesOf(endReads())).toEqual([inner])
     // The outer collection is active again and keeps what it had.
     later.select(s => s.hr)
-    expect(storesOf(endCollect())).toEqual([outer, later])
+    expect(storesOf(endReads())).toEqual([outer, later])
     // Nothing is active any more: a read is not tracked, and an end without
     // a begin returns nothing.
     outer.select(s => s.hr)
-    expect(endCollect()).toEqual([])
+    expect(endReads()).toEqual([])
   })
 })
 
 describe('what a collection read', () => {
   it('has not changed after a write to a slice it did not read', () => {
     const store = makeStore()
-    beginCollect()
+    beginReads()
     store.select(s => s.hr)
-    const [reads] = endCollect()
+    const [reads] = endReads()
     store.setState({ workoutId: 'run' })
     expect(reads.changed()).toBe(false)
     // A write of the same value is no change either.
@@ -188,10 +211,10 @@ describe('what a collection read', () => {
 
   it('has changed after a write to a slice it read, compared with the value read', () => {
     const store = makeStore()
-    beginCollect()
+    beginReads()
     store.select(s => s.workoutId)
     store.select(s => s.hr)
-    const [reads] = endCollect()
+    const [reads] = endReads()
     store.setState({ hr: 72 })
     expect(reads.changed()).toBe(true)
     // Back to the value read: no difference any more.
@@ -201,9 +224,9 @@ describe('what a collection read', () => {
 
   it('compares a computed value with the value read', () => {
     const store = makeStore()
-    beginCollect()
+    beginReads()
     expect(store.computed.inWorkout).toBe(false)
-    const [reads] = endCollect()
+    const [reads] = endReads()
     store.setState({ hr: 99 })
     expect(reads.changed()).toBe(false)
     store.actions.startWorkout('run')
@@ -212,9 +235,9 @@ describe('what a collection read', () => {
 
   it('compares the end of a nested path, not the objects on the way', () => {
     const store = createStore({ state: { user: { zones: { max: 190 } }, synced: 0 } })
-    beginCollect()
+    beginReads()
     store.select(s => s.user.zones.max)
-    const [reads] = endCollect()
+    const [reads] = endReads()
     store.setState({ user: { zones: { max: 190 } } })
     expect(reads.changed()).toBe(false)
     store.setState({ user: { zones: { max: 185 } } })
@@ -223,25 +246,25 @@ describe('what a collection read', () => {
 
   it('has changed after every write when the whole state or a new object was read', () => {
     const whole = makeStore()
-    beginCollect()
+    beginReads()
     whole.select(s => s)
-    const [wholeReads] = endCollect()
+    const [wholeReads] = endReads()
     whole.setState({})
     expect(wholeReads.changed()).toBe(true)
 
     const built = makeStore()
-    beginCollect()
+    beginReads()
     built.select(s => ({ hr: s.hr }))
-    const [builtReads] = endCollect()
+    const [builtReads] = endReads()
     built.setState({ workoutId: 'run' })
     expect(builtReads.changed()).toBe(true)
   })
 
   it('has changed when a selector read now throws', () => {
     const store = createStore({ state: { list: [{ name: 'a' }] as { name: string }[] } })
-    beginCollect()
+    beginReads()
     store.select(s => s.list[0].name)
-    const [reads] = endCollect()
+    const [reads] = endReads()
     store.setState({ list: [] })
     expect(reads.changed()).toBe(true)
   })
@@ -249,15 +272,15 @@ describe('what a collection read', () => {
   it('collects nothing while it compares', () => {
     const store = makeStore()
     const other = makeStore()
-    beginCollect()
+    beginReads()
     store.select(s => s.hr + other.select(o => o.hr))
-    const [first, second] = endCollect()
+    const [first, second] = endReads()
     expect([first.store, second.store]).toEqual([other, store])
 
-    beginCollect()
+    beginReads()
     store.setState({ hr: 1 })
     expect(second.changed()).toBe(true)
-    expect(endCollect()).toEqual([])
+    expect(endReads()).toEqual([])
   })
 })
 
@@ -309,5 +332,62 @@ describe('named stores', () => {
     expect(() => store.setState({ n: 1 })).not.toThrow()
     off()
     expect(store.getState().n).toBe(1)
+  })
+
+  it('enters a named store in the slot and tells the observers of the slot', () => {
+    const changes: StoreChange[] = []
+    const observer = (change: StoreChange) => changes.push(change)
+    slot().o.add(observer)
+    const before = slot().s.size
+    const store = createStore({ name: 'laps', state: { count: 0 } })
+    createStore({ state: { unnamed: true } })
+
+    expect(slot().s.size).toBe(before + 1)
+    slot().s.get('laps')?.setState({ count: 2 })
+    slot().o.delete(observer)
+    store.setState({ count: 3 })
+
+    expect(store.getState().count).toBe(3)
+    expect(changes).toEqual([{ name: 'laps', state: { count: 2 }, changedKeys: ['count'] }])
+  })
+
+  it('makes the slot when it needs it first, and takes one another package made', () => {
+    const scope = globalThis as { __WEAR_STATE__?: StateSlot }
+    const kept = scope.__WEAR_STATE__
+    delete scope.__WEAR_STATE__
+    try {
+      createStore({ state: { n: 0 } })
+      expect(scope.__WEAR_STATE__).toBeUndefined()
+      createStore({ name: 'first', state: { n: 0 } })
+      expect(scope.__WEAR_STATE__).toEqual({
+        v: 1,
+        r: undefined,
+        s: expect.any(Map),
+        o: expect.any(Set),
+      })
+      const made: StateSlot = { v: 1, r: undefined, s: new Map(), o: new Set() }
+      scope.__WEAR_STATE__ = made
+      createStore({ name: 'second', state: { n: 0 } })
+      expect(Array.from(made.s.keys())).toEqual(['second'])
+    } finally {
+      scope.__WEAR_STATE__ = kept
+    }
+  })
+})
+
+describe('a read in a collection', () => {
+  it('subscribes through the store', () => {
+    const store = makeStore()
+    const subscribe = jest.spyOn(store, 'subscribe')
+    beginReads()
+    store.select(s => s.hr)
+    const [read] = endReads()
+    const listener = jest.fn()
+    const off = read.subscribe(listener)
+    store.setState({ hr: 1 })
+    off()
+    store.setState({ hr: 2 })
+    expect(subscribe).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 })

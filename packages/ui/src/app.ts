@@ -1,21 +1,20 @@
 import {
+  beginReads,
   emitDevtools,
+  endReads,
   getBridge,
   getPlatform,
   isWatch,
   listenDevOpen,
   onDevtoolsCommand,
   reportError,
+  stateSlot,
   takeDevOpen,
+  untracked,
+  type RenderRead,
+  type SourceChange,
 } from '@wearjs/core'
 import { DEVTOOLS_PROTOCOL_VERSION, type ActionOutcome } from '@wearjs/core/devtools'
-import {
-  beginCollect,
-  endCollect,
-  getNamedStores,
-  observeStores,
-  type StoreReads,
-} from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
 import {
   checkOpenRequest,
@@ -195,8 +194,8 @@ interface BuiltRender {
   /** The payload as JSON without its renderId. */
   text: string
   registry: HandlerRegistry
-  /** What the screen function read from wearx stores, per store. */
-  reads: StoreReads[]
+  /** What the screen function read from state sources, one entry per source. */
+  reads: RenderRead[]
   /** When the pass began (development builds), for its duration. */
   started: number
 }
@@ -470,8 +469,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private host?: UiHost
   private unsubscribeStore?: () => void
   private unsubscribeActions?: () => void
-  // Re-subscribed each render to exactly the wearx stores the screen read.
-  private wearxUnsubs: (() => void)[] = []
+  // Re-subscribed each render to exactly the state sources the screen read.
+  private readUnsubs: (() => void)[] = []
   // Developer tools (dev builds only): command handlers, the last render
   // event for snapshots, and the previous state for changed-key reporting.
   private devtoolsUnsubs: (() => void)[] = []
@@ -671,16 +670,18 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const payloads: RenderPayload[] = []
     for (let depth = 0; depth < this.stack.length - 1; depth++) {
       const frame = this.stack[depth]
-      beginCollect()
       try {
-        const authored = this.screenDef(frame.screenId).render(this.contextFor(frame.params))
-        const screen = serializeScreen(authored, new HandlerRegistry())
+        // What a screen below the top reads belongs to no render.
+        const screen = untracked(() =>
+          serializeScreen(
+            this.screenDef(frame.screenId).render(this.contextFor(frame.params)),
+            new HandlerRegistry(),
+          ),
+        )
         payloads.push(renderPayload(screen, depth > 0, ++this.renderCount, depth))
       } catch (error) {
         reportError(error, `render of screen "${frame.screenId}"`)
         return
-      } finally {
-        endCollect()
       }
     }
     this.host.seedLevels(payloads, options)
@@ -789,10 +790,10 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.registries.clear()
     this.lastSent = undefined
     this.scheduler.reset()
-    for (const unsub of this.wearxUnsubs) {
+    for (const unsub of this.readUnsubs) {
       unsub()
     }
-    this.wearxUnsubs = []
+    this.readUnsubs = []
     for (const unsub of this.devtoolsUnsubs) {
       unsub()
     }
@@ -1087,11 +1088,11 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const registry = new HandlerRegistry()
     let screen: ScreenNode
     let text: string
-    let reads: StoreReads[]
-    // Track what the screen reads from wearx stores, then subscribe to
-    // exactly those stores, so that only a change of a value it read
+    let reads: RenderRead[]
+    // Track what the screen reads from state sources, then subscribe to
+    // exactly those sources, so that only a change of a value it read
     // re-renders this screen.
-    beginCollect()
+    beginReads()
     try {
       const authored = this.screenDef(screenId).render(this.contextFor(frame.params))
       screen = serializeScreen(authored, registry)
@@ -1104,7 +1105,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       reportError(error, `render of screen "${screenId}"`)
       return undefined
     } finally {
-      reads = endCollect()
+      reads = endReads()
     }
     return { screenId, frame, depth, screen, text, registry, reads, started }
   }
@@ -1119,7 +1120,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     // Before the check below: a render that sends nothing still read the
     // values that later writes are compared with.
-    this.resubscribeWearx(built.reads)
+    this.resubscribe(built.reads)
     const entry = { registry: built.registry, frame: built.frame }
     if (this.lastSent && this.lastSent.text === built.text) {
       this.registries.set(this.lastSent.renderId, entry)
@@ -1188,8 +1189,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.emitNavigation('snapshot')
       const state = this.store.get()
       emitDevtools({ type: 'state', scope: 'app', state, changedKeys: Object.keys(state) })
-      for (const { name, store } of getNamedStores()) {
-        const current = store.getState()
+      for (const [name, source] of Array.from(stateSlot().s.entries())) {
+        const current = source.getState()
         emitDevtools({
           type: 'state',
           scope: 'store',
@@ -1214,16 +1215,21 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.emitSnapshot()
       const held = this.heldOpen
       this.heldOpen = undefined
+      // Named state sources: their changes, and patches from the tools.
+      const { s: sources, o: observers } = stateSlot()
+      const observer = (change: SourceChange): void =>
+        emitDevtools({
+          type: 'state',
+          scope: 'store',
+          store: change.name,
+          state: change.state,
+          changedKeys: change.changedKeys,
+        })
+      observers.add(observer)
       this.devtoolsUnsubs = [
-        observeStores(change =>
-          emitDevtools({
-            type: 'state',
-            scope: 'store',
-            store: change.name,
-            state: change.state,
-            changedKeys: change.changedKeys,
-          }),
-        ),
+        () => {
+          observers.delete(observer)
+        },
         onDevtoolsCommand('dispatchAction', command =>
           this.dispatch({
             handlerId: command.handlerId,
@@ -1233,11 +1239,11 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
         ),
         onDevtoolsCommand('setState', command => this.setState(command.partial as Partial<S>)),
         onDevtoolsCommand('patchStore', command => {
-          const target = getNamedStores().find(entry => entry.name === command.store)
+          const target = sources.get(command.store)
           if (!target) {
             throw new Error(`Unknown store "${command.store}"`)
           }
-          target.store.setState(command.partial)
+          target.setState(command.partial)
         }),
         onDevtoolsCommand('navigate', command => {
           if (command.open) {
@@ -1263,17 +1269,25 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
   }
 
-  // A write to a store the screen read renders it again when a value the
-  // last render read differs now. During a render every write to such a
-  // store renders again: the pass that runs may have read a value the write
-  // replaces, even when the write puts back the value the last render read.
-  private resubscribeWearx(reads: StoreReads[]): void {
-    for (const unsub of this.wearxUnsubs) {
+  // A write to a source the screen read renders it again when a value the
+  // last render read differs now, or when the comparison throws. During a
+  // render every write to such a source renders again: the pass that runs
+  // may have read a value the write replaces, even when the write puts back
+  // the value the last render read. A collection is open only during a
+  // render, so `changed()` never runs inside one.
+  private resubscribe(reads: RenderRead[]): void {
+    for (const unsub of this.readUnsubs) {
       unsub()
     }
-    this.wearxUnsubs = reads.map(read =>
-      read.store.subscribe(() => {
-        if (this.scheduler.isRendering() || read.changed()) {
+    this.readUnsubs = reads.map(read =>
+      read.subscribe(() => {
+        let changed = true
+        try {
+          changed = this.scheduler.isRendering() || read.changed()
+        } catch {
+          // A comparison that throws counts as a change.
+        }
+        if (changed) {
           this.render()
         }
       }),

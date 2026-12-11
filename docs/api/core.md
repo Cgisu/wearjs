@@ -6,13 +6,22 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`listenDevOpen`](#listendevopen), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevOpen`](#resetdevopen), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`submitDevOpen`](#submitdevopen), [`takeDevOpen`](#takedevopen), [`utf8Length`](#utf8length)
+- Functions: [`beginReads`](#beginreads), [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`endReads`](#endreads), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`listenDevOpen`](#listendevopen), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevOpen`](#resetdevopen), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`stateSlot`](#stateslot), [`submitDevOpen`](#submitdevopen), [`takeDevOpen`](#takedevopen), [`trackRead`](#trackread), [`untracked`](#untracked), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
-- Interfaces: [`AnsweredCall`](#answeredcall), [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
+- Interfaces: [`AnsweredCall`](#answeredcall), [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`NamedSource`](#namedsource), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`RenderRead`](#renderread), [`SourceChange`](#sourcechange), [`WearErrorSource`](#wearerrorsource), [`WearStateSlot`](#wearstateslot)
 - Types: [`BridgeErrorCode`](#bridgeerrorcode), [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`FailureSite`](#failuresite), [`NativeResponseHandler`](#nativeresponsehandler), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`ShellPlatform`](#shellplatform), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
+
+### `beginReads`
+
+```ts
+function beginReads(): void
+```
+
+Open a collection. One opened while another is active nests: reads go to
+the new one until [`endReads`](#endreads), which makes the outer one active again.
 
 ### `createBridgePlugin`
 
@@ -128,6 +137,16 @@ function emitDevtools(event: DevtoolsEventInput): void
 ```
 
 Publish an event to tools. A no-op unless dev tools are enabled; never throws.
+
+### `endReads`
+
+```ts
+function endReads(): RenderRead[]
+```
+
+Close the collection opened by the matching [`beginReads`](#beginreads) and return
+its reads, in the order the sources were first read. Without an open
+collection it returns an empty list.
 
 ### `failureAnswer`
 
@@ -371,6 +390,14 @@ function sourceOfMessage(message: string): WearErrorSource
 
 The plugin and method a message starts with (`Health.startWorkout failed: …`), if any.
 
+### `stateSlot`
+
+```ts
+function stateSlot(): WearStateSlot
+```
+
+The slot on the global object, made on first use.
+
 ### `submitDevOpen`
 
 ```ts
@@ -386,6 +413,25 @@ function takeDevOpen(): string | undefined
 ```
 
 The held request as JSON text, handed over once; `undefined` when none is held.
+
+### `trackRead`
+
+```ts
+function trackRead<R extends RenderRead>(key: object, make: () => R): R | undefined
+```
+
+Register a read of the source `key` with the active collection: the read
+already registered under `key`, or the one `make` returns. Undefined when
+no collection is active, so a read outside a render records nothing. The
+source keeps what it read in the returned read.
+
+### `untracked`
+
+```ts
+function untracked<T>(run: () => T): T
+```
+
+Run `run` with no active collection: what it reads is not recorded.
 
 ### `utf8Length`
 
@@ -773,6 +819,17 @@ The failures of one plugin; see [`defineFailures`](#definefailures).
   starts with (`Motion.startUpdates failed: …`); `plugin` is
   `params.plugin` when given, else the table's plugin.
 
+### `NamedSource`
+
+```ts
+interface NamedSource {
+  getState(): Readonly<object>
+  setState(partial: object): void
+}
+```
+
+A source the developer tools show and patch, by its name.
+
 ### `PermissionDenial`
 
 ```ts
@@ -896,6 +953,32 @@ interface RegisterPluginOptions<T> {
   in the browser preview the calls of the plugin's API are traced by method,
   so the plugin names them here. For calls that carry credentials.
 
+### `RenderRead`
+
+```ts
+interface RenderRead {
+  subscribe(listener: () => void): () => void
+  changed(): boolean
+}
+```
+
+One source's reads during one collection.
+
+- `subscribe`: Tell `listener` after each write to the source; returns an unsubscribe.
+- `changed`: Whether a value read in that collection differs now.
+
+### `SourceChange`
+
+```ts
+interface SourceChange {
+  name: string
+  state: Readonly<object>
+  changedKeys: string[]
+}
+```
+
+A change of a named source, as the developer tools receive it.
+
 ### `WearErrorSource`
 
 ```ts
@@ -909,6 +992,25 @@ Where an error came from, when a plugin call raised it.
 
 - `plugin`: The plugin name on the bridge, e.g. `Health`.
 - `method`: The method that failed, e.g. `startWorkout`.
+
+### `WearStateSlot`
+
+```ts
+interface WearStateSlot {
+  v: 1
+  r: Map<object, RenderRead> | undefined
+  s: Map<string, NamedSource>
+  o: Set<(change: SourceChange) => void>
+}
+```
+
+The global slot, `globalThis.__WEAR_STATE__`; whoever needs it first makes
+it. Every app bundles the code that reads it, so its keys are one letter.
+
+- `v`: The version of the slot's form.
+- `r`: The reads: the active collection, or undefined; one entry per source key.
+- `s`: The named sources, for the developer tools.
+- `o`: The observers, told of every change of a named source.
 
 ## Types
 

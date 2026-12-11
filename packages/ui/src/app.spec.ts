@@ -1,4 +1,5 @@
 import {
+  endReads,
   onDevtoolsCommand,
   setPlatform,
   resetBridge,
@@ -16,7 +17,7 @@ import {
   removeFakeHosts,
 } from '../../../test-support/fake-host'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
-import { createStore, endCollect } from '@wearjs/wearx'
+import { createStore } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
 import { defineApp, UiHost } from './app'
 import { resetTheme, defineTheme } from './theme'
@@ -678,7 +679,7 @@ describe('WearApp', () => {
 
       // The collector was closed: a read outside a render is not tracked.
       store.select(s => s.v)
-      expect(endCollect()).toEqual([])
+      expect(endReads()).toEqual([])
       // The screen renders again; the watch still shows the same tree, so
       // nothing is sent.
       app.setState({ broken: false })

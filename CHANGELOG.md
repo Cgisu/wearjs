@@ -359,6 +359,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   leaves a selector that returns it unchanged. Migration: read such values
   with `select` or `computed`, and write new arrays and objects
   (`set(state => ({ laps: state.laps.concat(lap) }))`).
+- `@wearjs/ui` reaches state through the read contract of `@wearjs/core`
+  and no longer imports `@wearjs/wearx`, which leaves its
+  `peerDependencies`. wearx loses `beginCollect`, `endCollect` and
+  `StoreReads`: a store registers its reads in the state slot of the
+  contract, and the developer tools find named stores there.
+  `createStore`, `select`, `computed`, `whenever`, `observeStores` and
+  `getNamedStores` are unchanged, and so is when a screen renders.
+  Migration: an app that creates stores keeps `@wearjs/wearx` in its own
+  `dependencies`, as a project from `wear init` has it. Code that called
+  `beginCollect()`/`endCollect()` calls `beginReads()`/`endReads()` of
+  `@wearjs/core`, which return `RenderRead`s
+  (`{ subscribe(listener), changed() }`) in place of `StoreReads`
+  (`{ store, changed() }`): subscribe through the read instead of
+  `read.store.subscribe`.
 
 ### Changed
 
@@ -662,6 +676,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/core`: the read contract between state sources and the UI
+  runtime (`trackRead`, `RenderRead`, `beginReads`, `endReads`,
+  `untracked`, `stateSlot`, `WearStateSlot`), with its six rules. Another
+  state source makes a screen follow what it read as a wearx store does
+  ([Other state sources](docs/guide/state.md#other-state-sources)). The
+  collection lives in a slot on the global object, so two copies of a
+  source package in one bundle share it.
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
   The shells hand requests in, and a notification opens the screen it

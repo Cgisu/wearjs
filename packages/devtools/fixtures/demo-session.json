@@ -1583,7 +1583,7 @@
     "context": "handler on screen \"home\"",
     "name": "Error",
     "message": "workout store is offline",
-    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:153:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:71:29)\n    at WearApp.run (packages/ui/src/app.ts:1333:28)\n    at packages/ui/src/app.ts:1288:41\n    at RenderScheduler.runAction (packages/ui/src/scheduler.ts:156:7)\n    at WearApp.dispatch (packages/ui/src/app.ts:1288:20)\n    at packages/ui/src/app.ts:541:63\n    at tap (packages/devtools/src/model/recorded.spec.ts:204:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:244:7)\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:297:14)",
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:153:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:71:29)\n    at WearApp.run (packages/ui/src/app.ts:1347:28)\n    at packages/ui/src/app.ts:1302:41\n    at RenderScheduler.runAction (packages/ui/src/scheduler.ts:156:7)\n    at WearApp.dispatch (packages/ui/src/app.ts:1302:20)\n    at packages/ui/src/app.ts:540:63\n    at tap (packages/devtools/src/model/recorded.spec.ts:204:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:244:7)\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:297:14)",
     "at": 1760000008545
   },
   { "type": "action", "handlerId": "h10", "renderId": 25, "outcome": "error", "at": 1760000008552 },
@@ -1592,7 +1592,7 @@
     "context": "handler on screen \"home\"",
     "name": "Error",
     "message": "workout store is offline",
-    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:153:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:71:29)\n    at WearApp.run (packages/ui/src/app.ts:1333:28)\n    at packages/ui/src/app.ts:1288:41\n    at RenderScheduler.runAction (packages/ui/src/scheduler.ts:156:7)\n    at WearApp.dispatch (packages/ui/src/app.ts:1288:20)\n    at packages/ui/src/app.ts:541:63\n    at tap (packages/devtools/src/model/recorded.spec.ts:204:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:244:7)\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:297:14)",
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:153:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:71:29)\n    at WearApp.run (packages/ui/src/app.ts:1347:28)\n    at packages/ui/src/app.ts:1302:41\n    at RenderScheduler.runAction (packages/ui/src/scheduler.ts:156:7)\n    at WearApp.dispatch (packages/ui/src/app.ts:1302:20)\n    at packages/ui/src/app.ts:540:63\n    at tap (packages/devtools/src/model/recorded.spec.ts:204:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:244:7)\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:297:14)",
     "at": 1760000008559
   },
   { "type": "action", "handlerId": "h10", "renderId": 25, "outcome": "error", "at": 1760000008566 },

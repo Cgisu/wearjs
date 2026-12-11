@@ -24,9 +24,9 @@ export type BoundActions<A> = {
 
 export interface StoreConfig<S extends object, C, A> {
   /**
-   * Optional name. Named stores can be observed (see {@link observeStores}),
-   * which is how developer tools show and patch them. Unnamed stores are
-   * never reported.
+   * Optional name. Named stores can be observed (see {@link observeStores})
+   * and are entered in the state slot (see {@link StateSlot}), which is how
+   * developer tools show and patch them. Unnamed stores are never reported.
    */
   name?: string
   state: S
@@ -69,9 +69,35 @@ export interface StoreChange {
   changedKeys: string[]
 }
 
-// Named stores and their observers live here, not in a dependency on the
-// core runtime: wearx stays standalone and the UI layer (which depends on
-// both) connects stores to the developer-tools hook.
+/**
+ * The global slot through which state sources and the UI runtime meet
+ * (`globalThis.__WEAR_STATE__`, owned and documented by `@wearjs/core` as
+ * `WearStateSlot`). wearx imports nothing: it declares the slot's form here
+ * and makes the slot when it needs it first.
+ */
+export interface StateSlot {
+  /** The version of the slot's form. */
+  v: 1
+  /**
+   * The reads: during a render, the open collection, where `select` and
+   * computed values register one read per store; otherwise undefined.
+   */
+  r: Map<object, { subscribe(listener: Listener): () => void; changed(): boolean }> | undefined
+  /** The named sources: named stores are entered here for the developer tools. */
+  s: Map<string, { getState(): Readonly<object>; setState(partial: object): void }>
+  /** The observers, told of every change of a named store. */
+  o: Set<(change: StoreChange) => void>
+}
+
+function stateSlot(): StateSlot {
+  const scope = globalThis as { __WEAR_STATE__?: StateSlot }
+  return (
+    scope.__WEAR_STATE__ ||
+    (scope.__WEAR_STATE__ = { v: 1, r: undefined, s: new Map(), o: new Set() })
+  )
+}
+
+// The named stores of this copy of wearx, and the observers of observeStores.
 const namedStores = new Map<string, WearxStore<never>>()
 const observers = new Set<(change: StoreChange) => void>()
 
@@ -91,22 +117,6 @@ export function getNamedStores(): { name: string; store: WearxStore<object> }[] 
   }))
 }
 
-/**
- * What one render read from one store: the store, and whether a value read
- * then differs now.
- */
-export interface StoreReads {
-  store: WearxStore<object>
-  /**
-   * Run each selector and computed function that was read again on the
-   * current state and compare the result with the value read, by
-   * `Object.is`. True at the first difference, and when one of them throws
-   * (the render that runs it again reports the error). Nothing is collected
-   * while it runs.
-   */
-  changed(): boolean
-}
-
 // One read: the function that produced the value (a selector, or a computed
 // definition) and the value it returned.
 interface Read {
@@ -114,40 +124,45 @@ interface Read {
   value: unknown
 }
 
-// The view layer sets a collector around each render; `select` and computed
-// getters record each read under its store, so a screen re-renders only when
-// a value it read changes. Each collector keeps the one that was active when
-// it began, so a collection that starts inside another hands the outer one
-// back when it ends.
-interface Collector {
-  reads: Map<WearxStore<object>, Read[]>
-  outer: Collector | undefined
+// What one collection read from one store. `changed` runs each selector and
+// computed function that was read again on the current state and compares
+// the result with the value read, by `Object.is`: true at the first
+// difference, and when one of them throws (the render that runs it again
+// reports the error). Nothing is collected while it runs.
+interface StoreRead {
+  subscribe(listener: Listener): () => void
+  changed(): boolean
+  list: Read[]
 }
-let activeCollector: Collector | undefined
 
+// `select` and computed getters record each read with the open collection,
+// under its store, so a screen re-renders only when a value it read changes.
 function record(store: WearxStore<object>, evaluate: (state: never) => unknown, value: unknown) {
-  const collector = activeCollector
-  if (!collector) {
+  const reads = stateSlot().r
+  if (!reads) {
     return
   }
-  const reads = collector.reads.get(store)
-  if (reads) {
-    reads.push({ evaluate, value })
-  } else {
-    collector.reads.set(store, [{ evaluate, value }])
+  let read = reads.get(store) as StoreRead | undefined
+  if (!read) {
+    read = readOf(store)
+    reads.set(store, read)
   }
+  read.list.push({ evaluate, value })
 }
 
-function readsOf(store: WearxStore<object>, reads: Read[]): StoreReads {
+function readOf(store: WearxStore<object>): StoreRead {
+  const list: Read[] = []
   return {
-    store,
+    list,
+    subscribe: listener => store.subscribe(listener),
     changed: () => {
       // A selector may read other stores; those reads belong to no render.
-      const collector = activeCollector
-      activeCollector = undefined
+      const slot = stateSlot()
+      const reads = slot.r
+      slot.r = undefined
       try {
         const state = store.getState() as never
-        for (const read of reads) {
+        for (const read of list) {
           if (!Object.is(read.evaluate(state), read.value)) {
             return true
           }
@@ -156,34 +171,10 @@ function readsOf(store: WearxStore<object>, reads: Read[]): StoreReads {
       } catch {
         return true
       } finally {
-        activeCollector = collector
+        slot.r = reads
       }
     },
   }
-}
-
-/**
- * Begin tracking which stores a render reads (called by the view layer). A
- * collection begun while another is active is nested: reads go to the new
- * one until {@link endCollect}, which makes the outer one active again.
- */
-export function beginCollect(): void {
-  activeCollector = { reads: new Map(), outer: activeCollector }
-}
-
-/**
- * End tracking and return what was read since the matching
- * {@link beginCollect}, one entry per store in the order the stores were
- * first read; the collection that was active before it is active again.
- * Without an active collection it returns an empty list.
- */
-export function endCollect(): StoreReads[] {
-  const collector = activeCollector
-  if (!collector) {
-    return []
-  }
-  activeCollector = collector.outer
-  return Array.from(collector.reads.entries()).map(([store, reads]) => readsOf(store, reads))
 }
 
 /** Create a wearx store. */
@@ -200,13 +191,15 @@ export function createStore<S extends object, C = object, A = object>(
       typeof partial === 'function' ? (partial as (s: Readonly<S>) => Partial<S>)(state) : partial
     const previous = state
     state = { ...state, ...next }
-    if (name !== undefined && observers.size > 0) {
+    // A named store tells the observers of observeStores and those of the slot.
+    const told = name === undefined ? [] : Array.from(observers).concat(Array.from(stateSlot().o))
+    if (told.length > 0) {
       const changedKeys = Object.keys(next).filter(
         key => !Object.is(previous[key as keyof S], state[key as keyof S]),
       )
-      for (const observer of Array.from(observers)) {
+      for (const observer of told) {
         try {
-          observer({ name, state, changedKeys })
+          observer({ name: name as string, state, changedKeys })
         } catch {
           // An observer must not break the store it watches.
         }
@@ -289,6 +282,7 @@ export function createStore<S extends object, C = object, A = object>(
   store.actions = actions
 
   if (name !== undefined) {
+    stateSlot().s.set(name, store as unknown as WearxStore<object>)
     namedStores.set(name, store as unknown as WearxStore<never>)
   }
 
