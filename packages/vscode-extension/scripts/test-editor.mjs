@@ -25,6 +25,15 @@ const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const repoRoot = path.resolve(packageDir, '..', '..')
 const cliBin = path.join(repoRoot, 'packages/cli/bin/wear.js')
 const editorCli = path.join(packageDir, 'scripts', 'editor-cli.mjs')
+// A plugin of the app with a development fallback, and a global the check
+// calls in the framed page to make one call and read how it settled: `ok`,
+// or the code of its failure.
+const APP_PLUGIN = `
+import { registerPlugin } from '@wearjs/core'
+const Greeter = registerPlugin('Greeter', { dev: { greet: async () => 'hello' } })
+globalThis.__wearCheckGreet = () =>
+  Greeter.greet().then(() => 'ok', error => String(error && error.code))
+`
 /** The whole run, editor start and end included. */
 const RUN_LIMIT_MS = 10 * 60_000
 
@@ -130,7 +139,9 @@ const watchdog = setTimeout(() => {
 let fixture
 try {
   // The project: `wear init`, the workspace packages linked in, a timer that
-  // throws (so a recording has an entry flagged error), and one recording.
+  // throws (so a recording has an entry flagged error), a plugin of the app
+  // (so the Bridge panel's answer form has a plugin to answer), and one
+  // recording.
   execFileSync(process.execPath, [cliBin, 'init', 'Editor Check', 'dev.wearjs.editorcheck'], {
     cwd: projectDir,
     stdio: 'ignore',
@@ -142,6 +153,9 @@ try {
   }
   fs.appendFileSync(path.join(projectDir, 'app', 'app.js'), FAULT)
   const recording = storeRecording(projectDir)
+  // After the recording: the replay steps run the script stored with it, as
+  // it was recorded, and a replay with this plugin in it reports a difference.
+  fs.appendFileSync(path.join(projectDir, 'app', 'app.js'), APP_PLUGIN)
 
   // Two session files: one the inspector opens, one of a version it refuses.
   const events = JSON.parse(

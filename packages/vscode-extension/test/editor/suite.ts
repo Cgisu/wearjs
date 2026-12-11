@@ -626,6 +626,70 @@ async function steps(): Promise<void> {
     },
   )
 
+  await step(
+    "the Bridge panel's answer form in the framed inspector answers the next plugin call of the app",
+    async () => {
+      const [dev] = runsOf('dev', '--port', '0', '--embed')
+      const frame = await previewFrame(dev)
+      const greet = (): Promise<string> => frame.evaluate<string>('globalThis.__wearCheckGreet()')
+      if ((await greet()) !== 'ok') {
+        throw new Error(`the call before an answer settled with ${await greet()}`)
+      }
+      // The tab's label may carry a count after the name.
+      const tab = await frame.evaluate<boolean>(
+        `(() => { const el = [...document.querySelectorAll('[role=tab]')].find(e => e.textContent.trim().startsWith('Bridge')); if (!el) return false; el.click(); return true })()`,
+        true,
+      )
+      if (!tab) {
+        throw new Error('no Bridge tab in the framed inspector')
+      }
+      const form = '.wd-panel .answer-form'
+      await waitFor(
+        () =>
+          frame.evaluate<boolean>(
+            `[...(document.querySelector('${form} select[aria-label="Plugin to answer"]')?.options ?? [])].some(o => o.value === 'Greeter')`,
+          ),
+        'the answer form to offer the Greeter plugin of the app',
+      )
+      const set = (selector: string, value: string, event: string): Promise<boolean> =>
+        frame.evaluate<boolean>(
+          `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('${event}', { bubbles: true })); return true })()`,
+        )
+      if (!(await set(`${form} select[aria-label="Plugin to answer"]`, 'Greeter', 'change'))) {
+        throw new Error('no plugin field')
+      }
+      if (!(await set(`${form} input[aria-label="Method to answer"]`, 'greet', 'input'))) {
+        throw new Error('no method field')
+      }
+      const answer = 'Shell: notImplemented (NOT_IMPLEMENTED)'
+      await waitFor(
+        () =>
+          frame.evaluate<boolean>(
+            `(() => { const s = document.querySelector('${form} select[aria-label="Answer of the call"]'); const i = s ? [...s.options].findIndex(o => o.textContent.trim() === ${JSON.stringify(answer)}) : -1; if (i < 0) return false; s.selectedIndex = i; s.dispatchEvent(new Event('change', { bubbles: true })); return true })()`,
+          ),
+        `the answer list to offer "${answer}"`,
+      )
+      await set(`${form} input[aria-label="Value for platform"]`, 'wearos', 'input')
+      await clickIn(frame, `${form} button`, 'Set answer')
+      const held = 'Greeter.greet: NOT_IMPLEMENTED, next call'
+      await waitFor(
+        () =>
+          frame.evaluate<boolean>(
+            `[...document.querySelectorAll('.wd-panel .answer-list li .answer-text')].some(e => e.textContent.trim() === ${JSON.stringify(held)})`,
+          ),
+        `the panel to list "${held}"`,
+      )
+      const answered = await greet()
+      if (answered !== 'NOT_IMPLEMENTED') {
+        throw new Error(`the answered call settled with ${answered}`)
+      }
+      const next = await greet()
+      if (next !== 'ok') {
+        throw new Error(`the call after the answer was used settled with ${next}`)
+      }
+    },
+  )
+
   await step('the Preview lens shows above each screen and opens one in the preview', async () => {
     const document = await vscode.workspace.openTextDocument(appUri)
     await vscode.window.showTextDocument(document)

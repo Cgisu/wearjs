@@ -691,6 +691,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   instead of downloading it, and the panel relays only requests of its frame.
   `wear dev --embed` marks the page it serves to the frame as embedded. A page
   without the offer downloads the file as before.
+- The VS Code extension's editor check sets an answer with the Bridge panel's
+  form in the page the preview panel frames, and checks that the app's next
+  call of its plugin takes it.
 - Open requests: a request to open the app at a screen, with the same path
   for every source ([Opening the app at a screen](docs/guide/app-model.md#opening-the-app-at-a-screen)).
   The shells hand requests in, and a notification opens the screen it

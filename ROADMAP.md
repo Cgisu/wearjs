@@ -513,9 +513,11 @@ of the following hold.
   build on a watch; the core specs, a development bundle run on a Wear OS
   host and a browser check cover them, and no device session has run them
   yet. Remaining: the
-  answers in a device session with a real watch, and the answer form in the
-  VS Code extension. The answer form in the Chrome extension's panel is
-  checked inside Chrome's own DevTools.
+  answers in a device session with a real watch. The answer form in the
+  Chrome extension's panel is checked inside Chrome's own DevTools, and the
+  one in the page that Visual Studio Code frames in the editor itself: the
+  editor check sets an answer for a plugin of the app there, and the app's
+  next call takes it.
 
   The inspector observes an app, sends it commands and answers its plugin
   calls; it does not stop the script on a watch. Before 1.0:
