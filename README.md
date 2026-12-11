@@ -163,11 +163,11 @@ platform's. Custom native screens and APIs go through the plugin bridge.
 
 ## Platform support
 
-| Platform                           | Engine                                   | Renderer            | Status      |
-| ---------------------------------- | ---------------------------------------- | ------------------- | ----------- |
-| Apple watchOS 9+                   | QuickJS (vendored, bundled scripts only) | SwiftUI             | ✅ v0.1     |
-| Wear OS 3+ (incl. Galaxy Watch 4+) | QuickJS (Rhino can be chosen)            | Compose for Wear OS | ✅ v0.1     |
-| Huawei Lite Wearable               | JS-native (HML)                          | —                   | 🗺 after 1.0 |
+| Platform                           | Engine                                  | Renderer            | Status       |
+| ---------------------------------- | --------------------------------------- | ------------------- | ------------ |
+| Apple watchOS 9+                   | QuickJS (vendored)                      | SwiftUI             | ✅ supported |
+| Wear OS 3+ (incl. Galaxy Watch 4+) | QuickJS (vendored; Rhino can be chosen) | Compose for Wear OS | ✅ supported |
+| Huawei Lite Wearable               | JS-native (HML)                         | —                   | 🗺 after 1.0  |
 
 Tizen Galaxy Watches are EOL and not supported.
 

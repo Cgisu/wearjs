@@ -180,6 +180,6 @@ defineApp({
 - **Logs.** A failed evaluation is logged with its message in debug builds only; a release build logs that it failed and in which file, and no `console` output.
 - **Threads.** Scripts run on one thread on each platform, so callbacks never run in parallel. A long synchronous loop delays every timer and every tap.
 - **Network.** Requests are subject to the network policy. A request fails after 30 seconds without an answer or data on each platform (on Wear OS, 30 second connect and read timeouts), and follows at most five redirects.
-- **Code.** The watchOS shell executes only the JavaScript bundled with the app. There is no path for downloading code.
+- **Code.** A release build of each shell runs only the JavaScript bundled with the app; a debug build launched by the development tools can also load a script from the development machine. No function of the shells downloads code, but both engines have `eval` and `Function`, which run text as script.
 
 The shells' and the CLI's code is the source for these limits; the vendor documentation for the platforms is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).

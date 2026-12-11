@@ -591,12 +591,14 @@ of the following hold.
      execution limits;
   2. a network policy — HTTPS only in release builds, a declared host allow
      list, applied to redirects as well;
-  3. a capability-gated bridge — a plugin's native handler exists only when
-     the app declares the capability;
+  3. a capability-gated bridge — a built-in plugin's native handler exists
+     only when the app enables its capability, a plugin package adds native
+     code only when the app enables it, and the app's own native handlers
+     can replace built-in ones;
   4. a secure-storage plugin backed by the platform keystore, and a
      generated privacy manifest;
-  5. development channels that are authenticated and compiled out of
-     release builds;
+  5. development channels compiled out of release builds, the Wear OS and
+     simulator channels with a per-start device token;
   6. bundled engines on patched upstream releases, with a dependency audit
      in CI;
   7. releases published with provenance, a security guide for app authors,
