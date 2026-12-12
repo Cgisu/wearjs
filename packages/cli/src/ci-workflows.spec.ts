@@ -14,6 +14,7 @@ interface Step {
   name?: string
   run?: string
   uses?: string
+  with?: Record<string, unknown>
   if?: unknown
   'continue-on-error'?: unknown
 }
@@ -122,6 +123,19 @@ describe('the workflows', () => {
     const check = workflow.jobs.check
     expectBinding(check)
     expectBinding(stepRunning(check, CURRENCY).step)
+  })
+
+  it('set up the Android SDK with packages the SDK repository serves', () => {
+    const setups = Object.values(workflows).flatMap(workflow =>
+      Object.values(workflow.jobs).flatMap(job =>
+        (job.steps ?? []).filter(step => step.uses?.startsWith('android-actions/setup-android@')),
+      ),
+    )
+    expect(setups.length).toBeGreaterThan(0)
+    for (const step of setups) {
+      const packages = String(step.with?.packages ?? '')
+      expect(packages.split(/\s+/)).toEqual(['platform-tools'])
+    }
   })
 
   it('publish after the whole CI and the online engine comparison, with provenance', () => {
