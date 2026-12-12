@@ -445,5 +445,8 @@ jobs:
             | jq -r '.devices | to_entries[] | select(.key | test("watchOS")) | .value[0].udid' \
             | head -n1)
           echo "Using watch simulator $UDID"
+          # A launch on a simulator that is still booting is refused with
+          # "Unknown application display identifier": boot it and wait first.
+          xcrun simctl bootstatus "$UDID" -b
           xcodebuild test -project CIWatch.xcodeproj -scheme CIWatch \
             -destination "platform=watchOS Simulator,id=$UDID"

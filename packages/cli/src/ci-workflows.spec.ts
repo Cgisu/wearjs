@@ -125,6 +125,21 @@ describe('the workflows', () => {
     expectBinding(stepRunning(check, CURRENCY).step)
   })
 
+  it('boot the watch simulator and wait for it before every xcodebuild test', () => {
+    const tests = Object.values(workflows).flatMap(workflow =>
+      Object.values(workflow.jobs).flatMap(job =>
+        (job.steps ?? []).filter(step => /\bxcodebuild test\b/.test(step.run ?? '')),
+      ),
+    )
+    expect(tests.length).toBeGreaterThan(0)
+    for (const step of tests) {
+      const run = step.run ?? ''
+      const boot = run.indexOf('xcrun simctl bootstatus "$UDID" -b')
+      expect(boot).toBeGreaterThan(-1)
+      expect(boot).toBeLessThan(run.indexOf('xcodebuild test'))
+    }
+  })
+
   it('set up the Android SDK with packages the SDK repository serves', () => {
     const setups = Object.values(workflows).flatMap(workflow =>
       Object.values(workflow.jobs).flatMap(job =>
