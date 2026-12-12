@@ -44,6 +44,9 @@ const simulatedDevtools = themeName => `
   window.__fireNavigated = url => navigated.slice().forEach(f => f(url))
   window.__fireTheme = name => window.__themeHandler && window.__themeHandler(name)
   window.__csp = []
+  window.__errors = []
+  window.addEventListener('error', event => window.__errors.push(String(event.message)))
+  window.addEventListener('unhandledrejection', event => window.__errors.push(String(event.reason)))
   document.addEventListener('securitypolicyviolation', event => window.__csp.push(event.violatedDirective + ' ' + (event.blockedURI || 'inline')))
 })()`
 

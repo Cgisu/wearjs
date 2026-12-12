@@ -69,8 +69,14 @@ await runSuite('Chrome extension panel', async suite => {
     const link = await panel.evaluate("document.querySelector('#wear-empty a')?.href ?? ''")
     if (!/\/docs\/guide\/developer-tools\.md/.test(link))
       throw new Error(`the empty state has no link to the guide: "${link}"`)
-    if ((await panel.evaluate("document.documentElement.getAttribute('data-scheme')")) !== 'dark')
-      throw new Error('the empty state does not follow the dark DevTools theme')
+    const scheme = await panel.evaluate("document.documentElement.getAttribute('data-scheme')")
+    if (scheme !== 'dark') {
+      const errors = await panel.evaluate('JSON.stringify(window.__errors)')
+      const csp = await panel.evaluate('JSON.stringify(window.__csp)')
+      throw new Error(
+        `the empty state does not follow the dark DevTools theme (data-scheme ${scheme}; errors ${errors}; refused by the policy ${csp})`,
+      )
+    }
     if ((await panel.evaluate("document.getElementById('wear-root').hidden")) !== true)
       throw new Error('the inspector is mounted without an app')
   })
