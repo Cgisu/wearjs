@@ -137,16 +137,35 @@ platform's. Custom native screens and APIs go through the plugin bridge.
 
 ## Packages
 
+### Libraries
+
+| Package                               | Description                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| [`@wearjs/core`](packages/core)       | Runtime: platform detection, plugin registry, native bridge                |
+| [`@wearjs/ui`](packages/ui)           | Glance DSL, app model and navigation, themes, render-tree schema v1        |
+| [`@wearjs/wearx`](packages/wearx)     | Global state: explicit, selector-based, computed values                    |
+| [`@wearjs/testing`](packages/testing) | Scenarios that drive an app on Node, in a test runner, or with `wear test` |
+
+### Command line
+
+| Package                               | Description                                                             |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| [`@wearjs/cli`](packages/cli)         | `wear` command: init, add, sync, dev, build, run, devices, open, doctor |
+| [`create-wear`](packages/create-wear) | `npm create wear` makes a new project                                   |
+
+### Developer tools
+
+| Tool                                           | Description                                                                        | Distributed as                       |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------ |
+| [`@wearjs/devtools`](packages/devtools)        | Inspector for a running app: tree, state, navigation, bridge, console, performance | npm package, used by the hosts below |
+| [`@wearjs/preview`](packages/preview)          | Browser preview of the render tree for development and docs                        | npm package                          |
+| [Chrome extension](packages/chrome-extension)  | The inspector as a panel in the browser's DevTools                                 | Unpacked extension, not on npm       |
+| [VS Code extension](packages/vscode-extension) | CLI commands, devices, preview, and inspector in the editor                        | `.vsix` file, not on npm             |
+
+### Plugins
+
 | Package                                                            | Description                                                                                   |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| [`@wearjs/core`](packages/core)                                    | Runtime: platform detection, plugin registry, native bridge                                   |
-| [`@wearjs/ui`](packages/ui)                                        | Glance DSL, reactive store, render-tree schema v1                                             |
-| [`@wearjs/wearx`](packages/wearx)                                  | Global state: explicit, selector-based, computed values                                       |
-| [`@wearjs/cli`](packages/cli)                                      | `wear` command: init, add, sync, dev, build, run, devices, open, doctor                       |
-| [`@wearjs/preview`](packages/preview)                              | Browser preview of the render tree for development and docs                                   |
-| [`@wearjs/devtools`](packages/devtools)                            | Inspector for a running app: tree, state, navigation, bridge, console, performance            |
-| [Chrome extension](packages/chrome-extension)                      | The inspector as a panel in the browser's DevTools                                            |
-| [VS Code extension](packages/vscode-extension)                     | CLI commands, devices, preview, and inspector in the editor                                   |
 | [`@wearjs/plugin-haptics`](packages/plugins/haptics)               | Semantic haptics (WKHapticType / VibrationEffect)                                             |
 | [`@wearjs/plugin-storage`](packages/plugins/storage)               | Key-value storage (UserDefaults / SharedPreferences)                                          |
 | [`@wearjs/plugin-secure-storage`](packages/plugins/secure-storage) | Secrets in the platform keystore (Keychain / Android Keystore)                                |
