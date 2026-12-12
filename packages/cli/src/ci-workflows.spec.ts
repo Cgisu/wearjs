@@ -64,19 +64,13 @@ const expectBinding = (item: Step | Job): void => {
 const CURRENCY = 'node packages/cli/scripts/engine-currency.mjs'
 
 describe('the workflows', () => {
-  it('are the CI, the weekly engine comparison, the engine build on two hosts and the release', () => {
-    expect(Object.keys(workflows)).toEqual([
-      'ci.yml',
-      'engine-currency.yml',
-      'engine-hosts.yml',
-      'release.yml',
-    ])
+  it('are the CI, the weekly engine comparison and the release', () => {
+    expect(Object.keys(workflows)).toEqual(['ci.yml', 'engine-currency.yml', 'release.yml'])
   })
 
   it('grant read access to the contents at the top, and nothing at the top of the release', () => {
     expect(workflows['ci.yml'].permissions).toEqual({ contents: 'read' })
     expect(workflows['engine-currency.yml'].permissions).toEqual({ contents: 'read' })
-    expect(workflows['engine-hosts.yml'].permissions).toEqual({ contents: 'read' })
     expect(workflows['release.yml'].permissions).toEqual({})
   })
 
@@ -146,18 +140,17 @@ describe('the workflows', () => {
     }
   })
 
-  it('build the engine on two hosts by hand only, without a token and without publishing', () => {
-    const workflow = workflows['engine-hosts.yml']
-    expect(Object.keys(workflow.on)).toEqual(['workflow_dispatch'])
-    const steps = Object.values(workflow.jobs).flatMap(job => job.steps ?? [])
-    expect(steps.some(step => /\bpublish\b|NPM_TOKEN|NODE_AUTH_TOKEN/.test(step.run ?? ''))).toBe(
-      false,
+  it('rebuild the Wear OS engine with the Linux and the macOS build of the NDK', () => {
+    const job = workflows['ci.yml'].jobs['wearos-engine'] as Job & {
+      strategy?: { matrix?: { os?: string[] } }
+    }
+    expect(job.strategy?.matrix?.os).toEqual(['ubuntu-latest', 'macos-26'])
+    expectBinding(
+      stepRunning(
+        job,
+        'node packages/cli/scripts/build-wearos-engine.mjs --check --out "$RUNNER_TEMP/wearos-engine"',
+      ).step,
     )
-    expect(
-      steps.some(
-        step => step.uses?.startsWith('actions/setup-node@') && step.with?.['registry-url'],
-      ),
-    ).toBe(false)
   })
 
   it('set up the Android SDK with packages the SDK repository serves', () => {

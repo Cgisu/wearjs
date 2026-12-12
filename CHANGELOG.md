@@ -1017,8 +1017,9 @@ match)` through the render it was sent for, taken from `events.jsonl` when
   with `provenance.json` (SHA-256 checksum, NDK 30.0.16248370, flags,
   script version and a hash of the sources for each build).
   `scripts/build-wearos-engine.mjs` builds them without build paths, stripped,
-  with 16 KB aligned segments; a rebuild with the same NDK on the same host
-  gives the same bytes, and a CI job compares a rebuild with the checksums. A QuickJS project gets
+  with 16 KB aligned segments and a build id that is the SHA-1 of the
+  stripped file; a rebuild with the same NDK gives the same bytes on a Linux
+  and a macOS host, and a CI job compares a rebuild on each with the checksums. A QuickJS project gets
   the libraries as `app/src/main/jniLibs/<abi>/libwearjs.so`, has no CMake
   and no `externalNativeBuild`, and builds without the NDK; `wear build` and
   `wear run` stop when a library is not the recorded one. One library

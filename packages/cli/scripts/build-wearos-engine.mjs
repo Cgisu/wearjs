@@ -1,4 +1,4 @@
-/* global process, console */
+/* global process, console, Buffer */
 // Builds libwearjs.so, the QuickJS engine of a Wear OS shell, for each ABI
 // from the vendored QuickJS, the shim of the watchOS shell and the JNI layer,
 // with the pinned NDK and fixed flags. The CLI ships the result in
@@ -24,7 +24,10 @@
 // Bump SCRIPT_VERSION with any change of this script that can change the
 // output. The build is deterministic: sources are read by relative path (the
 // working directory is packages/cli), -ffile-prefix-map removes the checkout's
-// path, the library is stripped, and its build id is a hash of its contents.
+// path, and the library is stripped. Its build id is the SHA-1 of the stripped
+// file with the id's 20 bytes at zero, written after the strip: an id that the
+// linker computes covers the .comment section, which names the build of the
+// compiler for each host and which the strip removes.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
@@ -33,7 +36,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const SCRIPT_VERSION = 1
+export const SCRIPT_VERSION = 2
 export const NDK_VERSION = '30.0.16248370'
 export const API_LEVEL = 30
 export const LIBRARY = 'libwearjs.so'
@@ -78,6 +81,28 @@ export const sourceFiles = () => {
 }
 
 const sha256 = content => createHash('sha256').update(content).digest('hex')
+
+/** The GNU build id note of a little-endian ELF file: name size 4, id size 20, NT_GNU_BUILD_ID, "GNU". */
+const BUILD_ID_NOTE = Buffer.from('04000000' + '14000000' + '03000000' + '474e5500', 'hex')
+const EMPTY_ID = Buffer.alloc(20)
+
+/**
+ * Writes the build id into a library linked with an id of 20 zero bytes: the
+ * SHA-1 of the file as it is, id at zero. Returns the file with the id.
+ */
+export const stampBuildId = bytes => {
+  const empty = Buffer.concat([BUILD_ID_NOTE, EMPTY_ID])
+  const at = bytes.indexOf(empty)
+  if (at < 0 || bytes.indexOf(empty, at + 1) >= 0) {
+    throw new Error('The library has no single empty GNU build id note.')
+  }
+  const stamped = Buffer.from(bytes)
+  createHash('sha1')
+    .update(bytes)
+    .digest()
+    .copy(stamped, at + BUILD_ID_NOTE.length)
+  return stamped
+}
 
 /** One hash over the exact files that go in: each path with the hash of its bytes. */
 export const sourceHash = () =>
@@ -136,7 +161,7 @@ export const flagsFor = abi => {
       '-shared',
       '-nostdlib++',
       `-Wl,-soname,${LIBRARY}`,
-      '-Wl,--build-id=sha1',
+      `-Wl,--build-id=0x${EMPTY_ID.toString('hex')}`,
       '-Wl,--gc-sections',
       '-Wl,--exclude-libs,ALL',
       '-Wl,--no-undefined',
@@ -218,6 +243,7 @@ const buildAbi = (abi, ndk, outDir) => {
       { cwd: cli, stdio: 'inherit', env: { ...process.env, TMPDIR: objects, ZERO_AR_DATE: '1' } },
     )
     execFileSync(path.join(bin, 'llvm-strip'), [...flags.strip, library], { stdio: 'inherit' })
+    fs.writeFileSync(library, stampBuildId(fs.readFileSync(library)))
   } finally {
     fs.rmSync(objects, { recursive: true, force: true })
   }

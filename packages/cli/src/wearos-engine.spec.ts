@@ -186,6 +186,28 @@ describe('the prebuilt Wear OS engine', () => {
     }
   })
 
+  it('carries a build id that is the SHA-1 of the stripped file, so the build host does not change it', () => {
+    // name size 4, id size 20, NT_GNU_BUILD_ID, "GNU"
+    const note = Buffer.from('04000000140000000300000047' + '4e5500', 'hex')
+    for (const abi of ABIS) {
+      const file = library(abi)
+      const at = file.indexOf(note)
+      expect([abi, at]).not.toEqual([abi, -1])
+      expect([abi, file.indexOf(note, at + 1)]).toEqual([abi, -1])
+      const id = file.subarray(at + note.length, at + note.length + 20)
+      const empty = Buffer.from(file)
+      empty.fill(0, at + note.length, at + note.length + 20)
+      expect([abi, id.toString('hex')]).toEqual([
+        abi,
+        createHash('sha1').update(empty).digest('hex'),
+      ])
+    }
+    // The linker writes an empty id; the script writes the hash after the strip.
+    for (const abi of ABIS) {
+      expect(provenance().flags[abi].link).toContain(`-Wl,--build-id=0x${'00'.repeat(20)}`)
+    }
+  })
+
   it('reads the engine memory in the one library for every variant, and only a measure build calls it', () => {
     // The reading is compiled in (WEAR_MEASURE is a flag of every ABI) ...
     for (const abi of ABIS) {

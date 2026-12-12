@@ -1,6 +1,6 @@
 {
   "script": "packages/cli/scripts/build-wearos-engine.mjs",
-  "scriptVersion": 1,
+  "scriptVersion": 2,
   "ndk": "30.0.16248370",
   "apiLevel": 30,
   "quickjs": "2026-06-04",
@@ -64,7 +64,7 @@
         "-shared",
         "-nostdlib++",
         "-Wl,-soname,libwearjs.so",
-        "-Wl,--build-id=sha1",
+        "-Wl,--build-id=0x0000000000000000000000000000000000000000",
         "-Wl,--gc-sections",
         "-Wl,--exclude-libs,ALL",
         "-Wl,--no-undefined",
@@ -114,7 +114,7 @@
         "-shared",
         "-nostdlib++",
         "-Wl,-soname,libwearjs.so",
-        "-Wl,--build-id=sha1",
+        "-Wl,--build-id=0x0000000000000000000000000000000000000000",
         "-Wl,--gc-sections",
         "-Wl,--exclude-libs,ALL",
         "-Wl,--no-undefined",
@@ -162,7 +162,7 @@
         "-shared",
         "-nostdlib++",
         "-Wl,-soname,libwearjs.so",
-        "-Wl,--build-id=sha1",
+        "-Wl,--build-id=0x0000000000000000000000000000000000000000",
         "-Wl,--gc-sections",
         "-Wl,--exclude-libs,ALL",
         "-Wl,--no-undefined",
@@ -183,17 +183,17 @@
     "arm64-v8a": {
       "file": "arm64-v8a/libwearjs.so",
       "bytes": 684744,
-      "sha256": "29ea09db316c2b364463beaf88cb72c568666f5e4c8aaeefe077bda801c384f3"
+      "sha256": "5cecbfe379e60d7653821f4eb479b98ac33e7449590abd90185bd7de28e0eb6d"
     },
     "armeabi-v7a": {
       "file": "armeabi-v7a/libwearjs.so",
       "bytes": 488508,
-      "sha256": "d4be5e8e36aeed163311d5bcfdaf0edd51dc3b8530f67f8a158b04eb32c50e30"
+      "sha256": "17a59e45913789af0b64a9660fa116219caadc4b8cb6be7b7d1f26e700acfba3"
     },
     "x86_64": {
       "file": "x86_64/libwearjs.so",
       "bytes": 700000,
-      "sha256": "2c5c0feb1cd03e9677dcf410f15d886e51b2c6c9ae36dcb3a07bb49c27438b1e"
+      "sha256": "2ca4dd962e3d9fe708b34183757647edf9ef0d79df51c7784c0807a77a1c8cdb"
     }
   }
 }
