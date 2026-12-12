@@ -8,7 +8,8 @@
 // Usage: node packages/cli/scripts/build-wearos-engine.mjs [options]
 //   (none)           build into assets/wearos-engine and write provenance.json
 //   --check          build into a scratch folder and fail when a checksum
-//                    differs from provenance.json (rebuild reproducibility)
+//                    differs from provenance.json (rebuild reproducibility);
+//                    with --out, build into that folder and keep it
 //   --print-plan     print the plan (versions, flags, source hash) as JSON;
 //                    needs no NDK
 //   --out <dir>      the output folder (default assets/wearos-engine)
@@ -239,9 +240,11 @@ const main = () => {
   const check = has('check')
   const provenanceFile = path.join(cli, 'assets/wearos-engine/provenance.json')
   const ndk = findNdk(flag('ndk'))
-  const outDir = check
-    ? fs.mkdtempSync(path.join(os.tmpdir(), 'wearjs-engine-out-'))
-    : path.resolve(flag('out') ?? path.join(cli, 'assets/wearos-engine'))
+  const keep = flag('out') !== undefined
+  const outDir =
+    check && !keep
+      ? fs.mkdtempSync(path.join(os.tmpdir(), 'wearjs-engine-out-'))
+      : path.resolve(flag('out') ?? path.join(cli, 'assets/wearos-engine'))
   try {
     const libraries = {}
     for (const abi of Object.keys(ABIS)) libraries[abi] = buildAbi(abi, ndk, outDir)
@@ -274,7 +277,7 @@ const main = () => {
       console.log(`${abi} ${built.bytes} bytes ${built.sha256}`)
     }
   } finally {
-    if (check) fs.rmSync(outDir, { recursive: true, force: true })
+    if (check && !keep) fs.rmSync(outDir, { recursive: true, force: true })
   }
 }
 

@@ -140,11 +140,12 @@ jobs:
     # from the vendored QuickJS, the shim and the JNI layer with the pinned
     # NDK. This job installs that NDK, rebuilds the libraries and fails when a
     # SHA-256 checksum differs from provenance.json. The libraries in the
-    # repository were built with the macOS build of the NDK; this job builds
-    # them with the Linux one, so a difference may come from the host as well
-    # as from the sources. The unit tests check the rest without an NDK:
-    # the source hash, the flags, the 16 KB segment alignment.
-    runs-on: ubuntu-latest
+    # repository were built with the macOS build of the NDK, and the Linux
+    # build of the same NDK version gives other bytes, so the job runs on
+    # macOS. When the check fails, the rebuilt libraries are kept as an
+    # artifact. The unit tests check the rest without an NDK: the source
+    # hash, the flags, the 16 KB segment alignment.
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -168,7 +169,15 @@ jobs:
         run: sdkmanager "ndk;30.0.16248370"
 
       - name: Rebuild the libraries and compare them with provenance.json
-        run: node packages/cli/scripts/build-wearos-engine.mjs --check
+        run: node packages/cli/scripts/build-wearos-engine.mjs --check --out "$RUNNER_TEMP/wearos-engine"
+
+      - name: Keep the rebuilt libraries
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wearos-engine-rebuilt
+          path: ${{ runner.temp }}/wearos-engine
+          if-no-files-found: ignore
 
   wearos-shell:
     # The generated Wear OS project must pass its native render-tree parser
