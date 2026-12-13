@@ -14,9 +14,9 @@ design, so it runs on the most constrained engine we target.
   run the same demo app end to end, including the full interaction
   round-trip (tap → handler → state → navigate → back).
 
-The tag exists, but its npm publish did not complete, so nothing is on the
-registry yet. The first published version will be `0.2.0-alpha.1`, under
-the npm tag `next`.
+The tag exists, but its npm publish did not complete, so nothing of it
+reached the registry. The first published version is `0.2.0-alpha.1`
+(2026-12-13), under the npm tag `next`.
 
 ## v0.2 — maturing the authoring surface (current)
 
@@ -118,16 +118,16 @@ at app and screen level (below).
   wrist-down run on an Apple Watch and on a Wear OS watch; and whether the
   watchOS timeline can show a render older than the latest.
 
-### Remaining — the path to publishing
+### Remaining — the path to going public
 
 What remains before going
 public is the correctness of what exists, then the developer experience
 around it. In order:
 
-0. **Release hardening** — what must be true before anything is published.
+0. **Release hardening** — what must be true before the repository goes public.
    - _A green baseline._ Lint, formatting, type-tests, and unit tests pass
-     on `main`, and every CI lane passes on hosted runners — the two
-     on-device interaction lanes have not run there yet.
+     on `main`, and every CI lane passes on hosted runners, the two
+     on-device interaction lanes included.
    - _Store-ready generated projects._ In place: Wear OS projects target
      API 36, above the API 35 that Google Play has required for Wear OS
      apps since 2026-08-31
