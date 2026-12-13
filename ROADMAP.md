@@ -179,22 +179,21 @@ around it. In order:
      [`examples/workouts`](examples/workouts). A test executes its
      examples, runs the example through the bundle pipeline, and checks
      its links, commands, flags, configuration keys, and quoted messages
-     against the code. Remaining: the install steps need the packages on
-     npm, and the documentation site still carries the earlier guide.
-   - _A publish pipeline that works._ The alpha tag's publish run failed.
-     In place: the release workflow runs every CI job on the tagged commit
-     and publishes only when all of them pass, and it checks that the tag
-     names every package's version; a prerelease publishes under the
-     dist-tag of its label (`alpha`, `beta`, `rc` or `next`), never
-     `latest`, and any other prerelease fails. Remaining before the next
-     tag: the npm organization for the scope exists; each package's first
-     publish is done by hand, because
-     [trusted publishing](https://docs.npmjs.com/trusted-publishers) can
-     only be configured for a package that already exists, and later
-     releases move to it. Provenance needs a public source repository
-     ([npm docs](https://docs.npmjs.com/generating-provenance-statements)),
-     so the repository goes public before the release tag is pushed. Every
-     package ships a README and a license file.
+     against the code. Remaining: the documentation site still carries the
+     earlier guide.
+   - _A publish pipeline that works._ In place: the release workflow runs
+     every CI job on the tagged commit and publishes only when all of them
+     pass, and it checks that the tag names every package's version. A
+     prerelease publishes under `next` and is tagged with its label
+     (`alpha`, `beta` or `rc`); while no version without a prerelease part
+     exists, npm's `latest` follows the newest prerelease. `0.2.0-alpha.1`
+     was published this way, and a project made from the published packages
+     has run on a Wear OS emulator and on a watchOS simulator. Every package
+     ships a README and a license file. Remaining:
+     [trusted publishing](https://docs.npmjs.com/trusted-publishers) in
+     place of the access token, now that the packages exist, and provenance,
+     which needs a public source repository
+     ([npm docs](https://docs.npmjs.com/generating-provenance-statements)).
 1. **Dev loop** — in place: the developer-tools protocol and the runtime
    hook that emits it (`@wearjs/core/devtools`, development bundles via
    `--dev`), the browser preview renderer (`@wearjs/preview`), and
@@ -285,9 +284,8 @@ around it. In order:
 7. **create-wear → publish** — in place: a TypeScript app entry
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`
-   with scripts, `tsconfig.json`, the starter app). Remaining: publish the
-   matured alpha, after which `npm create wear@next` works, and go
-   public.
+   with scripts, `tsconfig.json`, the starter app). It is on npm, and
+   `npm create wear@next` runs it. Remaining: go public.
 
 ## Later in 0.x — remaining framework surface
 
@@ -680,8 +678,8 @@ engine sandbox in release hardening.
   watchOS (`xcodebuild test`), plus decoder unit tests on both: JVM parser
   tests on Wear OS and XCTest decoder tests on watchOS, written against the
   same payloads (the Swift ones also run on macOS without a simulator). CI
-  lanes exist for all of them; the interaction lanes are awaiting their
-  first hosted run (the watchOS one also runs the decoder tests).
+  lanes run all of them on hosted runners (the watchOS interaction lane also
+  runs the decoder tests).
 - **Renderer visual parity**: mostly paid — the renderers now share one
   brand design system (green accent, metric stat tile with large value +
   unit, progress ring with a centered label, consistent spacing and type).

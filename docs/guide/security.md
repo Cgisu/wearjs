@@ -222,7 +222,7 @@ The CLI vendors the QuickJS release named in `packages/cli/assets/quickjs/VERSIO
 
 ## How the packages are released
 
-The release workflow publishes the packages with `pnpm publish --provenance` and grants the job `id-token: write`, which npm needs to sign the provenance statement. The workflow's own comment notes that provenance needs a public source repository. The repository is private and nothing is published to npm yet, so no release carries provenance so far.
+The release workflow publishes the packages with `pnpm publish --provenance` and grants the job `id-token: write`, which npm needs to sign the provenance statement. npm records provenance for a public source repository. The repository is private, so `0.2.0-alpha.1` carries no provenance, and no release does until the repository is public.
 
 ## Reporting a vulnerability
 
