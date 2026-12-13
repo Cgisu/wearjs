@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The release workflow moves npm's `latest` to each new prerelease while no
+  version without a prerelease part exists (`scripts/latest-tag.mjs`). npm
+  pointed `latest` at `0.2.0-alpha.1`, the first version of each package, and
+  an install without a tag would have kept that version.
+
 ## [0.2.0-alpha.1] - 2026-12-13
 
 ### Breaking

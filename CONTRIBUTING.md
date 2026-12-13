@@ -62,9 +62,11 @@ Packages version together. Publishing runs in GitHub Actions on `v*` tags
 secret). The release workflow first runs every job of the CI workflow on the
 tagged commit and publishes only when all of them pass. Before publishing,
 `node scripts/release-tag.mjs <tag>` checks that every publishable package's
-version is the tag without its `v` and derives the npm dist-tag: `latest`
-for a version without a prerelease part (`v1.2.0`), and the label for a
-prerelease, which must be `alpha`, `beta`, `rc` or `next`, optionally
-followed by a number (`v0.2.0-alpha.1` publishes under `alpha`). Any other
-tag fails the release. Update CHANGELOG.md (Keep a Changelog) with every
+version is the tag without its `v` and derives the npm dist-tags: `latest`
+for a version without a prerelease part (`v1.2.0`), and `next` for a
+prerelease, with its label as a second tag. The label must be `alpha`,
+`beta`, `rc` or `next`, optionally followed by a number (`v0.2.0-alpha.1`
+publishes under `next` and is tagged `alpha`). Any other tag fails the
+release. While no version without a prerelease part exists, `latest` follows
+the newest prerelease (`scripts/latest-tag.mjs`). Update CHANGELOG.md (Keep a Changelog) with every
 release.

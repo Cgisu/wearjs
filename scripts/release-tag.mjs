@@ -10,8 +10,9 @@
 // prerelease publishes under `next`, the newest version before a release,
 // and its label is added as a second dist-tag (`alpha`, `beta`, `rc`): the
 // label is one of PRERELEASE_TAGS, optionally followed by a number (`-alpha`,
-// `-alpha.1`). Anything else fails, so a prerelease never becomes `latest`
-// and a dist-tag is never a number or a version.
+// `-alpha.1`). Anything else fails, so a dist-tag is never a number or a
+// version. `latest-tag.mjs` decides after the publish whether `latest`
+// moves to a prerelease.
 //
 // Prints the dist-tag. Under GitHub Actions it also writes `dist-tag=<tag>`,
 // `stage-tag=<label>` (empty for a release and for `-next`), `version=` and

@@ -192,6 +192,10 @@ describe('the workflows', () => {
     expect(publishing[0].step.run).toContain('--tag "$DIST_TAG"')
     // The stage tag goes on the published version, after the publish.
     expect((publish.steps ?? []).indexOf(stage[0])).toBeGreaterThan(publishing[0].index)
+    // `latest` moves only after the publish, and only through the script that keeps a release there.
+    const latest = stepRunning(publish, 'node scripts/latest-tag.mjs "$VERSION" $PACKAGES')
+    expect(latest.index).toBeGreaterThan(publishing[0].index)
+    expect((publish.steps ?? []).filter(step => /\blatest$/m.test(step.run ?? ''))).toEqual([])
     // The online comparison, not the records alone.
     expect((publish.steps ?? []).some(step => /--offline/.test(step.run ?? ''))).toBe(false)
   })
