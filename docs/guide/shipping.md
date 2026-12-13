@@ -86,7 +86,7 @@ Keep the key outside source control. Google Play signs the apps it distributes w
 
 The generated project contains the entitlements, permissions, background modes, and services that each capability needs. The store answers that match them are the developer's: what the app reads, where the data goes, and why a background mode or a foreground service is needed. The tables below say, for each capability that is on, what the generated project declares and what to declare or justify in the store. They follow the vendor pages linked in each part; a store's rules change, so read the linked page before a submission.
 
-`wear doctor` raises a note for each kind of declaration that the configuration calls for. It reads the capabilities in `wear.config.json`, whether or not `platforms/` exists yet ([the configuration review](security.md#the-configuration-review-in-wear-doctor)):
+`wear doctor` raises a note for each kind of declaration that the configuration calls for. It reads the capabilities in `wear.config.json`. In a project with one platform the notes cover that platform's store; before the first `wear add` they cover each store ([the configuration review](security.md#the-configuration-review-in-wear-doctor)):
 
 | Finding id                    | Kind                                                     | Capabilities                                                    |
 | ----------------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |

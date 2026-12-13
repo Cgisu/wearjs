@@ -416,7 +416,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
   }
 
   // What each store asks the developer to declare for the capabilities that are on.
-  findings.push(...reviewStoreDeclarations(config, resolved))
+  findings.push(...reviewStoreDeclarations(config, resolved, platforms))
   if (resolved.health) {
     if (platforms.watchos && config.watchos?.teamId === undefined) {
       add(

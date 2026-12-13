@@ -45,8 +45,13 @@ const config = (watchos: WearConfig['watchos'] = {}): WearConfig => ({
   watchos,
 })
 
-const ids = (on: string[], watchos?: WearConfig['watchos']): string[] =>
-  reviewStoreDeclarations(config(watchos), Object.fromEntries(on.map(key => [key, true]))).map(
+const EACH = { watchos: true, wearos: true }
+const WATCHOS = { watchos: true, wearos: false }
+const WEAROS = { watchos: false, wearos: true }
+const NONE = { watchos: false, wearos: false }
+
+const ids = (on: string[], platforms = EACH): string[] =>
+  reviewStoreDeclarations(config(), Object.fromEntries(on.map(key => [key, true])), platforms).map(
     finding => finding.id,
   )
 
@@ -168,6 +173,7 @@ describe('reviewStoreDeclarations', () => {
     const findings = reviewStoreDeclarations(
       config({ sessionType: 'mindfulness' }),
       Object.fromEntries(all.map(key => [key, true])),
+      EACH,
     )
     for (const finding of findings) {
       expect(finding.level).toBe('note')
@@ -178,11 +184,11 @@ describe('reviewStoreDeclarations', () => {
   })
 
   it('names the capabilities, the strings, the modes and the types of the project', () => {
-    const findings = reviewStoreDeclarations(config({ sessionType: 'mindfulness' }), {
-      health: true,
-      location: true,
-      sessions: true,
-    })
+    const findings = reviewStoreDeclarations(
+      config({ sessionType: 'mindfulness' }),
+      { health: true, location: true, sessions: true },
+      EACH,
+    )
     const get = (id: string) => findings.find(finding => finding.id === id)
     expect(get('store-usage-strings')?.message).toBe(
       "capabilities.health and capabilities.location are on: the watch app's Info.plist has the purpose strings watchos.healthShareUsageDescription, watchos.healthUpdateUsageDescription and watchos.locationUsageDescription, which the permission prompts show and App Review compares with what the app does.",
@@ -203,7 +209,7 @@ describe('reviewStoreDeclarations', () => {
 
   it('adds the audio mode with health when the project can play haptics or audio', () => {
     const message = (resolved: Record<string, boolean>) =>
-      reviewStoreDeclarations(config(), resolved).find(f => f.id === 'store-background-modes')
+      reviewStoreDeclarations(config(), resolved, EACH).find(f => f.id === 'store-background-modes')
         ?.message
     const reason =
       ' The mode audio is declared because a workout session that plays audio or gives haptic feedback needs it.'
@@ -218,14 +224,85 @@ describe('reviewStoreDeclarations', () => {
   })
 
   it('does not name the session type before the configuration sets it, and leaves the text of sessions out of a health-only fix', () => {
-    const findings = reviewStoreDeclarations(config(), { sessions: true })
+    const findings = reviewStoreDeclarations(config(), { sessions: true }, EACH)
     expect(findings.find(f => f.id === 'store-background-modes')?.message).toContain(
       'the session type of watchos.sessionType',
     )
-    const health = reviewStoreDeclarations(config(), { health: true })
+    const health = reviewStoreDeclarations(config(), { health: true }, EACH)
     expect(health.find(f => f.id === 'store-foreground-services')?.fix).not.toContain(
       'sessionDescription',
     )
+  })
+
+  it('covers the stores of the platforms the project has, and each store before it has one', () => {
+    const all = BUILTIN_CAPABILITIES.map(capability => capability.key)
+    expect(ids(all, NONE)).toEqual(ids(all))
+    expect(ids(all, WATCHOS)).toEqual([
+      'store-usage-strings',
+      'store-background-modes',
+      'health-store-declarations',
+      'location-store-declarations',
+      'store-data-declarations',
+    ])
+    expect(ids(all, WEAROS)).toEqual([
+      'store-foreground-services',
+      'health-store-declarations',
+      'location-store-declarations',
+      'store-data-declarations',
+    ])
+  })
+
+  it("names one platform's declarations and forms in a project with that platform only", () => {
+    const texts = (platforms: typeof EACH) =>
+      reviewStoreDeclarations(
+        config({ sessionType: 'mindfulness' }),
+        Object.fromEntries(BUILTIN_CAPABILITIES.map(capability => [capability.key, true])),
+        platforms,
+      ).map(({ id, message, fix }) => [id, `${message} ${fix}`] as const)
+    for (const [id, text] of texts(WEAROS)) {
+      expect([
+        id,
+        /watchos\.|HealthKit|iCloud|App Privacy|App Review|App Store/.exec(text),
+      ]).toEqual([id, null])
+    }
+    for (const [id, text] of texts(WATCHOS)) {
+      expect([id, /wearos\.|Wear OS|Health Services|Data safety|Play Console/.exec(text)]).toEqual([
+        id,
+        null,
+      ])
+    }
+
+    const get = (platforms: typeof EACH, id: string) => {
+      const finding = reviewStoreDeclarations(
+        config(),
+        { health: true, location: true },
+        platforms,
+      ).find(f => f.id === id)
+      return [finding?.message, finding?.fix.replace(/ \(see .*\)\.$/, '.')]
+    }
+    expect(get(EACH, 'health-store-declarations')).toEqual([
+      'capabilities.health is on: the watch app has the HealthKit entitlement, and the Wear OS app reads heart rate, steps and energy with Health Services.',
+      'Choose the category in the health apps declaration in Play Console, keep HealthKit data out of advertising and iCloud, and link a privacy policy that says what is read and where it goes.',
+    ])
+    expect(get(WEAROS, 'health-store-declarations')).toEqual([
+      'capabilities.health is on: the Wear OS app reads heart rate, steps and energy with Health Services.',
+      'Choose the category in the health apps declaration in Play Console, and link a privacy policy that says what is read and where it goes.',
+    ])
+    expect(get(WATCHOS, 'health-store-declarations')).toEqual([
+      'capabilities.health is on: the watch app has the HealthKit entitlement.',
+      'Keep HealthKit data out of advertising and iCloud, and link a privacy policy that says what is read and where it goes.',
+    ])
+    expect(get(EACH, 'location-store-declarations')[1]).toBe(
+      'Say in watchos.locationUsageDescription why the position is read, answer the location questions of App Privacy and the Data safety form if the position leaves the watch, and check the Play Console declaration for fine location.',
+    )
+    expect(get(WEAROS, 'location-store-declarations')).toEqual([
+      'capabilities.location is on: the Wear OS app asks for fine and coarse location without background location.',
+      'Answer the location questions of the Data safety form if the position leaves the watch, and check the Play Console declaration for fine location.',
+    ])
+    expect(get(WEAROS, 'store-data-declarations')).toEqual([
+      'capabilities.health and capabilities.location are on: the app handles health and fitness data and the position, which the Data safety form asks about when it leaves the watch.',
+      'Answer the Data safety form in Play Console for what the app sends to a server, including what the libraries it includes send.',
+    ])
   })
 
   it('is described by the guide: its heading and the table of finding ids', () => {

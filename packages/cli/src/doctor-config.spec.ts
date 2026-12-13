@@ -202,6 +202,18 @@ describe('reviewConfig', () => {
       })
       expect(ids(signed)).toEqual(HEALTH_NOTES)
       expect(ids(review({ config: { capabilities: { health: false } } }))).toEqual([])
+      // A project without watchOS: nothing about the HealthKit side.
+      const wearosOnly = review({
+        config: on,
+        dependencies: ['@wearjs/plugin-health'],
+        platforms: { watchos: false, wearos: true },
+      })
+      expect(ids(wearosOnly)).toEqual([
+        'store-foreground-services',
+        'health-store-declarations',
+        'store-data-declarations',
+      ])
+      expect(JSON.stringify(wearosOnly)).not.toMatch(/HealthKit|App Privacy|watchos/)
     })
 
     it('notes the companion iPhone app when phone-link is on for watchOS', () => {

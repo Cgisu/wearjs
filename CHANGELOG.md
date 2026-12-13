@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as before, and writes nothing. A text that is present is checked in every
   project. `create-wear` turns on a plugin whose missing keys are all under
   `watchos` when the chosen watches do not include watchOS.
+- The notes of `wear doctor` about store declarations cover the platforms the
+  project has. A project with Wear OS only gets no note about HealthKit, App
+  Privacy or watchOS background modes, and one with watchOS only gets none
+  about Play Console. Before the first `wear add` they cover each store, as
+  before.
 - The release workflow moves npm's `latest` to each new prerelease while no
   version without a prerelease part exists (`scripts/latest-tag.mjs`). npm
   pointed `latest` at `0.2.0-alpha.1`, the first version of each package, and

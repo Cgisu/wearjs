@@ -64,6 +64,14 @@ const list = (items: readonly string[]): string =>
     ? items.join('')
     : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 
+/** Clauses as one sentence part: `a`, `a, and b`, `a, b, and c`. */
+const clauses = (items: readonly string[]): string =>
+  items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`
+
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
 /** `capabilities.a is on` or `capabilities.a and capabilities.b are on`. */
 const areOn = (keys: readonly string[]): string =>
   `${list(keys.map(key => `capabilities.${key}`))} ${keys.length === 1 ? 'is' : 'are'} on`
@@ -79,20 +87,30 @@ const present = <T>(
  * `store-background-modes`, `store-foreground-services`,
  * `health-store-declarations`, `location-store-declarations` and
  * `store-data-declarations`. A capability that adds nothing a store asks about
- * raises none. They depend on the configuration only, not on which platform
- * folders exist.
+ * raises none.
+ *
+ * `platforms` says which platform projects exist. In a project with one of
+ * them, the notes cover that platform's store only. Before the first
+ * `wear add`, they cover each platform.
  */
 export function reviewStoreDeclarations(
   config: WearConfig,
   resolved: Partial<Record<string, boolean>>,
+  platforms: { readonly watchos: boolean; readonly wearos: boolean },
 ): Finding[] {
+  const watchos = platforms.watchos || !platforms.wearos
+  const wearos = platforms.wearos || !platforms.watchos
+  /** The items whose platform the notes cover. */
+  const covered = (items: readonly (readonly [boolean, string])[]): string[] =>
+    items.filter(([on]) => on).map(([, text]) => text)
+
   const findings: Finding[] = []
   const add = (id: string, message: string, fix: string, path: ConfigKeyPath): void => {
     findings.push({ id, level: 'note', message, fix, path })
   }
 
   const prompts = present(PURPOSE_STRING_KEYS, resolved)
-  if (prompts.length > 0) {
+  if (watchos && prompts.length > 0) {
     const keys = prompts.flatMap(key => PURPOSE_STRING_KEYS[key] ?? [])
     add(
       'store-usage-strings',
@@ -103,7 +121,7 @@ export function reviewStoreDeclarations(
   }
 
   const modes = present(BACKGROUND_MODES, resolved)
-  if (modes.length > 0) {
+  if (watchos && modes.length > 0) {
     const entries = modes.flatMap(key => BACKGROUND_MODES[key] ?? [])
     const names = entries.flatMap(entry => {
       if ('mode' in entry) {
@@ -129,7 +147,7 @@ export function reviewStoreDeclarations(
   }
 
   const services = present(FOREGROUND_SERVICE_TYPES, resolved)
-  if (services.length > 0) {
+  if (wearos && services.length > 0) {
     const types = services.map(key => FOREGROUND_SERVICE_TYPES[key] ?? '')
     add(
       'store-foreground-services',
@@ -140,29 +158,57 @@ export function reviewStoreDeclarations(
   }
 
   if (resolved.health === true) {
+    const declared = covered([
+      [watchos, 'the watch app has the HealthKit entitlement'],
+      [wearos, 'the Wear OS app reads heart rate, steps and energy with Health Services'],
+    ])
+    const steps = covered([
+      [wearos, 'choose the category in the health apps declaration in Play Console'],
+      [watchos, 'keep HealthKit data out of advertising and iCloud'],
+      [true, 'link a privacy policy that says what is read and where it goes'],
+    ])
     add(
       'health-store-declarations',
-      'capabilities.health is on: the watch app has the HealthKit entitlement, and the Wear OS app reads heart rate, steps and energy with Health Services.',
-      `Choose the category in the health apps declaration in Play Console, keep HealthKit data out of advertising and iCloud, and link a privacy policy that says what is read and where it goes (${GUIDE}).`,
+      `capabilities.health is on: ${clauses(declared)}.`,
+      `${capitalized(clauses(steps))} (${GUIDE}).`,
       ['capabilities', 'health'],
     )
   }
 
+  // The privacy answers of each store.
+  const forms = covered([
+    [watchos, 'App Privacy'],
+    [wearos, 'the Data safety form'],
+  ])
+
   if (resolved.location === true) {
+    const declared = covered([
+      [watchos, 'the watch app asks for location while the app is in use'],
+      [wearos, 'the Wear OS app asks for fine and coarse location without background location'],
+    ])
+    const steps = covered([
+      [watchos, 'say in watchos.locationUsageDescription why the position is read'],
+      [true, `answer the location questions of ${list(forms)} if the position leaves the watch`],
+      [wearos, 'check the Play Console declaration for fine location'],
+    ])
     add(
       'location-store-declarations',
-      'capabilities.location is on: the watch app asks for location while the app is in use, and the Wear OS app asks for fine and coarse location without background location.',
-      `Say in watchos.locationUsageDescription why the position is read, answer the location questions of App Privacy and the Data safety form if it leaves the watch, and check the Play Console declaration for fine location (${GUIDE}).`,
+      `capabilities.location is on: ${clauses(declared)}.`,
+      `${capitalized(clauses(steps))} (${GUIDE}).`,
       ['capabilities', 'location'],
     )
   }
 
   const data = present(DATA_KINDS, resolved)
   if (data.length > 0) {
+    const places = covered([
+      [watchos, 'App Privacy in App Store Connect'],
+      [wearos, 'the Data safety form in Play Console'],
+    ])
     add(
       'store-data-declarations',
-      `${areOn(data)}: the app handles ${list(data.map(key => DATA_KINDS[key] ?? ''))}, which App Privacy and the Data safety form ask about when it leaves the watch.`,
-      `Answer App Privacy in App Store Connect and the Data safety form in Play Console for what the app sends to a server, including what the libraries it includes send (${GUIDE}).`,
+      `${areOn(data)}: the app handles ${list(data.map(key => DATA_KINDS[key] ?? ''))}, which ${list(forms)} ${forms.length === 1 ? 'asks' : 'ask'} about when it leaves the watch.`,
+      `Answer ${list(places)} for what the app sends to a server, including what the libraries it includes send (${GUIDE}).`,
       ['capabilities', data[0]],
     )
   }
