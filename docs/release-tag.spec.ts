@@ -15,16 +15,16 @@ const SCRIPT = path.join(ROOT, 'scripts', 'release-tag.mjs')
 
 describe('parseReleaseTag', () => {
   it.each([
-    ['v1.2.3', '1.2.3', 'latest'],
-    ['v0.0.0', '0.0.0', 'latest'],
-    ['v10.20.30', '10.20.30', 'latest'],
-    ['v0.2.0-alpha.1', '0.2.0-alpha.1', 'alpha'],
-    ['v0.2.0-alpha', '0.2.0-alpha', 'alpha'],
-    ['v1.0.0-beta.2', '1.0.0-beta.2', 'beta'],
-    ['v1.0.0-rc.0', '1.0.0-rc.0', 'rc'],
-    ['v1.0.0-next.12', '1.0.0-next.12', 'next'],
-  ])('%s is version %s under %s', (tag, version, distTag) => {
-    expect(parseReleaseTag(tag)).toEqual({ version, distTag })
+    ['v1.2.3', '1.2.3', 'latest', null],
+    ['v0.0.0', '0.0.0', 'latest', null],
+    ['v10.20.30', '10.20.30', 'latest', null],
+    ['v0.2.0-alpha.1', '0.2.0-alpha.1', 'next', 'alpha'],
+    ['v0.2.0-alpha', '0.2.0-alpha', 'next', 'alpha'],
+    ['v1.0.0-beta.2', '1.0.0-beta.2', 'next', 'beta'],
+    ['v1.0.0-rc.0', '1.0.0-rc.0', 'next', 'rc'],
+    ['v1.0.0-next.12', '1.0.0-next.12', 'next', null],
+  ])('%s is version %s under %s, with the stage tag %s', (tag, version, distTag, stageTag) => {
+    expect(parseReleaseTag(tag)).toEqual({ version, distTag, stageTag })
   })
 
   it.each([
@@ -91,14 +91,21 @@ describe('the repository', () => {
     const env = { ...process.env, GITHUB_OUTPUT: output }
     const ok = spawnSync(process.execPath, [SCRIPT, `v${version}`], { encoding: 'utf8', env })
     expect(ok.status).toBe(0)
-    const { distTag } = parseReleaseTag(`v${version}`)
+    const { distTag, stageTag } = parseReleaseTag(`v${version}`)
     expect(ok.stdout).toBe(`${distTag}\n`)
-    expect(fs.readFileSync(output, 'utf8')).toBe(`dist-tag=${distTag}\n`)
+    const written = [
+      `dist-tag=${distTag}`,
+      `stage-tag=${stageTag ?? ''}`,
+      `version=${version}`,
+      `packages=${packages.map(p => p.name).join(' ')}`,
+      '',
+    ].join('\n')
+    expect(fs.readFileSync(output, 'utf8')).toBe(written)
 
     const other = spawnSync(process.execPath, [SCRIPT, 'v99.0.0'], { encoding: 'utf8', env })
     expect(other.status).toBe(1)
     expect(other.stdout).toBe('')
     expect(other.stderr).toContain('the tag names 99.0.0')
-    expect(fs.readFileSync(output, 'utf8')).toBe(`dist-tag=${distTag}\n`)
+    expect(fs.readFileSync(output, 'utf8')).toBe(written)
   })
 })

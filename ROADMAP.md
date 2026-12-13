@@ -282,7 +282,7 @@ around it. In order:
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`
    with scripts, `tsconfig.json`, the starter app). Remaining: publish the
-   matured alpha, after which `npm create wear@latest` works, and go
+   matured alpha, after which `npm create wear@next` works, and go
    public.
 
 ## Later in 0.x — remaining framework surface

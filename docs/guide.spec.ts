@@ -1260,7 +1260,7 @@ function invocations(): { calls: Invocation[]; loneFlags: { where: string; flag:
   return { calls, loneFlags }
 }
 
-/** The flags of `npm create wear@latest <dir> -- <flags>` lines, which the `wear` program does not own. */
+/** The flags of `npm create wear@next <dir> -- <flags>` lines, which the `wear` program does not own. */
 function createWearFlags(): { where: string; flags: string[] }[] {
   return commandSegments()
     .filter(({ text }) => /\bcreate wear@|\bcreate-wear\b/.test(text))

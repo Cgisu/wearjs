@@ -62,9 +62,10 @@ jobs:
 
       - name: Check the tag against the package versions
         # Fails unless every publishable package's version is the tag without
-        # its `v`, and derives the dist-tag: `latest` for a version without a
-        # prerelease part, `alpha`, `beta`, `rc` or `next` for a prerelease
-        # (v0.2.0-alpha.1 publishes under `alpha`). Any other prerelease fails.
+        # its `v`, and derives the dist-tags: `latest` for a version without a
+        # prerelease part, `next` for a prerelease, and its label (`alpha`,
+        # `beta`, `rc`) as a second tag (v0.2.0-alpha.1 publishes under `next`
+        # and is also tagged `alpha`). Any other prerelease fails.
         id: release
         run: node scripts/release-tag.mjs "$GITHUB_REF_NAME"
 
@@ -76,4 +77,16 @@ jobs:
         run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --provenance --tag "$DIST_TAG"
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Tag the prerelease with its stage
+        if: steps.release.outputs.stage-tag != ''
+        run: |
+          for name in $PACKAGES; do
+            npm dist-tag add "$name@$VERSION" "$STAGE_TAG"
+          done
+        env:
+          PACKAGES: ${{ steps.release.outputs.packages }}
+          VERSION: ${{ steps.release.outputs.version }}
+          STAGE_TAG: ${{ steps.release.outputs.stage-tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

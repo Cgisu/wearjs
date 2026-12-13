@@ -7,10 +7,10 @@ The app that runs is its device bundle as `wear sync --dev` builds it for the pl
 `@wearjs/testing` is a development dependency of the project, at the version of the CLI:
 
 ```sh
-npm install --save-dev @wearjs/testing
+npm install --save-dev @wearjs/testing@next
 ```
 
-A project made by `npm create wear@latest` has it, a `test` script (`wear test`), and a scenario beside the starter app: `app/app.scenario.js`, or `app/app.scenario.ts` for TypeScript. `wear init` writes the scenario too, and the script and the dependency in the `package.json` it writes with `--typescript`; for any other project, add them to `package.json`.
+A project made by `npm create wear@next` has it, a `test` script (`wear test`), and a scenario beside the starter app: `app/app.scenario.js`, or `app/app.scenario.ts` for TypeScript. `wear init` writes the scenario too, and the script and the dependency in the `package.json` it writes with `--typescript`; for any other project, add them to `package.json`.
 
 ## A scenario file
 

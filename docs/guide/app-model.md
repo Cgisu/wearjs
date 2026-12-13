@@ -134,7 +134,7 @@ const app = defineApp<{ count: number }, Routes>({
 })
 ```
 
-The entry can be `<appDir>/app.ts`: `wear dev` and `wear sync` remove the types without checking them, and `tsc --noEmit` checks them ([Getting started](getting-started.md#a-typescript-app)). `wear init --typescript` and `npm create wear@latest` write a starter that uses this map.
+The entry can be `<appDir>/app.ts`: `wear dev` and `wear sync` remove the types without checking them, and `tsc --noEmit` checks them ([Getting started](getting-started.md#a-typescript-app)). `wear init --typescript` and `npm create wear@next` write a starter that uses this map.
 
 ## Lifecycle hooks and guards
 

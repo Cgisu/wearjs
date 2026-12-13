@@ -173,7 +173,13 @@ describe('the workflows', () => {
     const publish = release.jobs.publish
     expect(publish.needs).toBe('ci')
     expectBinding(publish)
-    for (const step of publish.steps ?? []) expectBinding(step)
+    // Every step runs, but the stage tag of a prerelease, which only a
+    // prerelease has.
+    const stage = (publish.steps ?? []).filter(step => /\bnpm dist-tag add\b/.test(step.run ?? ''))
+    expect(stage).toHaveLength(1)
+    expect(stage[0].if).toBe("steps.release.outputs.stage-tag != ''")
+    expect(stage[0]['continue-on-error']).toBeUndefined()
+    for (const step of publish.steps ?? []) if (step !== stage[0]) expectBinding(step)
 
     const currency = stepRunning(publish, CURRENCY)
     const publishing = (publish.steps ?? []).flatMap((step, index) =>
@@ -183,6 +189,9 @@ describe('the workflows', () => {
     expect(currency.index).toBeLessThan(publishing[0].index)
     expect(publishing[0].step.run).toMatch(/^pnpm -r --filter '\.\/packages\/\*\*' publish /)
     expect(publishing[0].step.run?.split(/\s+/)).toContain('--provenance')
+    expect(publishing[0].step.run).toContain('--tag "$DIST_TAG"')
+    // The stage tag goes on the published version, after the publish.
+    expect((publish.steps ?? []).indexOf(stage[0])).toBeGreaterThan(publishing[0].index)
     // The online comparison, not the records alone.
     expect((publish.steps ?? []).some(step => /--offline/.test(step.run ?? ''))).toBe(false)
   })

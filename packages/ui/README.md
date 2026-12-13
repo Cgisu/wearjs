@@ -5,7 +5,7 @@ The Glance UI layer of wear.js: a small declarative DSL for watch screens, plus 
 SwiftUI on watchOS and as Compose on Wear OS.
 
 ```sh
-npm install @wearjs/ui
+npm install @wearjs/ui@next
 ```
 
 ```ts

@@ -7,8 +7,8 @@ them, and builds and runs them with the vendor toolchains.
 ## Install
 
 ```sh
-npm install --save-dev @wearjs/cli   # provides the `wear` command
-npm install @wearjs/core @wearjs/ui @wearjs/wearx
+npm install --save-dev @wearjs/cli@next   # provides the `wear` command
+npm install @wearjs/core@next @wearjs/ui@next @wearjs/wearx@next
 ```
 
 Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated

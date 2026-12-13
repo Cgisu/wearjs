@@ -85,7 +85,7 @@ All commands are in the category `wear.js`.
 | Replay with Debugger            | `wear replay <recording> --inspect=0 --break <error or start>`, then attaches the editor's JavaScript debugger |
 | Write as Scenario               | `wear replay <recording> --to-scenario`, the recording asked                                                   |
 | Open Session File               | a saved session file in the inspector, read-only                                                               |
-| Create App                      | `npm create wear@latest <name>` in a folder you pick                                                           |
+| Create App                      | `npm create wear@next <name>` in a folder you pick                                                             |
 | Install @wearjs/cli             | the project's package manager adds the CLI (see below)                                                         |
 | Turn Capability On or Off       | edits `capabilities` in `wear.config.json`, then `wear sync`                                                   |
 
@@ -146,7 +146,7 @@ they say why:
 - **No `wear.config.json`.** Links to `Create App` and to the getting started guide.
   Create App asks for a parent folder and a folder name (a new or empty folder, as
   create-wear requires; letters, digits, dots, dashes and underscores), runs
-  `npm create wear@latest <name>` there as a task, and offers to open the new folder
+  `npm create wear@next <name>` there as a task, and offers to open the new folder
   when it ends without an error. In a window without a folder, where a task has no
   scope to run in, the command runs in a terminal instead and the offer is not made.
 - **The CLI does not start.** On activation, and again when the `wearjs.cliCommand`

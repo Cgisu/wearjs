@@ -387,9 +387,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   publishes only when every CI job passes, where it ran lint, formatting,
   unit tests, build and type-tests on Node 22 only. Before publishing,
   `scripts/release-tag.mjs` fails unless every publishable package's
-  version is the tag without its `v`, and derives the dist-tag: `latest`
-  for a version without a prerelease part, `alpha`, `beta`, `rc` or `next`
-  for a prerelease (`v0.2.0-alpha.1` publishes under `alpha`). A tag with
+  version is the tag without its `v`, and derives the dist-tags: `latest`
+  for a version without a prerelease part, `next` for a prerelease, with its
+  label (`alpha`, `beta`, `rc`) added as a second tag (`v0.2.0-alpha.1`
+  publishes under `next` and is tagged `alpha`), so `@next` is the newest
+  version before a release. The install commands of the guide and the
+  READMEs, and the VS Code extension's Create App, use `@next`; `wear init`
+  names the packages at its own version. A tag with
   any other prerelease part fails, where a shell expression took the first
   part of any prerelease, a number included. The publishing job runs on
   Node 24 and is the only job granted `id-token: write`. Trusted publishing
@@ -1221,7 +1225,7 @@ match)` through the render it was sent for, taken from `events.jsonl` when
   `<appDir>/app.scenario.js` or `.ts`, and the `package.json` it writes has
   the script `"test": "wear test"` and `@wearjs/testing` among the
   development dependencies; for a `package.json` that exists, it says what to
-  add. A project made by `npm create wear@latest` gets the same, and its
+  add. A project made by `npm create wear@next` gets the same, and its
   README names `npm test`. The guide gains a page on testing.
 - `wear test [files…]` runs the app's scenario files
   (`<appDir>/**/*.scenario.js` and `.ts`) on Node, once for each platform the
@@ -1529,7 +1533,7 @@ params?)` answers with an entry of a plugin's failure table, checked with
   `simulated: true` for a call the developer tools answered. The Bridge
   panel shows the code beside the status and before the message, marks an
   answered call, and its filter matches codes.
-- `npm create wear@latest` asks for what its flags do not give, in a
+- `npm create wear@next` asks for what its flags do not give, in a
   terminal: the folder, the app name, the app id, the language, the watches,
   the plugins, and whether to install the dependencies. It then writes the
   files, installs with the package manager that runs it, generates the
@@ -1907,7 +1911,7 @@ params?)` answers with an entry of a plugin's failure table, checked with
   platform is added. A second status bar item shows a spinner while a
   `wear sync` task runs and the result after it.
 - Welcome text in both views of the extension: without a `wear.config.json`,
-  links to `wear.js: Create App` (`npm create wear@latest <name>` in a folder
+  links to `wear.js: Create App` (`npm create wear@next <name>` in a folder
   you pick, as a task) and to the guide; when the CLI does not start in the
   project (`wear --version` fails), a link to `wear.js: Install @wearjs/cli`,
   which runs the package manager of the project's lockfile or
@@ -2133,7 +2137,7 @@ params?)` answers with an entry of a plugin's failure table, checked with
 - `wear init --typescript`: the starter as `app/app.ts` with typed routes, a
   `tsconfig.json`, and, when there is no `package.json`, one with the
   dependencies and `dev`, `sync` and `typecheck` scripts.
-- The `create-wear` package: `npm create wear@latest my-app` creates a complete
+- The `create-wear` package: `npm create wear@next my-app` creates a complete
   project from the CLI's init code (`--app-name`, `--app-id`, `--javascript`).
 - App hooks `onPause` and `onResume` on `defineApp`: `onPause` runs when the
   app stops being in front and interactive, `onResume` when it is again. The

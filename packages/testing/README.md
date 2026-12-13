@@ -6,7 +6,7 @@ answered from tables, the clock and `Math.random` under the scenario's control, 
 readable as text.
 
 ```sh
-npm install --save-dev @wearjs/testing
+npm install --save-dev @wearjs/testing@next
 ```
 
 It needs `@wearjs/cli` and `@wearjs/core` of the same version.

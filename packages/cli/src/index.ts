@@ -179,8 +179,10 @@ export function buildProgram(cwd = process.cwd()): Command {
           `Next: npm install, then wear add <${platformList}>. npm run typecheck checks the types; wear dev and wear sync remove them. npm test runs ${options.appDir}/app.scenario.ts.`,
         )
       } else {
+        // The packages of this CLI's version: one version of every @wearjs package.
+        const at = `@${cliVersion()}`
         log.info(
-          `Next: npm install @wearjs/core @wearjs/ui @wearjs/wearx and npm install --save-dev @wearjs/testing, then wear add <${platformList}>. wear test runs ${options.appDir}/app.scenario.js.`,
+          `Next: npm install @wearjs/core${at} @wearjs/ui${at} @wearjs/wearx${at} and npm install --save-dev @wearjs/testing${at}, then wear add <${platformList}>. wear test runs ${options.appDir}/app.scenario.js.`,
         )
       }
     })

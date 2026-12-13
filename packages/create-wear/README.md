@@ -4,21 +4,21 @@ Creates a [wear.js](https://github.com/cgisu/wearjs) smartwatch app in JavaScrip
 for Apple watchOS and Google Wear OS.
 
 ```sh
-npm create wear@latest my-app
+npm create wear@next my-app
 cd my-app
 npm run dev
 ```
 
-`npm create wear@latest` runs this package. It needs Node.js 22 or later, and it makes the
+`npm create wear@next` runs this package. It needs Node.js 22 or later, and it makes the
 directory `my-app` (a new one, or an existing empty one). In a terminal it asks for the folder,
 the app name, the app id, the language, the watches, the plugins, and whether to install the
 dependencies; then it writes the files, installs, generates the project of each chosen watch, and
 checks their toolchains. Every question has a flag. npm hands flags to the initializer after `--`:
 
 ```sh
-npm create wear@latest my-app -- --name "My Watch App" --id com.example.mywatchapp
-npm create wear@latest my-app -- --javascript --platforms wearos --plugins haptics,health
-npm create wear@latest my-app -- --yes --no-install
+npm create wear@next my-app -- --name "My Watch App" --id com.example.mywatchapp
+npm create wear@next my-app -- --javascript --platforms wearos --plugins haptics,health
+npm create wear@next my-app -- --yes --no-install
 ```
 
 | Flag                 | Meaning                                                                                |

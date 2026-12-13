@@ -87,7 +87,7 @@ describe('create app', () => {
   it('runs create-wear through npm create', () => {
     expect(createAppCommand('my app')).toEqual({
       command: 'npm',
-      args: ['create', 'wear@latest', 'my app'],
+      args: ['create', 'wear@next', 'my app'],
     })
   })
 

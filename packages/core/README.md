@@ -8,7 +8,7 @@ wear.js is a JavaScript runtime for smartwatch apps.
 ## Install
 
 ```sh
-npm install @wearjs/core
+npm install @wearjs/core@next
 ```
 
 ## Usage

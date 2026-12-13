@@ -37,14 +37,14 @@ bundles one. Device APIs are reached through plugins over the native bridge.
 each platform.
 
 ```sh
-npm create wear@latest my-app        # a new project, TypeScript starter; add -- --javascript for JavaScript
+npm create wear@next my-app        # a new project, TypeScript starter; add -- --javascript for JavaScript
 ```
 
 Or add wear.js to a folder that exists:
 
 ```sh
-npm install --save-dev @wearjs/cli   # provides the `wear` command
-npm install @wearjs/core @wearjs/ui @wearjs/wearx
+npm install --save-dev @wearjs/cli@next   # provides the `wear` command
+npm install @wearjs/core@next @wearjs/ui@next @wearjs/wearx@next
 npx wear init "My Watch App" com.example.mywatchapp
 npx wear add watchos && npx wear add wearos
 npx wear dev                  # preview in a browser, reloads on save

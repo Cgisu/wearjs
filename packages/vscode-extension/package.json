@@ -393,7 +393,7 @@
           {
             "id": "create",
             "title": "Create an app",
-            "description": "Make a new folder with a ``wear.config.json``, a starter app and its ``package.json``. It runs ``npm create wear@latest`` in a task.\n[Create an App](command:wear.createApp)",
+            "description": "Make a new folder with a ``wear.config.json``, a starter app and its ``package.json``. It runs ``npm create wear@next`` in a task.\n[Create an App](command:wear.createApp)",
             "media": {
               "svg": "media/walkthrough/create.svg",
               "altText": "A new app folder holding wear.config.json, package.json and the app directory."

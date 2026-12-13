@@ -23,7 +23,7 @@ The generated projects target watchOS 9 or later and Wear OS 3 or later (API lev
 ## Create a project
 
 ```sh
-npm create wear@latest my-app
+npm create wear@next my-app
 cd my-app
 npm run dev
 ```
@@ -33,9 +33,9 @@ npm run dev
 Every question has a flag, and a question its flag answers is not asked. npm passes flags to the initializer after `--`:
 
 ```sh
-npm create wear@latest my-app -- --name "My Watch App" --id com.example.mywatchapp
-npm create wear@latest my-app -- --javascript --platforms wearos --plugins haptics,health
-npm create wear@latest my-app -- --yes --no-install
+npm create wear@next my-app -- --name "My Watch App" --id com.example.mywatchapp
+npm create wear@next my-app -- --javascript --platforms wearos --plugins haptics,health
+npm create wear@next my-app -- --yes --no-install
 ```
 
 | Flag                 | Answers                                                                                                                         |
@@ -51,7 +51,7 @@ npm create wear@latest my-app -- --yes --no-install
 When the output is not a terminal, or `CI` is set, `create-wear` asks nothing and takes the default of every answer a flag does not give: it installs the dependencies and generates the projects of `watchos` and `wearos`. The directory argument is then required. `--no-install` leaves the install out, and `--platforms` names the watches, or `none`:
 
 ```sh
-npm create wear@latest my-app -- --no-install --platforms none
+npm create wear@next my-app -- --no-install --platforms none
 ```
 
 The project of a watch needs the installed plugin packages: the CLI reads their native code from `node_modules`. Without the install and with at least one plugin, as with `--yes --no-install`, `create-wear` generates no watch project, and its closing lines name `npm install` and then `npx wear add watchos` and `npx wear add wearos` for the chosen watches.
@@ -75,8 +75,8 @@ A project made with `--javascript` has `app/app.js` and `app/app.scenario.js`, a
 To add wear.js to a folder that already exists, install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/wearx`, the state management, is a package of its own that `@wearjs/ui` does not need; install it for the stores of [State with wearx](state.md), as a new project does. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
 
 ```sh
-npm install --save-dev @wearjs/cli
-npm install @wearjs/core @wearjs/ui @wearjs/wearx
+npm install --save-dev @wearjs/cli@next
+npm install @wearjs/core@next @wearjs/ui@next @wearjs/wearx@next
 ```
 
 The plugins are separate packages, installed when the app uses them: `@wearjs/plugin-haptics`, `@wearjs/plugin-storage`, `@wearjs/plugin-health`, and `@wearjs/plugin-phone-link` (see [Plugins](plugins.md)).
@@ -157,9 +157,9 @@ npx wear run wearos
 
 ## What the commands print
 
-`npm create wear@latest` and `wear init` start with a banner: the logo, the name, the version, and the one-line description. The other commands start with one line that names the command and the version. In a terminal each result line starts with a symbol: ✔ for done, ▲ for something that needs attention, ✖ for a failure. A command that stops says which command stopped, the message, and the fix when there is one.
+`npm create wear@next` and `wear init` start with a banner: the logo, the name, the version, and the one-line description. The other commands start with one line that names the command and the version. In a terminal each result line starts with a symbol: ✔ for done, ▲ for something that needs attention, ✖ for a failure. A command that stops says which command stopped, the message, and the fix when there is one.
 
-When the output is not a terminal, or the `CI` environment variable is set, nothing is coloured, the banner is one line, `npm create wear@latest` asks nothing, and each result line starts with a word instead: `ok`, `warn`, `error`, or `step`. `--no-banner`, or `WEAR_NO_BANNER=1`, prints the name as text instead of the banner and the name line, which a screen reader reads as words. `--no-color`, or `NO_COLOR` set to any value, turns colour off. A terminal whose locale is not UTF-8 gets ASCII symbols. `wear --version` prints the version alone, and the `--json` options print JSON alone.
+When the output is not a terminal, or the `CI` environment variable is set, nothing is coloured, the banner is one line, `npm create wear@next` asks nothing, and each result line starts with a word instead: `ok`, `warn`, `error`, or `step`. `--no-banner`, or `WEAR_NO_BANNER=1`, prints the name as text instead of the banner and the name line, which a screen reader reads as words. `--no-color`, or `NO_COLOR` set to any value, turns colour off. A terminal whose locale is not UTF-8 gets ASCII symbols. `wear --version` prints the version alone, and the `--json` options print JSON alone.
 
 ## Running on an Apple Watch
 
