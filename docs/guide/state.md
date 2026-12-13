@@ -2,6 +2,8 @@
 
 The `state` object of `defineApp`, with the `set` in each screen's context, is the app's own state, shared by all its screens. `@wearjs/wearx` is for state with a life of its own: the current workout, a signed-in user, cached data. A store is a plain object with a few functions around it. There is no `Proxy` anywhere, so wearx runs on every watch engine.
 
+The two also differ in what a write costs at present. `set` and `setState` of the app cause a render ([What a render is](app-model.md#what-a-render-is)), whichever key they change. A write to a store causes one only when a value the screen read differs ([Reading](#reading)). In both cases a tree that is the same as the one on screen is not sent to the watch. Keep the values that most screens show in the app's state, and put a value that is written often and shown by few screens, such as the samples of a sensor, in a store.
+
 ## Creating a store
 
 ```js

@@ -671,8 +671,11 @@ engine sandbox in release hardening.
   `whenever` take an `equal` function, and `shallowEqual` from
   `@wearjs/wearx` compares a derived array or object entry by entry, so a
   selector that builds a new list can stay quiet after an unrelated write.
-  Remaining: the app's own state (`ctx.state`) renders the screen after every
-  `set`.
+  The app's own state (`ctx.state`) runs the screen function after every
+  `set`, and stays that way for 1.0: a tree that did not change is not sent,
+  and a value that is written often belongs in a store. The guide does not
+  fix how often a screen function runs, so recording the reads of the app's
+  state as well stays possible in a later version.
 - **Native-side testing** (largely paid down): the shells ship on-device
   interaction tests that drive a real tap through the bridge to JS and back —
   a Compose test on Wear OS (`connectedDebugAndroidTest`) and an XCUITest on
