@@ -10,20 +10,20 @@
     "test": "wear test"
   },
   "dependencies": {
-    "@wearjs/core": "^0.1.0-alpha.1",
-    "@wearjs/plugin-haptics": "^0.1.0-alpha.1",
-    "@wearjs/plugin-health": "^0.1.0-alpha.1",
-    "@wearjs/plugin-secure-storage": "^0.1.0-alpha.1",
-    "@wearjs/plugin-sessions": "^0.1.0-alpha.1",
-    "@wearjs/plugin-sign-in": "^0.1.0-alpha.1",
-    "@wearjs/plugin-speech": "^0.1.0-alpha.1",
-    "@wearjs/plugin-storage": "^0.1.0-alpha.1",
-    "@wearjs/ui": "^0.1.0-alpha.1",
-    "@wearjs/wearx": "^0.1.0-alpha.1"
+    "@wearjs/core": "^0.2.0-alpha.1",
+    "@wearjs/plugin-haptics": "^0.2.0-alpha.1",
+    "@wearjs/plugin-health": "^0.2.0-alpha.1",
+    "@wearjs/plugin-secure-storage": "^0.2.0-alpha.1",
+    "@wearjs/plugin-sessions": "^0.2.0-alpha.1",
+    "@wearjs/plugin-sign-in": "^0.2.0-alpha.1",
+    "@wearjs/plugin-speech": "^0.2.0-alpha.1",
+    "@wearjs/plugin-storage": "^0.2.0-alpha.1",
+    "@wearjs/ui": "^0.2.0-alpha.1",
+    "@wearjs/wearx": "^0.2.0-alpha.1"
   },
   "devDependencies": {
-    "@wearjs/cli": "^0.1.0-alpha.1",
-    "@wearjs/testing": "^0.1.0-alpha.1",
+    "@wearjs/cli": "^0.2.0-alpha.1",
+    "@wearjs/testing": "^0.2.0-alpha.1",
     "typescript": "^5.9.3"
   }
 }

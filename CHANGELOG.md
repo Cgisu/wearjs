@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-alpha.1] - 2026-12-13
+
 ### Breaking
 
 - The Wear OS project builds with Android Gradle Plugin 9.5.3, Kotlin 2.5.0

@@ -19,14 +19,14 @@ Make a folder, write its `package.json`, install the dependencies, and let `wear
     "sync": "wear sync"
   },
   "dependencies": {
-    "@wearjs/core": "^0.1.0-alpha.1",
-    "@wearjs/plugin-haptics": "^0.1.0-alpha.1",
-    "@wearjs/plugin-storage": "^0.1.0-alpha.1",
-    "@wearjs/ui": "^0.1.0-alpha.1",
-    "@wearjs/wearx": "^0.1.0-alpha.1"
+    "@wearjs/core": "^0.2.0-alpha.1",
+    "@wearjs/plugin-haptics": "^0.2.0-alpha.1",
+    "@wearjs/plugin-storage": "^0.2.0-alpha.1",
+    "@wearjs/ui": "^0.2.0-alpha.1",
+    "@wearjs/wearx": "^0.2.0-alpha.1"
   },
   "devDependencies": {
-    "@wearjs/cli": "^0.1.0-alpha.1"
+    "@wearjs/cli": "^0.2.0-alpha.1"
   }
 }
 ```
@@ -592,15 +592,15 @@ A scenario drives the app as a watch's shell does, on Node, without a watch: it 
     "test": "wear test"
   },
   "dependencies": {
-    "@wearjs/core": "^0.1.0-alpha.1",
-    "@wearjs/plugin-haptics": "^0.1.0-alpha.1",
-    "@wearjs/plugin-storage": "^0.1.0-alpha.1",
-    "@wearjs/ui": "^0.1.0-alpha.1",
-    "@wearjs/wearx": "^0.1.0-alpha.1"
+    "@wearjs/core": "^0.2.0-alpha.1",
+    "@wearjs/plugin-haptics": "^0.2.0-alpha.1",
+    "@wearjs/plugin-storage": "^0.2.0-alpha.1",
+    "@wearjs/ui": "^0.2.0-alpha.1",
+    "@wearjs/wearx": "^0.2.0-alpha.1"
   },
   "devDependencies": {
-    "@wearjs/cli": "^0.1.0-alpha.1",
-    "@wearjs/testing": "^0.1.0-alpha.1"
+    "@wearjs/cli": "^0.2.0-alpha.1",
+    "@wearjs/testing": "^0.2.0-alpha.1"
   }
 }
 ```

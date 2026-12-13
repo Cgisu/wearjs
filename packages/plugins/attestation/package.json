@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-attestation",
-  "version": "0.1.0-alpha.1",
+  "version": "0.2.0-alpha.1",
   "description": "wear.js attestation plugin: App Attest and DeviceCheck on watchOS, the Play Integrity API on Wear OS, for the app's own server to verify",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
