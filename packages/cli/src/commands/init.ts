@@ -247,15 +247,19 @@ export function initProject(options: InitOptions): InitResult {
     throw new Error(`${CONFIG_FILE} already exists in ${projectDir}`)
   }
 
-  const config = validateConfig({
-    $schema: CONFIG_SCHEMA_PATH,
-    appId: options.appId,
-    appName: options.appName,
-    appDir: options.appDir ?? 'app',
-    ...(options.capabilities && Object.keys(options.capabilities).length > 0
-      ? { capabilities: options.capabilities }
-      : {}),
-  })
+  // A new project has no platform yet, so it is one without watchOS.
+  const config = validateConfig(
+    {
+      $schema: CONFIG_SCHEMA_PATH,
+      appId: options.appId,
+      appName: options.appName,
+      appDir: options.appDir ?? 'app',
+      ...(options.capabilities && Object.keys(options.capabilities).length > 0
+        ? { capabilities: options.capabilities }
+        : {}),
+    },
+    { watchos: false },
+  )
   const files: string[] = []
   const notes: string[] = []
   const write = (file: string, content: string): void => {

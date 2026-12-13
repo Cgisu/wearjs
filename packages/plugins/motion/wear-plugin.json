@@ -12,7 +12,7 @@
       "$comment": "The app crashes on the first pedometer or altimeter call without it.",
       "path": "watchos.motionUsageDescription",
       "type": "string",
-      "description": "Text of `NSMotionUsageDescription`, which the permission prompt shows before the app reads steps or altitude. Required to generate the watchOS project with `capabilities.motion` on.",
+      "description": "Text of `NSMotionUsageDescription`, which the permission prompt shows before the app reads steps or altitude. Required to generate the watchOS project with `capabilities.motion` on; a project without watchOS does not need it.",
       "pattern": "\\S",
       "example": "Counts your steps and tracks climbs during a session.",
       "requiredWhen": { "capability": "motion" },

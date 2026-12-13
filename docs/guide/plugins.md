@@ -235,7 +235,7 @@ defineApp({
 
 Status: with `capabilities.health` set to `true`, each shell reads the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start, end, pause and resume, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
 
-With the capability on, `wear.config.json` has to hold the two texts the watchOS permission prompt shows: `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health). A configuration without them is rejected.
+With the capability on, `wear.config.json` has to hold the two texts the watchOS permission prompt shows: `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health). A configuration without them is rejected in a project that has watchOS (`platforms/watchos` exists) and when `wear add watchos` generates it; `wear add watchos` stops before it writes anything. A project with Wear OS only needs no text for Apple's prompt. A text that is present is checked in every project, and the placeholder that `wear doctor` offers is refused until you replace it.
 
 Things the app should know:
 

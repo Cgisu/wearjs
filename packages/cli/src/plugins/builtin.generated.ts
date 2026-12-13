@@ -51,7 +51,7 @@ export const BUILTIN_DESCRIPTORS = {
         {
           key: 'health',
           description:
-            'Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required). On Wear OS it adds the Health Services dependency, a foreground service for workouts and the permissions for the target API.',
+            'Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required in a project with watchOS). On Wear OS it adds the Health Services dependency, a foreground service for workouts and the permissions for the target API.',
         },
       ],
       config: [
@@ -59,7 +59,7 @@ export const BUILTIN_DESCRIPTORS = {
           path: 'watchos.healthShareUsageDescription',
           type: 'string',
           description:
-            'Text of `NSHealthShareUsageDescription`, which the permission prompt shows when the app reads health data. Required when `capabilities.health` is true; say what the app reads and why.',
+            'Text of `NSHealthShareUsageDescription`, which the permission prompt shows when the app reads health data. Required when `capabilities.health` is true in a project with watchOS; say what the app reads and why.',
           pattern: '\\S',
           example: 'Workouts reads your heart rate and energy burned during a workout.',
           requiredWhen: {
@@ -70,7 +70,7 @@ export const BUILTIN_DESCRIPTORS = {
           path: 'watchos.healthUpdateUsageDescription',
           type: 'string',
           description:
-            'Text of `NSHealthUpdateUsageDescription`, which the permission prompt shows when the app saves a workout to Health. Required when `capabilities.health` is true; say what the app saves and why.',
+            'Text of `NSHealthUpdateUsageDescription`, which the permission prompt shows when the app saves a workout to Health. Required when `capabilities.health` is true in a project with watchOS; say what the app saves and why.',
           pattern: '\\S',
           example: 'Workouts saves your finished workouts to Health.',
           requiredWhen: {
@@ -174,7 +174,7 @@ export const BUILTIN_DESCRIPTORS = {
           type: 'string',
           enum: ['self-care', 'mindfulness', 'physical-therapy'],
           description:
-            'The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.',
+            'The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on; a project without watchOS does not need it.',
           example: 'mindfulness',
           requiredWhen: {
             capability: 'sessions',
@@ -220,7 +220,7 @@ export const BUILTIN_DESCRIPTORS = {
           path: 'watchos.motionUsageDescription',
           type: 'string',
           description:
-            'Text of `NSMotionUsageDescription`, which the permission prompt shows before the app reads steps or altitude. Required to generate the watchOS project with `capabilities.motion` on.',
+            'Text of `NSMotionUsageDescription`, which the permission prompt shows before the app reads steps or altitude. Required to generate the watchOS project with `capabilities.motion` on; a project without watchOS does not need it.',
           pattern: '\\S',
           example: 'Counts your steps and tracks climbs during a session.',
           requiredWhen: {
@@ -253,7 +253,7 @@ export const BUILTIN_DESCRIPTORS = {
           path: 'watchos.locationUsageDescription',
           type: 'string',
           description:
-            'Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on.',
+            'Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on; a project without watchOS does not need it.',
           pattern: '\\S',
           example: 'Shows how far you have walked.',
           requiredWhen: {

@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A key under `watchos` that a capability makes required (the two health
+  texts, `watchos.motionUsageDescription`, `watchos.locationUsageDescription`,
+  `watchos.sessionType`) is required when the project has watchOS, that is
+  when `platforms/watchos` exists or the command adds or generates watchOS.
+  A project with Wear OS only, or with no platform yet, loads, syncs and
+  passes `wear doctor` with `capabilities.health` on and no text for Apple's
+  permission prompt; `wear add watchos` in it stops with the same message
+  as before, and writes nothing. A text that is present is checked in every
+  project. `create-wear` turns on a plugin whose missing keys are all under
+  `watchos` when the chosen watches do not include watchOS.
 - The release workflow moves npm's `latest` to each new prerelease while no
   version without a prerelease part exists (`scripts/latest-tag.mjs`). npm
   pointed `latest` at `0.2.0-alpha.1`, the first version of each package, and

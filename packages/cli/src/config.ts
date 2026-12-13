@@ -232,14 +232,41 @@ export const HEALTH_USAGE_KEYS = [
 ] as const
 
 /**
- * HealthKit makes the app fail App Review without usage descriptions, so the
- * text comes from the developer; the CLI does not make one up.
+ * Whether a project has the watchOS platform: `platforms/watchos` exists. The
+ * one place that decides it. A key under `watchos` that a capability makes
+ * required (the permission texts, the session type) is required only then,
+ * or when the command at work generates the watchOS project; a project with
+ * no platform yet counts as one without watchOS.
  */
-export function requireHealthUsageDescriptions(config: Partial<WearConfig>): void {
-  const missing = HEALTH_USAGE_KEYS.filter(key => {
-    const text = config.watchos?.[key]
-    return typeof text !== 'string' || text.trim() === ''
-  })
+export const projectHasWatchos = (projectDir: string): boolean =>
+  fs.existsSync(path.join(projectDir, 'platforms', 'watchos'))
+
+/** What the checks of a configuration depend on besides its text. */
+export interface ValidateOptions {
+  /**
+   * Whether the project has watchOS, which makes the texts of the watchOS
+   * permission prompts required. Default: true, the strict reading.
+   */
+  watchos?: boolean
+}
+
+/**
+ * HealthKit makes the app fail App Review without usage descriptions, so the
+ * text comes from the developer; the CLI does not make one up. Without
+ * watchOS (`watchos: false`) a missing text is no error; a text that is
+ * there is still checked.
+ */
+export function requireHealthUsageDescriptions(
+  config: Partial<WearConfig>,
+  options: ValidateOptions = {},
+): void {
+  const missing =
+    options.watchos === false
+      ? []
+      : HEALTH_USAGE_KEYS.filter(key => {
+          const text = config.watchos?.[key]
+          return typeof text !== 'string' || text.trim() === ''
+        })
   const [key] = missing
   if (key !== undefined) {
     throw new ConfigError(
@@ -265,7 +292,7 @@ export const isValidAndroidId = (id: string): boolean => ANDROID_ID_PATTERN.test
 /** Hyphens become underscores; the result is a valid Android id when the rest is. */
 export const suggestAndroidId = (id: string): string => id.replace(/-/g, '_')
 
-export function validateConfig(raw: unknown): WearConfig {
+export function validateConfig(raw: unknown, options: ValidateOptions = {}): WearConfig {
   if (typeof raw !== 'object' || raw === null) {
     throw new ConfigError(`${CONFIG_FILE} must contain a JSON object`)
   }
@@ -439,7 +466,7 @@ export function validateConfig(raw: unknown): WearConfig {
       }
     }
   }
-  if (config.capabilities?.health === true) requireHealthUsageDescriptions(config)
+  if (config.capabilities?.health === true) requireHealthUsageDescriptions(config, options)
   if (config.capabilities?.push === true && config.capabilities?.notifications === false) {
     throw new ConfigError(
       'capabilities.push needs capabilities.notifications: remove "notifications": false from wear.config.json',
@@ -592,7 +619,7 @@ export function loadConfig(projectDir: string): WearConfig {
   } catch (error) {
     throw new ConfigError(`${CONFIG_FILE} is not valid JSON: ${(error as Error).message}`)
   }
-  return validateConfig(raw)
+  return validateConfig(raw, { watchos: projectHasWatchos(projectDir) })
 }
 
 export function writeConfig(projectDir: string, config: WearConfig): string {

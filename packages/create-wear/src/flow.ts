@@ -204,7 +204,7 @@ async function answer(
             value: name,
             label: name,
             hint:
-              pluginPlan([name]).deferred.length > 0
+              pluginPlan([name], platforms).deferred.length > 0
                 ? 'stays off until wear.config.json has its texts'
                 : undefined,
           })),

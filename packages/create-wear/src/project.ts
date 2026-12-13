@@ -270,8 +270,17 @@ export interface PluginPlan {
  * configuration the developer has to word (the permission texts of health,
  * motion and location, the session texts): that one stays off and is
  * reported. A plugin that is on by default and was not chosen is turned off.
+ * When `platforms` names watches and watchOS is not one of them, the keys
+ * under `watchos` are not required: the project has no watchOS, and the
+ * plugin's capability is turned on if no other key is missing. Without
+ * `platforms`, and with an empty list (`--platforms none`), every key counts.
  */
-export function pluginPlan(names: readonly string[]): PluginPlan {
+export function pluginPlan(
+  names: readonly string[],
+  platforms?: readonly PlatformName[],
+): PluginPlan {
+  const withoutWatchos =
+    platforms !== undefined && platforms.length > 0 && !platforms.includes('watchos')
   const plan: PluginPlan = { packages: [], capabilities: {}, deferred: [] }
   for (const plugin of BUILTIN_PLUGINS) {
     const name = pluginSlug(plugin)
@@ -287,6 +296,7 @@ export function pluginPlan(names: readonly string[]): PluginPlan {
     }
     const keys = (descriptor.config ?? [])
       .filter(key => key.requiredWhen?.capability === capability)
+      .filter(key => !(withoutWatchos && key.path.startsWith('watchos.')))
       .map(key => key.path)
     if (keys.length > 0) {
       plan.deferred.push({ name, package: plugin.package, capability, keys })
@@ -342,7 +352,8 @@ export function createProject(options: CreateOptions & { directory: string }): C
   if (problem !== undefined) throw new Error(problem)
   fs.mkdirSync(projectDir, { recursive: true })
 
-  const plan = options.plugins === undefined ? undefined : pluginPlan(options.plugins)
+  const plan =
+    options.plugins === undefined ? undefined : pluginPlan(options.plugins, options.platforms)
   const packageName = packageNameFrom(name)
   const created = initProject({
     projectDir,

@@ -45,6 +45,12 @@ The project of a watch needs the installed plugin packages, whose native code th
 no watch project is generated, and the closing lines name the install and then `wear add` for
 each chosen watch.
 
+The health, motion, location, and sessions plugins need texts that only the developer can word.
+The plugin is a dependency, its capability stays off, and the closing lines name the keys to set.
+The keys under `watchos` (the permission prompts of watchOS, the session type) are left out of
+that list when the chosen watches do not include watchOS, so `--platforms wearos --plugins health`
+turns health on; `wear add watchos` asks for them later. With `--platforms none` every key is named.
+
 ## What it writes
 
 | File               | Content                                                                                                                               |

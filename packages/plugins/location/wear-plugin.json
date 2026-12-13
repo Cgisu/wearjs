@@ -11,7 +11,7 @@
     {
       "path": "watchos.locationUsageDescription",
       "type": "string",
-      "description": "Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on.",
+      "description": "Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on; a project without watchOS does not need it.",
       "pattern": "\\S",
       "example": "Shows how far you have walked.",
       "requiredWhen": { "capability": "location" },

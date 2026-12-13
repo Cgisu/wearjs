@@ -970,6 +970,8 @@ describe('wear doctor', () => {
       writeProject(config)
       return JSON.parse(run({ json: true }).lines[0]).config
     }
+    // The texts are required in a project that has watchOS.
+    fs.mkdirSync(path.join(dir, 'platforms', 'watchos'), { recursive: true })
     const [health] = invalid({ ...COMPLETE, capabilities: { health: true } })
     expect(health).toMatchObject({
       id: 'config-invalid',
@@ -1004,6 +1006,21 @@ describe('wear doctor', () => {
     const team = invalid({ ...COMPLETE, watchos: { teamId: 'x' } })[0]
     expect(team.fix).toBe('Correct wear.config.json; every wear command reads it.')
     expect('edits' in team).toBe(false)
+  })
+
+  it('does not ask for the watchOS texts of a project without watchOS', () => {
+    const config = { ...COMPLETE, capabilities: { health: true, motion: true, location: true } }
+    writeProject(config)
+    const without = JSON.parse(run({ json: true }).lines[0]).config as Finding[]
+    expect(without.map(finding => finding.id)).not.toContain('config-invalid')
+    expect(without.map(finding => finding.id)).not.toContain('watchos-usage-description-missing')
+    // With platforms/watchos the same file is invalid, at the first missing text.
+    fs.mkdirSync(path.join(dir, 'platforms', 'watchos'), { recursive: true })
+    const [invalid] = JSON.parse(run({ json: true }).lines[0]).config as Finding[]
+    expect(invalid).toMatchObject({
+      id: 'config-invalid',
+      path: ['watchos', 'healthShareUsageDescription'],
+    })
   })
 
   it('refuses placeholder text in each usage description', () => {

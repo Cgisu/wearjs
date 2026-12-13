@@ -232,6 +232,31 @@ describe('the plugins', () => {
     ])
   })
 
+  it('turn a capability on when the keys it lacks are all under watchos and the project has no watchOS', () => {
+    const wearos = pluginPlan(['health', 'motion', 'location', 'sessions'], ['wearos'])
+    expect(wearos.capabilities).toEqual({
+      haptics: false,
+      storage: false,
+      health: true,
+      motion: true,
+      location: true,
+    })
+    // sessions also needs a text of the Wear OS project, which stays required.
+    expect(wearos.deferred.map(plugin => [plugin.name, plugin.keys])).toEqual([
+      ['sessions', ['wearos.sessionDescription']],
+    ])
+    for (const platforms of [['watchos'], ['watchos', 'wearos'], [], undefined] as const) {
+      const plan = pluginPlan(['health', 'motion', 'location', 'sessions'], platforms)
+      expect(plan.capabilities).toEqual({ haptics: false, storage: false })
+      expect(plan.deferred.map(plugin => plugin.name)).toEqual([
+        'health',
+        'sessions',
+        'motion',
+        'location',
+      ])
+    }
+  })
+
   it('write a configuration that validates for every plugin', () => {
     for (const name of PLUGIN_NAMES) {
       const plan = pluginPlan([name])
@@ -447,6 +472,27 @@ describe('creating a project', () => {
     expect(result.deferred.map(plugin => plugin.name)).toEqual(['health'])
   })
 
+  it.each([
+    [['wearos'], { health: true }, []],
+    [['watchos'], {}, ['health']],
+    [['watchos', 'wearos'], {}, ['health']],
+    [[], {}, ['health']],
+  ] as const)(
+    'with the watches %j, health is on: %j, and stays off: %j',
+    (platforms, on, deferred) => {
+      const cwd = makeDir()
+      const result = createProject({
+        directory: 'p',
+        cwd,
+        platforms: [...platforms],
+        plugins: ['health'],
+      })
+      expect(result.deferred.map(plugin => plugin.name)).toEqual(deferred)
+      const capabilities = readJson(path.join(cwd, 'p', 'wear.config.json')).capabilities
+      expect(capabilities).toEqual({ haptics: false, storage: false, ...on })
+    },
+  )
+
   it('names the commands to run next, for each package manager', () => {
     const cwd = makeDir()
     const project = { directory: 'my app', projectDir: path.join(cwd, 'my app') }
@@ -580,6 +626,21 @@ describe('main without a terminal', () => {
       'done    cd tempo && pnpm dev',
     ])
     expect(calls).toEqual(['pnpm install in tempo', 'add watchos', 'add wearos'])
+  })
+
+  it('turns on a plugin whose texts are all for watchOS when the project has Wear OS only', async () => {
+    const cwd = makeDir()
+    const { code, out, calls } = await run(
+      ['wearonly', '--yes', '--plugins', 'haptics,health', '--platforms', 'wearos'],
+      cwd,
+    )
+    expect(code).toBe(0)
+    expect(out.filter(line => line.startsWith('warn'))).toEqual([])
+    expect(calls).toEqual(['npm install in wearonly', 'add wearos'])
+    expect(readJson(path.join(cwd, 'wearonly/wear.config.json')).capabilities).toEqual({
+      storage: false,
+      health: true,
+    })
   })
 
   it('names the keys of every plugin that needs texts, and that wear doctor reports it', async () => {

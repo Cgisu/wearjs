@@ -12,7 +12,7 @@
       "path": "watchos.sessionType",
       "type": "string",
       "enum": ["self-care", "mindfulness", "physical-therapy"],
-      "description": "The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.",
+      "description": "The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on; a project without watchOS does not need it.",
       "example": "mindfulness",
       "requiredWhen": { "capability": "sessions" },
       "requiredMessage": "capabilities.sessions needs watchos.sessionType for watchOS: one of self-care, mindfulness, physical-therapy, chosen by what the app is for"
