@@ -6,7 +6,7 @@ This page lists what `packages/wearx/src/index.ts` exports, with the signatures 
 
 ## Contents
 
-- Functions: [`createStore`](#createstore), [`getNamedStores`](#getnamedstores), [`observeStores`](#observestores)
+- Functions: [`createStore`](#createstore), [`getNamedStores`](#getnamedstores), [`observeStores`](#observestores), [`shallowEqual`](#shallowequal)
 - Interfaces: [`StateSlot`](#stateslot), [`StoreChange`](#storechange), [`StoreConfig`](#storeconfig), [`WearxStore`](#wearxstore)
 - Types: [`BoundActions`](#boundactions), [`Computed`](#computed), [`Listener`](#listener), [`SetState`](#setstate), [`Store`](#store)
 
@@ -37,6 +37,19 @@ function observeStores(observer: (change: StoreChange) => void): () => void
 ```
 
 Observe every change to a named store; returns an unsubscribe.
+
+### `shallowEqual`
+
+```ts
+function shallowEqual(a: unknown, b: unknown): boolean
+```
+
+Whether two values are the same for `select` and `whenever` as their
+`equal` argument: identical (`Object.is`), or arrays of one length, or
+plain objects with the same own enumerable keys, whose entries are
+identical one by one. Map, Set, Date, class instances and an array against
+an object are different unless identical. An entry changed in place is not
+seen.
 
 ## Interfaces
 
@@ -97,8 +110,12 @@ interface StoreConfig<S extends object, C, A> {
 interface WearxStore<S extends object> {
   getState(): Readonly<S>
   setState: SetState<S>
-  select<R>(selector: (state: Readonly<S>) => R): R
-  whenever<R>(selector: (state: Readonly<S>) => R, callback: (next: R, prev: R) => void): () => void
+  select<R>(selector: (state: Readonly<S>) => R, equal?: (next: R, prev: R) => boolean): R
+  whenever<R>(
+    selector: (state: Readonly<S>) => R,
+    callback: (next: R, prev: R) => void,
+    equal?: (next: R, prev: R) => boolean,
+  ): () => void
   subscribe(listener: Listener): () => void
 }
 ```
@@ -107,10 +124,12 @@ interface WearxStore<S extends object> {
 - `setState`: Merge a partial (or updater) into state and notify subscribers.
 - `select`: Read a slice. During a render the selector and its value are recorded,
   and the screen renders again when the selector returns another value
-  (by `Object.is`) after a write.
-- `whenever`: Run a side effect when the selected slice changes (by `Object.is`),
-  receiving the new and previous values. For reacting to state — start a
-  stream, buzz a haptic — not for rendering. Returns an unsubscribe.
+  (by `Object.is`, or by `equal` when given: it receives the new and the
+  recorded value and returns whether they are the same) after a write.
+- `whenever`: Run a side effect when the selected slice changes (by `Object.is`, or by
+  `equal` when given), receiving the new and previous values. For reacting
+  to state — start a stream, buzz a haptic — not for rendering. Returns an
+  unsubscribe.
 - `subscribe`: Subscribe to any change; returns an unsubscribe.
 
 ## Types

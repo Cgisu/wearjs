@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `select` and `whenever` of a `@wearjs/wearx` store take an optional last
+  argument, `equal(next, prev)`, which decides whether the new value is the
+  same as the one read before. Without it the comparison is
+  `Object.is`, as before. `shallowEqual` is exported for derived arrays and
+  objects: a screen that selects `runs.filter(...)` with it renders again
+  only when an entry differs, not after every write to the store.
+
 ### Changed
 
 - The release workflow moves npm's `latest` to each new prerelease while no

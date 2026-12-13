@@ -44,15 +44,21 @@ export interface WearxStore<S extends object> {
   /**
    * Read a slice. During a render the selector and its value are recorded,
    * and the screen renders again when the selector returns another value
-   * (by `Object.is`) after a write.
+   * (by `Object.is`, or by `equal` when given: it receives the new and the
+   * recorded value and returns whether they are the same) after a write.
    */
-  select<R>(selector: (state: Readonly<S>) => R): R
+  select<R>(selector: (state: Readonly<S>) => R, equal?: (next: R, prev: R) => boolean): R
   /**
-   * Run a side effect when the selected slice changes (by `Object.is`),
-   * receiving the new and previous values. For reacting to state — start a
-   * stream, buzz a haptic — not for rendering. Returns an unsubscribe.
+   * Run a side effect when the selected slice changes (by `Object.is`, or by
+   * `equal` when given), receiving the new and previous values. For reacting
+   * to state — start a stream, buzz a haptic — not for rendering. Returns an
+   * unsubscribe.
    */
-  whenever<R>(selector: (state: Readonly<S>) => R, callback: (next: R, prev: R) => void): () => void
+  whenever<R>(
+    selector: (state: Readonly<S>) => R,
+    callback: (next: R, prev: R) => void,
+    equal?: (next: R, prev: R) => boolean,
+  ): () => void
   /** Subscribe to any change; returns an unsubscribe. */
   subscribe(listener: Listener): () => void
 }
@@ -117,18 +123,71 @@ export function getNamedStores(): { name: string; store: WearxStore<object> }[] 
   }))
 }
 
+/**
+ * Whether two values are the same for `select` and `whenever` as their
+ * `equal` argument: identical (`Object.is`), or arrays of one length, or
+ * plain objects with the same own enumerable keys, whose entries are
+ * identical one by one. Map, Set, Date, class instances and an array against
+ * an object are different unless identical. An entry changed in place is not
+ * seen.
+ */
+export function shallowEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) {
+    return false
+  }
+  const list = Array.isArray(a)
+  if (list !== Array.isArray(b)) {
+    return false
+  }
+  const x = a as Record<string, unknown>
+  const y = b as Record<string, unknown>
+  if (list) {
+    if (x.length !== y.length) {
+      return false
+    }
+    for (let i = 0; i < (x as unknown as unknown[]).length; i++) {
+      if (!Object.is(x[i], y[i])) {
+        return false
+      }
+    }
+    return true
+  }
+  const plain = (o: object) => {
+    const proto = Object.getPrototypeOf(o)
+    return proto === Object.prototype || proto === null
+  }
+  if (!plain(x) || !plain(y)) {
+    return false
+  }
+  const keys = Object.keys(x)
+  if (keys.length !== Object.keys(y).length) {
+    return false
+  }
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(y, key) || !Object.is(x[key], y[key])) {
+      return false
+    }
+  }
+  return true
+}
+
 // One read: the function that produced the value (a selector, or a computed
-// definition) and the value it returned.
+// definition), the value it returned, and the `equal` of the `select` that
+// made it (`Object.is` without one).
 interface Read {
   evaluate: (state: never) => unknown
   value: unknown
+  equal?: (next: never, prev: never) => boolean
 }
 
 // What one collection read from one store. `changed` runs each selector and
 // computed function that was read again on the current state and compares
-// the result with the value read, by `Object.is`: true at the first
-// difference, and when one of them throws (the render that runs it again
-// reports the error). Nothing is collected while it runs.
+// the result with the value read, by `Object.is` or the read's `equal`: true
+// at the first difference, and when one of them throws (the render that runs
+// it again reports the error). Nothing is collected while it runs.
 interface StoreRead {
   subscribe(listener: Listener): () => void
   changed(): boolean
@@ -137,7 +196,12 @@ interface StoreRead {
 
 // `select` and computed getters record each read with the open collection,
 // under its store, so a screen re-renders only when a value it read changes.
-function record(store: WearxStore<object>, evaluate: (state: never) => unknown, value: unknown) {
+function record(
+  store: WearxStore<object>,
+  evaluate: (state: never) => unknown,
+  value: unknown,
+  equal?: (next: never, prev: never) => boolean,
+) {
   const reads = stateSlot().r
   if (!reads) {
     return
@@ -147,7 +211,7 @@ function record(store: WearxStore<object>, evaluate: (state: never) => unknown, 
     read = readOf(store)
     reads.set(store, read)
   }
-  read.list.push({ evaluate, value })
+  read.list.push({ evaluate, value, equal })
 }
 
 function readOf(store: WearxStore<object>): StoreRead {
@@ -163,7 +227,12 @@ function readOf(store: WearxStore<object>): StoreRead {
       try {
         const state = store.getState() as never
         for (const read of list) {
-          if (!Object.is(read.evaluate(state), read.value)) {
+          const next = read.evaluate(state)
+          if (
+            !(read.equal
+              ? read.equal(next as never, read.value as never)
+              : Object.is(next, read.value))
+          ) {
             return true
           }
         }
@@ -226,20 +295,29 @@ export function createStore<S extends object, C = object, A = object>(
 
   const store = { getState, setState, subscribe } as Store<S, C, A>
 
-  store.select = <R>(selector: (state: Readonly<S>) => R): R => {
+  store.select = <R>(
+    selector: (state: Readonly<S>) => R,
+    equal?: (next: R, prev: R) => boolean,
+  ): R => {
     const value = selector(state)
-    record(store as unknown as WearxStore<object>, selector as (state: never) => unknown, value)
+    record(
+      store as unknown as WearxStore<object>,
+      selector as (state: never) => unknown,
+      value,
+      equal as ((next: never, prev: never) => boolean) | undefined,
+    )
     return value
   }
 
   store.whenever = <R>(
     selector: (state: Readonly<S>) => R,
     callback: (next: R, prev: R) => void,
+    equal?: (next: R, prev: R) => boolean,
   ): (() => void) => {
     let prev = selector(state)
     return subscribe(() => {
       const next = selector(state)
-      if (!Object.is(next, prev)) {
+      if (!(equal ? equal(next, prev) : Object.is(next, prev))) {
         const old = prev
         prev = next
         callback(next, old)

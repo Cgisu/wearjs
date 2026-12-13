@@ -2,6 +2,7 @@ import {
   createStore,
   getNamedStores,
   observeStores,
+  shallowEqual,
   type StateSlot,
   type StoreChange,
 } from './index'
@@ -282,6 +283,207 @@ describe('what a collection read', () => {
     expect(second.changed()).toBe(true)
     expect(endReads()).toEqual([])
   })
+})
+
+describe('select with equal', () => {
+  const makeLog = () =>
+    createStore({
+      state: {
+        hr: 60,
+        runs: [
+          { id: 1, done: true },
+          { id: 2, done: false },
+        ],
+      },
+    })
+  const doneRuns = (s: { runs: { id: number; done: boolean }[] }) => s.runs.filter(r => r.done)
+
+  it('is not changed by an unrelated write when equal accepts the new array', () => {
+    const log = makeLog()
+    beginReads()
+    log.select(doneRuns, shallowEqual)
+    const [reads] = endReads()
+    log.setState({ hr: 61 })
+    expect(reads.changed()).toBe(false)
+  })
+
+  it('is changed when an entry differs', () => {
+    const log = makeLog()
+    beginReads()
+    log.select(doneRuns, shallowEqual)
+    const [reads] = endReads()
+    log.setState({
+      runs: [
+        { id: 1, done: true },
+        { id: 2, done: true },
+      ],
+    })
+    expect(reads.changed()).toBe(true)
+  })
+
+  it('does not see an entry changed in place', () => {
+    const log = makeLog()
+    beginReads()
+    log.select(s => s.runs, shallowEqual)
+    const [reads] = endReads()
+    log.getState().runs[1].done = true
+    log.setState({ hr: 61 })
+    expect(reads.changed()).toBe(false)
+  })
+
+  it('keeps the default without equal', () => {
+    const log = makeLog()
+    beginReads()
+    log.select(doneRuns)
+    const [reads] = endReads()
+    log.setState({ hr: 61 })
+    expect(reads.changed()).toBe(true)
+  })
+
+  it('keeps the equal of each read of one selector', () => {
+    const log = makeLog()
+    beginReads()
+    log.select(doneRuns, shallowEqual)
+    log.select(doneRuns, () => false)
+    const [reads] = endReads()
+    log.setState({ hr: 61 })
+    expect(reads.changed()).toBe(true)
+
+    beginReads()
+    log.select(doneRuns, () => false)
+    log.select(doneRuns, shallowEqual)
+    const [again] = endReads()
+    log.setState({ hr: 62 })
+    expect(again.changed()).toBe(true)
+
+    beginReads()
+    log.select(doneRuns, () => true)
+    log.select(doneRuns, shallowEqual)
+    const [both] = endReads()
+    log.setState({ hr: 63 })
+    expect(both.changed()).toBe(false)
+  })
+
+  it('passes the new and the recorded value to equal', () => {
+    const log = makeLog()
+    const seen: number[][] = []
+    beginReads()
+    log.select(
+      s => [s.hr],
+      (next, prev) => {
+        seen.push([next[0], prev[0]])
+        return true
+      },
+    )
+    const [reads] = endReads()
+    log.setState({ hr: 70 })
+    reads.changed()
+    expect(seen).toEqual([[70, 60]])
+  })
+
+  it('counts a throwing equal as changed', () => {
+    const log = makeLog()
+    beginReads()
+    log.select(doneRuns, () => {
+      throw new Error('equal failed')
+    })
+    const [reads] = endReads()
+    log.setState({ hr: 61 })
+    expect(reads.changed()).toBe(true)
+  })
+
+  it('collects nothing while equal runs, also when it reads another store', () => {
+    const log = makeLog()
+    const other = makeStore()
+    beginReads()
+    log.select(doneRuns, (next, prev) => other.select(o => o.hr) >= 0 && shallowEqual(next, prev))
+    const [reads] = endReads()
+    log.setState({ hr: 61 })
+
+    beginReads()
+    expect(reads.changed()).toBe(false)
+    expect(endReads()).toEqual([])
+  })
+
+  it('does not change the type of the selected value', () => {
+    const log = makeLog()
+    const done: { id: number; done: boolean }[] = log.select(doneRuns, shallowEqual)
+    expect(done).toHaveLength(1)
+  })
+})
+
+describe('whenever with equal', () => {
+  it('calls back only when equal says the value differs', () => {
+    const log = createStore({ state: { hr: 60, runs: [1, 2, 3] } })
+    const calls: number[][] = []
+    log.whenever(
+      s => s.runs.filter(n => n > 1),
+      next => calls.push(next),
+      shallowEqual,
+    )
+    log.setState({ hr: 61 })
+    expect(calls).toEqual([])
+    log.setState({ runs: [1, 2, 3] })
+    expect(calls).toEqual([])
+    log.setState({ runs: [1, 2, 3, 4] })
+    expect(calls).toEqual([[2, 3, 4]])
+  })
+
+  it('keeps Object.is without equal', () => {
+    const log = createStore({ state: { hr: 60, runs: [1] } })
+    let calls = 0
+    log.whenever(
+      s => s.runs.slice(),
+      () => calls++,
+    )
+    log.setState({ hr: 61 })
+    expect(calls).toBe(1)
+  })
+})
+
+describe('shallowEqual', () => {
+  class Point {
+    constructor(public x: number) {}
+  }
+  const when = new Date(0)
+  const map = new Map()
+  const holes = new Array<unknown>(2)
+  holes[1] = 1
+  const cases: [string, unknown, unknown, boolean][] = [
+    ['the same value', 1, 1, true],
+    ['NaN with NaN', NaN, NaN, true],
+    ['+0 with -0', 0, -0, false],
+    ['null with undefined', null, undefined, false],
+    ['null with an object', null, {}, false],
+    ['equal arrays', [1, 'a', when], [1, 'a', when], true],
+    ['arrays of NaN', [NaN], [NaN], true],
+    ['arrays with +0 and -0', [0], [-0], false],
+    ['arrays of different lengths', [1], [1, 2], false],
+    ['a sparse array of the same length', holes, [undefined, 1], true],
+    ['a sparse array of another length', new Array<unknown>(2), new Array<unknown>(1), false],
+    ['a different entry', [1, 2], [1, 3], false],
+    ['nested arrays', [[1]], [[1]], false],
+    ['equal objects', { a: 1, b: when }, { b: when, a: 1 }, true],
+    ['null prototype objects', Object.assign(Object.create(null), { a: 1 }), { a: 1 }, true],
+    ['objects of other key names', { a: 1, b: 2 }, { a: 1, c: 2 }, false],
+    ['objects of other sizes', { a: 1 }, { a: 1, b: 2 }, false],
+    ['a missing key against undefined', { a: undefined }, { b: undefined }, false],
+    ['an array against an object', [], {}, false],
+    ['an array against an array-like', [1], { 0: 1, length: 1 }, false],
+    ['two maps', new Map([[1, 2]]), new Map([[1, 2]]), false],
+    ['two sets', new Set([1]), new Set([1]), false],
+    ['the same map', map, map, true],
+    ['two dates', new Date(0), new Date(0), false],
+    ['two class instances', new Point(1), new Point(1), false],
+    ['a class instance with an object', new Point(1), { x: 1 }, false],
+    ['a function with an object', () => 1, {}, false],
+  ]
+  for (const [name, a, b, expected] of cases) {
+    it(`${name}: ${expected}`, () => {
+      expect(shallowEqual(a, b)).toBe(expected)
+      expect(shallowEqual(b, a)).toBe(expected)
+    })
+  }
 })
 
 describe('named stores', () => {

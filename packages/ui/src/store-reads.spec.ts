@@ -1,5 +1,5 @@
 import { resetPlatform, setErrorReporter } from '@wearjs/core'
-import { createStore } from '@wearjs/wearx'
+import { createStore, shallowEqual } from '@wearjs/wearx'
 import { button, metric, screen } from './builders'
 import { defineApp, type UiHost } from './app'
 import type { ActionPayload, RenderPayload } from './schema/nodes'
@@ -97,6 +97,36 @@ describe('a screen that reads a store', () => {
     await flush()
     expect(calls).toBe(3)
     expect(payloads.map(p => p.screen.title)).toEqual(['run', 'swim', 'run'])
+    app.stop()
+  })
+
+  it('does not run its render for an unrelated write when select compares with shallowEqual', async () => {
+    const watch = makeWatchStore()
+    let calls = 0
+    const app = defineApp<{ x: number }>({
+      state: { x: 0 },
+      screens: {
+        home: () => {
+          calls++
+          const big = watch.select(s => s.laps.filter(lap => lap > 10), shallowEqual)
+          return screen({ title: String(big.length), body: [] })
+        },
+      },
+    })
+    const { host, payloads } = makeHost()
+    app.start(host)
+    expect(calls).toBe(1)
+
+    watch.setState({ hr: 61 })
+    await flush()
+    watch.setState({ laps: [1, 2] })
+    await flush()
+    expect(calls).toBe(1)
+
+    watch.setState({ laps: [1, 2, 30] })
+    await flush()
+    expect(calls).toBe(2)
+    expect(payloads.map(p => p.screen.title)).toEqual(['0', '1'])
     app.stop()
   })
 

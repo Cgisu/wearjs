@@ -61,9 +61,50 @@ The runtime records what a screen read from each store while it rendered and sub
 The comparison is by identity, which decides what is worth selecting:
 
 - A selector that returns a value from the state (`state => state.mode`, `state => state.user.zones.max`) renders the screen only when that value changes.
-- A selector that returns the whole state (`state => state`), or that builds a new object or array (`state => state.runs.filter(...)`), returns a new value after every write, so the screen renders after every write to that store, as any read did before. A `computed` value that builds a new object behaves the same way.
+- A selector that returns the whole state (`state => state`), or that builds a new object or array (`state => state.runs.filter(...)`), returns a new value after every write, so the screen renders after every write to that store, as any read did before. A `computed` value that builds a new object behaves the same way. For a derived list or object, pass `shallowEqual` as the second argument of `select` ([Comparing a derived value](#comparing-a-derived-value)).
 - A value read through `getState()` in a screen function is not recorded: a write that changes only that value does not render the screen. Read it with `select`.
 - Write new objects and arrays instead of changing them in place. A write that keeps the same array after a `push` leaves a selector that returns that array unchanged, and the screen keeps the old list.
+
+## Comparing a derived value
+
+`store.select(selector, equal)` takes a second argument, `equal(next, prev)`, which replaces `Object.is` for that read: the screen renders again only when it returns `false`. `shallowEqual`, exported by `@wearjs/wearx`, is the comparison for a derived array or object. It is true for identical values, for arrays of one length, and for plain objects with the same own keys, when their entries are identical one by one (`Object.is`). Maps, sets, dates and class instances are equal only when identical. A function that throws counts as a change. Each read keeps its own `equal`, and `computed` takes none: use `select` with `equal` for a derived list that should not render after every write.
+
+The comparison looks one level deep. An entry that was changed in place is not seen, so write a new entry instead of changing the old one.
+
+```js
+// run
+import { defineApp, WScreen, WMetric, WButton } from '@wearjs/ui'
+import { createStore, shallowEqual } from '@wearjs/wearx'
+
+const log = createStore({
+  state: {
+    hr: 60,
+    runs: [
+      { id: 1, done: true },
+      { id: 2, done: false },
+    ],
+  },
+})
+
+defineApp({
+  state: {},
+  screens: {
+    home: () => {
+      const done = log.select(state => state.runs.filter(run => run.done), shallowEqual)
+      return WScreen({
+        title: 'Runs',
+        body: [
+          WMetric({ label: 'Done', value: done.length }),
+          WButton({ label: 'Sample', onTap: () => log.setState({ hr: 61 }) }),
+        ],
+      })
+    },
+  },
+}).start()
+// expect: Runs
+```
+
+A write to `hr` does not run the screen function: the filter builds a new array each time, and `shallowEqual` finds the same entries in it. Without `shallowEqual` that write renders the screen. `store.whenever(selector, callback, equal)` takes the same argument.
 
 ## Writing
 

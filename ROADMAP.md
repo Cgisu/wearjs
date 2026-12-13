@@ -667,11 +667,12 @@ engine sandbox in release hardening.
   fine at glance scale, needed before the DSL grows list-heavy nodes.
 - **Store-level subscriptions** (paid): a screen's render records each
   `select` and `computed` value it reads, and a write to the store runs the
-  screen function only when one of them returns another value. Remaining: a
-  selector that builds a new object or array, or returns the whole state,
-  still renders after every write to its store, and the app's own state
-  (`ctx.state`) renders the screen after every `set`; a shallow comparison or
-  a selector-level equality would narrow both.
+  screen function only when one of them returns another value. `select` and
+  `whenever` take an `equal` function, and `shallowEqual` from
+  `@wearjs/wearx` compares a derived array or object entry by entry, so a
+  selector that builds a new list can stay quiet after an unrelated write.
+  Remaining: the app's own state (`ctx.state`) renders the screen after every
+  `set`.
 - **Native-side testing** (largely paid down): the shells ship on-device
   interaction tests that drive a real tap through the bridge to JS and back —
   a Compose test on Wear OS (`connectedDebugAndroidTest`) and an XCUITest on

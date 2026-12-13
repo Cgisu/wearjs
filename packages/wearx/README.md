@@ -34,7 +34,10 @@ export const session = createStore({
   also records the selector and the value it returned, so the screen
   re-renders when a write to the store makes the selector return another
   value (by `Object.is`). A write to a slice the screen did not read does not
-  run the screen function.
+  run the screen function. A second argument, `equal(next, prev)`, replaces
+  `Object.is`; `shallowEqual` compares a derived array or object entry by
+  entry: `store.select(s => s.runs.filter(r => r.done), shallowEqual)`.
+  `store.whenever(selector, callback, equal?)` takes the same argument.
 - **`store.getState()`** — a plain snapshot, no subscription. For logic
   outside a render.
 - **`store.computed.inWorkout`** — a derived value, recomputed from current

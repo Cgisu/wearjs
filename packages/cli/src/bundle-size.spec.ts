@@ -32,7 +32,7 @@ const BUDGETS: Record<BundleForm, Record<string, number>> = {
   },
   stage1: {
     starter: 34_400,
-    workouts: 34_200,
+    workouts: 34_300,
     tempo: 85_200,
   },
 }
