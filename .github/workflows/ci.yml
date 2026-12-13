@@ -391,6 +391,15 @@ jobs:
           xcrun -sdk iphonesimulator swiftc -typecheck \
             -target arm64-apple-ios16.0-simulator Companion/*.swift
 
+      - name: Archive the starter and the project with every capability for the watch
+        # The archive of `wear build watchos --release`, unsigned: the watch
+        # app must be built with the SDK and hold the 64-bit code that App
+        # Store Connect requires of an upload.
+        run: |
+          for project in /tmp/smoke /tmp/allcaps; do
+            (cd $project/platforms/watchos && sh $GITHUB_WORKSPACE/.github/fixtures/store-archive-watchos.sh)
+          done
+
       - name: Generate and compile the watchOS shell with a plugin package outside the built-in table
         run: |
           mkdir -p /tmp/thirdparty && cd /tmp/thirdparty

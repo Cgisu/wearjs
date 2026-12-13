@@ -153,6 +153,25 @@ describe('the workflows', () => {
     )
   })
 
+  it('archive the starter and the project with every capability with the SDK of the watch', () => {
+    const job = workflows['ci.yml'].jobs['watchos-shell']
+    const steps = job.steps ?? []
+    const at = (text: string): number => steps.findIndex(step => step.run?.includes(text))
+    const archive = at('.github/fixtures/store-archive-watchos.sh')
+    expect(archive).toBeGreaterThan(-1)
+    expectBinding(steps[archive])
+    expect(steps[archive].run).toContain('for project in /tmp/smoke /tmp/allcaps; do')
+    // The projects exist and XcodeGen is installed by then.
+    for (const earlier of [
+      'mkdir -p /tmp/smoke',
+      'mkdir -p /tmp/allcaps',
+      'brew install xcodegen',
+    ]) {
+      expect(at(earlier)).toBeGreaterThan(-1)
+      expect(at(earlier)).toBeLessThan(archive)
+    }
+  })
+
   it('set up the Android SDK with packages the SDK repository serves', () => {
     const setups = Object.values(workflows).flatMap(workflow =>
       Object.values(workflow.jobs).flatMap(job =>

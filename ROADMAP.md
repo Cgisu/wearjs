@@ -140,12 +140,16 @@ around it. In order:
      and a
      [privacy manifest](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api);
      both take `version`, `build`, and `icon` from `wear.config.json`.
-     Remaining: a build with the
-     Xcode 26 / watchOS 26 SDK that App Store uploads have required since
-     2026-04-28
-     ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/))
-     checked in CI. The next minimum: watchOS apps must be built with the
-     watchOS 27 SDK or later starting April 2027.
+     CI archives the starter and a project with every capability as a
+     release build does, unsigned, and checks the watch app in the archive:
+     it is built with the watchOS 26 SDK or later, which App Store uploads
+     have required since 2026-04-28
+     ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)),
+     and it holds 64-bit code, required since April 2026
+     ([64-bit requirement](https://developer.apple.com/news/?id=zt8rydnt)).
+     The next minimum: watchOS apps must be built with the
+     watchOS 27 SDK or later starting April 2027
+     ([announcement](https://developer.apple.com/news/?id=k1mtkt1k)).
      Uploads built with Xcode 27 and the watchOS 27 SDK are already
      accepted.
    - _Store artifacts._ In place: `wear build watchos --release` archives
