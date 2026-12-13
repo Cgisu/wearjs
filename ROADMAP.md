@@ -519,7 +519,8 @@ of the following hold.
   denied, which resolves with the data the shells send for a denial. The
   answers run in the preview and, through the bridge, in a development
   build on a watch; the core specs, a development bundle run on a Wear OS
-  host, a browser check and a step of the Wear OS emulator check cover them.
+  host, a browser check and a step of the emulator and of the simulator check
+  cover them.
   Remaining: the answers in a device session with a real watch. The answer form in the
   Chrome extension's panel is checked inside Chrome's own DevTools, and the
   one in the page that Visual Studio Code frames in the editor itself: the
@@ -567,9 +568,10 @@ of the following hold.
     change to the shells, and the preview applies `network.allow` and a
     debug build's rules with the shells' messages; the core specs, a
     development bundle run on a Wear OS host, a browser check and a step of
-    the Wear OS emulator check cover them. A browser follows redirects without showing them to the page, so
-    the preview checks where they ended, not each hop. Remaining: the panel
-    in a device session with a real watch.
+    the emulator and of the simulator check cover them. A browser follows
+    redirects without showing them to the page, so the preview checks where
+    they ended, not each hop. Remaining: the panel in a device session with
+    a real watch.
   - **Sessions as files.** A session can be saved and opened again, with
     app data left out unless the developer includes it. In place: Save and
     Open in the `wear dev` page and the Chrome panel, checked in a browser

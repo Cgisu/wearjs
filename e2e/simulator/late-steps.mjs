@@ -1,8 +1,9 @@
 // The mismatch screen, the measure build, the development loop and the recording.
 import fs from 'node:fs'
 import path from 'node:path'
+import { openDeviceSession } from '../lib/device-tools.mjs'
 import { repoRoot, sleep } from '../lib/env.mjs'
-import { sendDisplay, startDevTarget } from '../emulator/lib/project.mjs'
+import { startDevTarget } from '../emulator/lib/project.mjs'
 import {
   bringToFront,
   bundleOf,
@@ -322,6 +323,116 @@ export const LATE_STEPS = [
     },
   },
   {
+    name: '29 tools: plugin answers and the requests of fetch in a device session',
+    needs: [PROBE],
+    run: async context => {
+      const { agent, runner } = context
+      const project = projects.probe
+      const bundleId = bundleOf(project)
+      await stopApp(context, bundleId)
+      const dev = await startDevTarget(project, [], 'watchos')
+      runner.cleanup(() => dev.stop())
+      let session
+      try {
+        await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
+        await bringToFront(context, bundleId)
+        session = await openDeviceSession(dev)
+        const { events, send, setAnswer, responseOf, settledRequest } = session
+        if (session.platform !== 'watchos') throw new Error(`session of ${session.platform}`)
+        await send({ type: 'requestFailures' })
+        const tables = await session.waitForEvent(
+          event => event.type === 'failureTables',
+          'the failure tables of the app',
+        )
+        if (tables.platform !== 'watchos') throw new Error(`tables of ${tables.platform}`)
+
+        await send({ type: 'navigate', screenId: 'tools' })
+        await agent.waitForText(/(^| \| )tools( \| |$)/, 'the tools screen', 20_000)
+        /** Tap a chip and read its outcome; also returns the position its events start at. */
+        const tap = async (label, pattern, timeout) => {
+          const from = events.length
+          await agent.tapText(label)
+          const outcome = (await agent.readAtTop(pattern, `the outcome of ${label}`, timeout))[0]
+          return { outcome, from }
+        }
+
+        // A failure of the plugin's table answers the next call only.
+        await setAnswer({
+          plugin: 'Storage',
+          method: 'get',
+          answer: { kind: 'failure', failure: 'getNeedsKey' },
+        })
+        const answered = await tap('Read', /INVALID_ARGUMENT/)
+        const failed = await responseOf('Storage', 'get', answered.from)
+        if (failed.simulated !== true || failed.code !== 'INVALID_ARGUMENT')
+          throw new Error(`the response of the answered call: ${JSON.stringify(failed)}`)
+        const shellRead = await tap('Read', /read \w+/)
+        const read = await responseOf('Storage', 'get', shellRead.from)
+        if (read.simulated === true) throw new Error('the call after the answer was answered too')
+
+        // The shell's own refusal answers every call until it is cleared, and
+        // a denied request resolves without reaching the shell.
+        await setAnswer({
+          plugin: 'Notifications',
+          method: 'checkPermissions',
+          answer: { kind: 'shellFailure', failure: 'disabled' },
+          repeat: true,
+        })
+        for (const call of ['first', 'second']) {
+          const { from } = await tap('Check', /DISABLED/)
+          const { code } = await responseOf('Notifications', 'checkPermissions', from)
+          if (code !== 'DISABLED') throw new Error(`the ${call} call with the answer: ${code}`)
+        }
+        const cleared = await session.sendAnswers({ type: 'clearPluginAnswers' })
+        if (cleared.answers.length !== 0) throw new Error('an answer is left after the clear')
+        const checked = await tap('Check', /check \w+/)
+        await setAnswer({
+          plugin: 'Notifications',
+          method: 'requestPermissions',
+          answer: { kind: 'permissionsDenied' },
+        })
+        const asked = await tap('Ask', /asked denied/)
+        const denied = await responseOf('Notifications', 'requestPermissions', asked.from)
+        if (denied.simulated !== true) throw new Error('the request reached the shell')
+
+        // A failure the watchOS shell never raises is refused with the reason.
+        const refused = await session.sendAnswers({
+          type: 'setPluginAnswer',
+          plugin: 'Notifications',
+          method: 'requestPermissions',
+          answer: { kind: 'failure', failure: 'noScreen' },
+        })
+        if (!refused.refused || refused.answers.length !== 0)
+          throw new Error(`a Wear OS failure was taken: ${JSON.stringify(refused)}`)
+
+        // The requests of fetch: a call and its status, and a refusal of the policy.
+        const sent = await tap('Allowed', /allowed 204/, 40_000)
+        const allowed = await settledRequest(
+          'https://connectivitycheck.gstatic.com/generate_204',
+          sent.from,
+        )
+        if (allowed.status !== 204) throw new Error(`the allowed call: ${JSON.stringify(allowed)}`)
+        const stopped = await tap('Blocked', /ERR [^|]*example\.net/)
+        const blocked = await settledRequest('https://example.net/', stopped.from)
+        if (blocked.refused !== 'host example.net is not in network.allow')
+          throw new Error(`the refused call: ${JSON.stringify(blocked)}`)
+        return [
+          `failure tables of ${tables.tables.length} plugins`,
+          `Storage.get: INVALID_ARGUMENT once, then the shell ("${shellRead.outcome}")`,
+          `Notifications.checkPermissions: DISABLED until cleared, then "${checked.outcome}"`,
+          'Notifications.requestPermissions: resolved denied, not sent to the shell',
+          `refused: ${refused.refused}`,
+          `requests: ${allowed.status} in ${allowed.durationMs} ms; ${blocked.refused}`,
+        ]
+      } catch (error) {
+        throw withOutput(error, dev)
+      } finally {
+        session?.close()
+        await dev.stop()
+      }
+    },
+  },
+  {
     // The step dims the screen through the development channel's display
     // instruction, which sets the reduced luminance and the privacy redaction
     // the system sets, and sends the events.
@@ -337,8 +448,9 @@ export const LATE_STEPS = [
       // The app of an earlier step ends first, so the launch that `wear dev`
       // makes is the one the test watches.
       await stopApp(context, bundleId)
-      const dev = await startDevTarget(project, ['--embed'], 'watchos')
+      const dev = await startDevTarget(project, [], 'watchos')
       runner.cleanup(() => dev.stop())
+      let session
       try {
         await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
         await bringToFront(context, bundleId)
@@ -347,7 +459,9 @@ export const LATE_STEPS = [
         if (!/5:12/.test(before) || !/Balance 1200/.test(before))
           throw new Error(`the values before dimming: ${before}`)
         await agent.screenshot(path.join(context.scratch, 'always-on-on.png'))
-        await sendDisplay(dev, 'dimmed')
+        // As the inspector's Dim does.
+        session = await openDeviceSession(dev)
+        await session.send({ channel: 'display', state: 'dimmed' })
         // The render of onDim says how often the screen is drawn; the app's
         // console does not reach the server's output on the simulator.
         let seen = ''
@@ -371,7 +485,7 @@ export const LATE_STEPS = [
           })
         const dim = /Screen dimmed (\w+)/.exec(dimmed)
         await agent.screenshot(path.join(context.scratch, 'always-on-dimmed.png'))
-        await sendDisplay(dev, 'on')
+        await session.send({ channel: 'display', state: 'on' })
         await agent.waitForText(/Screen on/, 'the render of onWake', 20_000)
         const after = await agent.screenText()
         if (!/5:12/.test(after) || !/Balance 1200/.test(after))
@@ -384,6 +498,7 @@ export const LATE_STEPS = [
       } catch (error) {
         throw withOutput(error, dev)
       } finally {
+        session?.close()
         await dev.stop()
       }
     },

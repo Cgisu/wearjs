@@ -203,9 +203,10 @@ export default [
     },
   },
   {
-    // The apps of the Wear OS emulator check: each is bundled by `wear sync`.
+    // The apps of the emulator and the simulator check: each is bundled by `wear sync`.
     files: [
       'e2e/emulator/probe-app/**/*.js',
+      'e2e/simulator/probe-app/**/*.js',
       'e2e/emulator/mismatch-app/**/*.js',
       'e2e/emulator/dim-app/**/*.js',
     ],

@@ -9,7 +9,7 @@ import { Notifications } from '@wearjs/plugin-notifications'
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
-const PROBES = ['entries', 'keys', 'life', 'notify']
+const PROBES = ['entries', 'keys', 'life', 'notify', 'tools']
 
 // False until app.start() returns: a request onOpen sees before then was
 // offered before the app ran; one after, was handed over after the first
@@ -18,6 +18,15 @@ let started = false
 
 /** The rows of the keys probe before anything is inserted. */
 const KEY_ROWS = Array.from({ length: 12 }, (_, i) => `r${String(i + 1).padStart(2, '0')}`)
+
+/** Show what a call settled with: its text, or the code or message it failed with. */
+const show = call => {
+  app.setState({ out: '...' })
+  return call.then(
+    text => app.setState({ out: text }),
+    error => app.setState({ out: String(error.code || `ERR ${error.message}`).slice(0, 120) }),
+  )
+}
 
 const app = defineApp({
   restore: true,
@@ -184,6 +193,43 @@ const app = defineApp({
                 ({ ids }) => set({ out: `scheduled ${ids.length}` }),
                 error => set({ out: String(error.code || error) }),
               ),
+          }),
+        ],
+      }),
+
+    // Plugin calls and requests that the developer tools answer and list (step 29).
+    // Buttons, one to a row: chips side by side run past the edge of the screen.
+    tools: ({ state }) =>
+      WScreen({
+        title: 'tools',
+        body: [
+          WText(state.out),
+          WButton({
+            label: 'Read',
+            onTap: () => show(Storage.get({ key: 'none' }).then(({ value }) => `read ${value}`)),
+          }),
+          WButton({
+            label: 'Check',
+            onTap: () =>
+              show(Notifications.checkPermissions().then(({ display }) => `check ${display}`)),
+          }),
+          WButton({
+            label: 'Ask',
+            onTap: () =>
+              show(Notifications.requestPermissions().then(({ display }) => `asked ${display}`)),
+          }),
+          WButton({
+            label: 'Allowed',
+            onTap: () =>
+              show(
+                fetch('https://connectivitycheck.gstatic.com/generate_204').then(
+                  ({ status }) => `allowed ${status}`,
+                ),
+              ),
+          }),
+          WButton({
+            label: 'Blocked',
+            onTap: () => show(fetch('https://example.net/').then(() => 'blocked sent')),
           }),
         ],
       }),
