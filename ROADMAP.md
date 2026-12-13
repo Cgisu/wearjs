@@ -15,7 +15,8 @@ design, so it runs on the most constrained engine we target.
   round-trip (tap → handler → state → navigate → back).
 
 The tag exists, but its npm publish did not complete, so nothing is on the
-registry yet. The first published version will be the v0.2 alpha.
+registry yet. The first published version will be `0.2.0-alpha.1`; the
+release commit sets that version in every package.
 
 ## v0.2 — maturing the authoring surface (current)
 
