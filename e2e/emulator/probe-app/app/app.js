@@ -424,6 +424,14 @@ const app = defineApp({
               }),
           }),
           WChip({
+            label: 'Ask',
+            onTap: () =>
+              run('health', async () => {
+                const status = await Health.requestPermissions({ read: ['heartRate'] })
+                return `asked ${status.heartRate}`
+              }),
+          }),
+          WChip({
             label: 'Start',
             onTap: () =>
               run('health', async () => {

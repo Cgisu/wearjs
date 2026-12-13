@@ -1,6 +1,7 @@
 // Lifecycle, the development loop and the measurements.
 import fs from 'node:fs'
 import path from 'node:path'
+import { openDeviceSession } from '../lib/device-tools.mjs'
 import { repoRoot, sleep } from '../lib/env.mjs'
 import { startDevTarget, wear } from './lib/project.mjs'
 import {
@@ -11,6 +12,7 @@ import {
   projects,
   readNumber,
   runAs,
+  tapAndRead,
 } from './lib/probe.mjs'
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
@@ -644,6 +646,116 @@ export const LATE_STEPS = [
           `as a scenario: ${wrote[1]} action${wrote[1] === '1' ? '' : 's'}, none left as a comment; wear test passes`,
         ]
       } finally {
+        await dev.stop()
+      }
+    },
+  },
+  {
+    name: '29 tools: plugin answers and the requests of fetch in a device session',
+    debugOnly: true,
+    needs: [PROBE],
+    run: async context => {
+      const { device, runner } = context
+      const dev = await startDevTarget(projects.probe)
+      runner.cleanup(() => dev.stop())
+      let session
+      try {
+        await dev.waitForOutput('wearos app started on the emulator', 'the launch line', 600_000)
+        session = await openDeviceSession(dev)
+        const { events, send, setAnswer, responseOf, settledRequest } = session
+        if (session.platform !== 'wearos') throw new Error(`session of ${session.platform}`)
+
+        /** Tap a chip of the probe screen; returns its outcome and the position its events start at. */
+        const tap = async (label, pattern, timeout) => {
+          const from = events.length
+          const outcome = (await tapAndRead(device, label, pattern, undefined, timeout))[0]
+          return { outcome, from }
+        }
+        const open = async screenId => {
+          await send({ type: 'navigate', screenId })
+          await device.waitForText(new RegExp(`(^| \\| )${screenId}( \\| |$)`), screenId)
+        }
+
+        await send({ type: 'requestFailures' })
+        const tables = await session.waitForEvent(
+          event => event.type === 'failureTables',
+          'the failure tables of the app',
+        )
+        if (tables.platform !== 'wearos') throw new Error(`tables of ${tables.platform}`)
+
+        // A failure of the plugin's table answers the next call only.
+        await open('storage')
+        await setAnswer({
+          plugin: 'Storage',
+          method: 'get',
+          answer: { kind: 'failure', failure: 'getNeedsKey' },
+        })
+        const answered = await tap('Read', /INVALID_ARGUMENT/)
+        const failed = await responseOf('Storage', 'get', answered.from)
+        if (failed.simulated !== true || failed.code !== 'INVALID_ARGUMENT')
+          throw new Error(`the response of the answered call: ${JSON.stringify(failed)}`)
+        const shellRead = await tap('Read', /k1 [^|]*/)
+        const read = await responseOf('Storage', 'get', shellRead.from)
+        if (read.simulated === true) throw new Error('the call after the answer was answered too')
+
+        // The shell's own refusal answers every call until it is cleared, and
+        // a denied request resolves without reaching the shell.
+        await open('health')
+        await setAnswer({
+          plugin: 'Health',
+          method: 'checkPermissions',
+          answer: { kind: 'shellFailure', failure: 'disabled' },
+          repeat: true,
+        })
+        for (const call of ['first', 'second']) {
+          const { from } = await tap('Perms', /DISABLED/)
+          const { code } = await responseOf('Health', 'checkPermissions', from)
+          if (code !== 'DISABLED') throw new Error(`the ${call} call with the answer: ${code}`)
+        }
+        const cleared = await session.sendAnswers({ type: 'clearPluginAnswers' })
+        if (cleared.answers.length !== 0) throw new Error('an answer is left after the clear')
+        const perms = await tap('Perms', /hr \w+ steps \w+/)
+        await setAnswer({
+          plugin: 'Health',
+          method: 'requestPermissions',
+          answer: { kind: 'permissionsDenied' },
+        })
+        const asked = await tap('Ask', /asked denied/)
+        const denied = await responseOf('Health', 'requestPermissions', asked.from)
+        if (denied.simulated !== true) throw new Error('the request reached the shell')
+
+        // A failure the Wear OS shell never raises is refused with the reason.
+        const refused = await session.sendAnswers({
+          type: 'setPluginAnswer',
+          plugin: 'Health',
+          method: 'requestPermissions',
+          answer: { kind: 'failure', failure: 'requestPermissionsFailed', params: { reason: 'x' } },
+        })
+        if (!refused.refused || refused.answers.length !== 0)
+          throw new Error(`a watchOS failure was taken: ${JSON.stringify(refused)}`)
+
+        // The requests of fetch: a call and its status, and a refusal of the policy.
+        await open('fetch')
+        const sent = await tap('Allowed', /allowed 204/, 40_000)
+        const allowed = await settledRequest(
+          'https://connectivitycheck.gstatic.com/generate_204',
+          sent.from,
+        )
+        if (allowed.status !== 204) throw new Error(`the allowed call: ${JSON.stringify(allowed)}`)
+        const stopped = await tap('Blocked', /ERR [^|]*example\.net/)
+        const blocked = await settledRequest('https://example.net/', stopped.from)
+        if (blocked.refused !== 'host example.net is not in network.allow')
+          throw new Error(`the refused call: ${JSON.stringify(blocked)}`)
+        return [
+          `failure tables of ${tables.tables.length} plugins`,
+          `Storage.get: INVALID_ARGUMENT once, then the shell ("${shellRead.outcome.trim()}")`,
+          `Health.checkPermissions: DISABLED until cleared, then "${perms.outcome}"`,
+          'Health.requestPermissions: resolved denied, not sent to the shell',
+          `refused: ${refused.refused}`,
+          `requests: ${allowed.status} in ${allowed.durationMs} ms; ${blocked.refused}`,
+        ]
+      } finally {
+        session?.close()
         await dev.stop()
       }
     },
