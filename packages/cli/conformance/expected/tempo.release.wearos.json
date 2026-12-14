@@ -57,7 +57,7 @@
     "depth": 2,
     "canGoBack": true,
     "title": "Run",
-    "nodes": ["metric", "metric", "progressRing", "text", "button", "button"]
+    "nodes": ["metric", "metric", "progressRing", "text", "row", "button", "button"]
   },
   { "call": "Speech.speak" },
   { "spoken": "Warm-up walk for 5 minutes." },
@@ -74,7 +74,7 @@
     "depth": 2,
     "canGoBack": true,
     "title": "Run",
-    "nodes": ["metric", "metric", "progressRing", "text", "button", "button"]
+    "nodes": ["metric", "metric", "progressRing", "text", "row", "button", "button"]
   },
   { "heartRate": "150" },
   { "call": "Storage.set" },
@@ -87,7 +87,7 @@
     "depth": 1,
     "canGoBack": true,
     "title": "Done",
-    "nodes": ["metric", "metric", "sectionHeader", "list", "text", "button"]
+    "nodes": ["row", "metric", "metric", "sectionHeader", "list", "text", "button"]
   },
   { "call": "Speech.speak" },
   { "spoken": "Run complete. 0 seconds." },

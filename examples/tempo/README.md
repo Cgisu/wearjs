@@ -30,8 +30,8 @@ Distance is estimated from the step count at a stride of 1 m, because the health
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Today    | The week goal (5 km, from the runs since Monday) as a ring with its caption, the latest heart rate, Train (Easy run, Intervals, Breathe) and You (History, Settings). |
 | Plan     | The steps of the chosen plan, the Spoken cues toggle, and Start, the screen's primary action (Double Tap on watchOS, the first multifunction button on Wear OS).      |
-| Run      | Pace, heart rate, a ring with the step clock, `Step n of m · next: …`, Lap (the primary action) and End run.                                                          |
-| Summary  | Distance, time, the laps with their pace, where the run went (`Kept on this watch.` for a guest), and Done.                                                           |
+| Run      | Pace, heart rate, a ring with the step clock, `Step n of m · next: …`, Lap (the primary action) and End run side by side.                                             |
+| Summary  | Distance and time side by side, the laps with their pace, where the run went (`Kept on this watch.` for a guest), and Done.                                           |
 | Breathe  | A ring that fills while breathing in, stays full while holding and empties while breathing out; the breaths a minute; Minutes; Calm, Focus and Sleep; Begin.          |
 | Settings | Accent (Lime, Coral, Sky, Violet), Spoken cues, Haptics, Voice speed, and the account row that leads to the sign-in screen or to the account.                         |
 | History  | The finished runs; each opens its summary.                                                                                                                            |

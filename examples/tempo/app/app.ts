@@ -6,6 +6,7 @@ import {
   WList,
   WMetric,
   WProgressRing,
+  WRow,
   WScreen,
   WSectionHeader,
   WSlider,
@@ -261,8 +262,21 @@ const app = defineApp<AppState, Routes>({
             WProgressRing({ value: step.fraction, label: clock, color: 'accent' }),
             caption(stepCaption(plan, step.index), 'muted', 'step'),
             ...notes(state.notices),
-            WButton({ key: 'lap', label: 'Lap', role: 'primary', primaryAction: true, onTap: lap }),
-            WButton({ key: 'end', label: 'End run', role: 'destructive', onTap: endRun }),
+            // Pace and heart rate are not in a row: a walking pace has a digit
+            // more, and the row would change its form with every step.
+            WRow({
+              key: 'controls',
+              body: [
+                WButton({
+                  key: 'lap',
+                  label: 'Lap',
+                  role: 'primary',
+                  primaryAction: true,
+                  onTap: lap,
+                }),
+                WButton({ key: 'end', label: 'End run', role: 'destructive', onTap: endRun }),
+              ],
+            }),
           ],
         })
       },
@@ -280,8 +294,13 @@ const app = defineApp<AppState, Routes>({
         const record = history.select(state => state.runs.filter(r => r.id === params.runId)[0])
         if (!record) return WScreen({ title: 'Done', body: [caption('This run is gone.')] })
         const body: AuthoredBodyNode[] = [
-          WMetric({ label: 'Distance', value: formatKm(record.distance), unit: 'km' }),
-          WMetric({ label: 'Time', value: formatDuration(record.durationMs) }),
+          WRow({
+            key: 'total',
+            body: [
+              WMetric({ label: 'Distance', value: formatKm(record.distance), unit: 'km' }),
+              WMetric({ label: 'Time', value: formatDuration(record.durationMs) }),
+            ],
+          }),
         ]
         if (record.laps.length > 0) {
           body.push(

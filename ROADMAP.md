@@ -58,7 +58,7 @@ at app and screen level (below).
   smaller when it has to be, so that its ends stay inside the circle. A tap
   on each glyph button of a row is a step of the emulator check, with the
   row low on a small round screen, and of the simulator check. Remaining:
-  drawing on a physical watch, and the showcase app's screens on rows.
+  drawing on a physical watch.
 - **`picker` node** — in place: one value chosen from a list of options or
   from a range on a grid of steps, one action per choice. A field in the
   screen opens the picker: on watchOS the system wheel in a sheet, on Wear

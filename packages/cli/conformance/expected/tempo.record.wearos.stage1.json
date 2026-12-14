@@ -57,7 +57,7 @@
     "depth": 2,
     "canGoBack": true,
     "title": "Run",
-    "nodes": ["metric", "metric", "progressRing", "text", "button", "button"]
+    "nodes": ["metric", "metric", "progressRing", "text", "row", "button", "button"]
   },
   { "call": "Speech.speak" },
   { "spoken": "Warm-up walk for 5 minutes." },
@@ -74,7 +74,7 @@
     "depth": 2,
     "canGoBack": true,
     "title": "Run",
-    "nodes": ["metric", "metric", "progressRing", "text", "button", "button"]
+    "nodes": ["metric", "metric", "progressRing", "text", "row", "button", "button"]
   },
   { "heartRate": "150" },
   {
@@ -82,7 +82,7 @@
     "depth": 2,
     "canGoBack": true,
     "title": "Run",
-    "nodes": ["metric", "metric", "progressRing", "text", "button", "button"]
+    "nodes": ["metric", "metric", "progressRing", "text", "row", "button", "button"]
   },
   { "heartRateFromTools": "140" },
   { "call": "Storage.set" },
@@ -95,7 +95,7 @@
     "depth": 1,
     "canGoBack": true,
     "title": "Done",
-    "nodes": ["metric", "metric", "sectionHeader", "list", "text", "button"]
+    "nodes": ["row", "metric", "metric", "sectionHeader", "list", "text", "button"]
   },
   { "call": "Speech.speak" },
   { "spoken": "Run complete. 0 seconds." },
@@ -278,7 +278,7 @@
       "{\"n\":9,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.9\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":10,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:train-list#onSelect\\\",\\\"renderId\\\":2,\\\"value\\\":\\\"easy\\\"}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,0,false],[\"timer.clear\",2],[\"bridge\",\"Ui\",\"render\",\"Ui.render.10\",\"18c2ca21\"]]}",
       "{\"n\":11,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.10\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":12,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:start#onTap\\\",\\\"renderId\\\":3}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",3,0,false],[\"bridge\",\"Speech\",\"playTones\",\"Speech.playTones.11\",\"e43903b6\"],[\"timer.set\",4,1000,true],[\"bridge\",\"Haptics\",\"play\",\"Haptics.play.12\",\"872eb72f\"],[\"bridge\",\"Speech\",\"getAvailability\",\"Speech.getAvailability.13\",\"5465b825\"],[\"bridge\",\"Health\",\"requestPermissions\",\"Health.requestPermissions.14\",\"f031ace5\"],[\"timer.clear\",3],[\"bridge\",\"Ui\",\"render\",\"Ui.render.15\",\"443dd52f\"]]}",
+      "{\"n\":12,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:start#onTap\\\",\\\"renderId\\\":3}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",3,0,false],[\"bridge\",\"Speech\",\"playTones\",\"Speech.playTones.11\",\"e43903b6\"],[\"timer.set\",4,1000,true],[\"bridge\",\"Haptics\",\"play\",\"Haptics.play.12\",\"872eb72f\"],[\"bridge\",\"Speech\",\"getAvailability\",\"Speech.getAvailability.13\",\"5465b825\"],[\"bridge\",\"Health\",\"requestPermissions\",\"Health.requestPermissions.14\",\"f031ace5\"],[\"timer.clear\",3],[\"bridge\",\"Ui\",\"render\",\"Ui.render.15\",\"99b68220\"]]}",
       "{\"n\":13,\"enter\":[\"__wearNativeResponse\",\"s:Speech.playTones.11\",\"s:{}\"],\"clock\":[1767323045000,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Speech\",\"speak\",\"Speech.speak.16\",\"6b681dc2\"]]}",
       "{\"n\":14,\"enter\":[\"__wearNativeResponse\",\"s:Haptics.play.12\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":15,\"enter\":[\"__wearNativeResponse\",\"s:Speech.getAvailability.13\",\"s:{\\\"speech\\\":true,\\\"sound\\\":true}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[]}",
@@ -292,12 +292,12 @@
       "{\"n\":23,\"enter\":[\"__wearNativeResponse\",\"s:Haptics.play.20\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":24,\"enter\":[\"__wearNativeResponse\",\"s:Speech.playTones.21\",\"s:{}\"],\"clock\":[1767323045000,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Speech\",\"speak\",\"Speech.speak.22\",\"9693106a\"]]}",
       "{\"n\":25,\"enter\":[\"__wearNativeResponse\",\"s:Speech.speak.22\",\"s:{\\\"completed\\\":true}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":26,\"enter\":[\"__wearNativeEvent\",\"s:Health\",\"s:sample\",\"s:{\\\"metric\\\":\\\"heartRate\\\",\\\"value\\\":150,\\\"timestamp\\\":1767323045000}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.23\",\"73988ad2\"]]}",
+      "{\"n\":26,\"enter\":[\"__wearNativeEvent\",\"s:Health\",\"s:sample\",\"s:{\\\"metric\\\":\\\"heartRate\\\",\\\"value\\\":150,\\\"timestamp\\\":1767323045000}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.23\",\"af300c5d\"]]}",
       "{\"n\":27,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.23\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":28,\"enter\":[\"__wearDevtoolsCommand\",\"s:{\\\"type\\\":\\\"emitPluginEvent\\\",\\\"plugin\\\":\\\"Health\\\",\\\"event\\\":\\\"sample\\\",\\\"data\\\":{\\\"metric\\\":\\\"heartRate\\\",\\\"value\\\":140,\\\"timestamp\\\":1767323045000}}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.24\",\"3b61ee4e\"]]}",
+      "{\"n\":28,\"enter\":[\"__wearDevtoolsCommand\",\"s:{\\\"type\\\":\\\"emitPluginEvent\\\",\\\"plugin\\\":\\\"Health\\\",\\\"event\\\":\\\"sample\\\",\\\"data\\\":{\\\"metric\\\":\\\"heartRate\\\",\\\"value\\\":140,\\\"timestamp\\\":1767323045000}}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.24\",\"1801c487\"]]}",
       "{\"n\":29,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.24\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":30,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:lap#onTap\\\",\\\"renderId\\\":6}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",5,0,false],[\"timer.clear\",5]]}",
-      "{\"n\":31,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:end#onTap\\\",\\\"renderId\\\":6}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",6,0,false],[\"timer.clear\",4],[\"bridge\",\"Storage\",\"set\",\"Storage.set.25\",\"86e2c802\"],[\"bridge\",\"Speech\",\"stop\",\"Speech.stop.26\",\"5465b825\"],[\"bridge\",\"Haptics\",\"play\",\"Haptics.play.27\",\"f6258108\"],[\"bridge\",\"Speech\",\"playTones\",\"Speech.playTones.28\",\"f05e7b3a\"],[\"bridge\",\"Health\",\"stopUpdates\",\"Health.stopUpdates.29\",\"da673871\"],[\"bridge\",\"Health\",\"checkPermissions\",\"Health.checkPermissions.30\",\"5465b825\"],[\"timer.clear\",6],[\"bridge\",\"Ui\",\"render\",\"Ui.render.31\",\"c3b83b58\"]]}",
+      "{\"n\":30,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:controls/lap#onTap\\\",\\\"renderId\\\":6}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",5,0,false],[\"timer.clear\",5]]}",
+      "{\"n\":31,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:controls/end#onTap\\\",\\\"renderId\\\":6}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",6,0,false],[\"timer.clear\",4],[\"bridge\",\"Storage\",\"set\",\"Storage.set.25\",\"86e2c802\"],[\"bridge\",\"Speech\",\"stop\",\"Speech.stop.26\",\"5465b825\"],[\"bridge\",\"Haptics\",\"play\",\"Haptics.play.27\",\"f6258108\"],[\"bridge\",\"Speech\",\"playTones\",\"Speech.playTones.28\",\"f05e7b3a\"],[\"bridge\",\"Health\",\"stopUpdates\",\"Health.stopUpdates.29\",\"da673871\"],[\"bridge\",\"Health\",\"checkPermissions\",\"Health.checkPermissions.30\",\"5465b825\"],[\"timer.clear\",6],[\"bridge\",\"Ui\",\"render\",\"Ui.render.31\",\"54a73ded\"]]}",
       "{\"n\":32,\"enter\":[\"__wearNativeResponse\",\"s:Storage.set.25\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":33,\"enter\":[\"__wearNativeResponse\",\"s:Speech.stop.26\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":34,\"enter\":[\"__wearNativeResponse\",\"s:Haptics.play.27\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
