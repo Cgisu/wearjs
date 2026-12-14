@@ -1,27 +1,26 @@
 # @wearjs/testing
 
-Scenarios that drive a wear.js watch app without a watch: the app's device bundle runs on Node, in
-a context that lacks what the watch engine lacks, after the platform's bootstrap, with plugin calls
-answered from tables, the clock and `Math.random` under the scenario's control, and the screens
-readable as text.
+Scenario tests for [wear.js](https://github.com/cgisu/wearjs) apps. A scenario runs the app's device
+bundle on Node, answers its plugin calls, taps its controls and reads its screens.
+
+## Install
 
 ```sh
 npm install --save-dev @wearjs/testing@next
 ```
 
-It needs `@wearjs/cli` and `@wearjs/core` of the same version.
+Requires `@wearjs/cli` and `@wearjs/core` of the same version.
 
-## A scenario file
+## Usage
 
-`app/app.scenario.js` (or `.ts`) runs inside the watch engine, beside the app, when `wear test`
-runs it:
+`app/app.scenario.js`, run with `npx wear test`:
 
 ```js
-import { scenario, ok } from '@wearjs/testing'
+import { ok, scenario } from '@wearjs/testing'
 
 export default scenario({
-  name: 'a workout is picked and saved',
-  plugins: { 'Storage.get': ok({ value: null }), 'Storage.set': ok() },
+  name: 'a workout is picked',
+  plugins: { 'Storage.get': ok({ value: null }) },
   steps: [
     async t => {
       t.equal(t.screen().title, 'Workouts')
@@ -32,21 +31,20 @@ export default scenario({
 })
 ```
 
-## In a test runner
+In a test runner of your own:
 
 ```ts
-import { launch } from '@wearjs/testing/node'
 import { ok } from '@wearjs/testing'
+import { launch } from '@wearjs/testing/node'
 
 const t = await launch({ plugins: { 'Storage.get': ok({ value: null }) } })
 await t.select(t.get('list'), 'swim')
 ```
 
-`runScenarioFile(path)` runs a scenario file and rejects with its failure; `scenarioFiles()` lists
-the project's scenario files.
+## Documentation
 
-The guide's [Testing](../../docs/guide/testing.md) page describes the step object, the answers,
-time, snapshots and `wear test`.
+- [Testing](../../docs/guide/testing.md)
+- [API](../../docs/api/testing.md)
 
 ## License
 
