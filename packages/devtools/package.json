@@ -69,7 +69,8 @@
   },
   "files": [
     "dist",
-    "!dist/demo"
+    "!dist/demo",
+    "REFERENCE.md"
   ],
   "sideEffects": false,
   "scripts": {

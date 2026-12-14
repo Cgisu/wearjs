@@ -34,7 +34,7 @@ The references are generated from the code, so the guide links to them instead o
 
 `pnpm reference` regenerates all of them, and a test fails when one is out of date.
 
-The README of each package, [`@wearjs/core`](../packages/core/README.md), [`@wearjs/wearx`](../packages/wearx/README.md), [`@wearjs/preview`](../packages/preview/README.md), and [`@wearjs/devtools`](../packages/devtools/README.md), covers that package's API in more detail. [SECURITY.md](../SECURITY.md) describes the security model.
+[`@wearjs/preview`](../packages/preview/REFERENCE.md), [`@wearjs/devtools`](../packages/devtools/REFERENCE.md) and [each plugin](guide/plugins.md#native-contracts-of-the-built-in-plugins) have a reference of their own, written by hand. [SECURITY.md](../SECURITY.md) describes the security model.
 
 ## How the examples are kept true
 
