@@ -44,7 +44,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "REFERENCE.md"
   ],
   "sideEffects": false,
   "scripts": {

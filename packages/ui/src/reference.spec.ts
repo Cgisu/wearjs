@@ -3,25 +3,25 @@ import * as path from 'path'
 import { platformNote, renderReference } from './schema'
 import type { PropSpec } from './schema'
 
-const readmePath = path.join(__dirname, '..', 'README.md')
+const referencePath = path.join(__dirname, '..', 'REFERENCE.md')
 const START = '<!-- reference:start -->'
 const END = '<!-- reference:end -->'
 
 describe('generated reference', () => {
-  it('matches the README section (UPDATE_REFERENCE=1 rewrites it)', () => {
-    const readme = fs.readFileSync(readmePath, 'utf8')
-    const start = readme.indexOf(START)
-    const end = readme.indexOf(END)
+  it('matches REFERENCE.md (UPDATE_REFERENCE=1 rewrites it)', () => {
+    const file = fs.readFileSync(referencePath, 'utf8')
+    const start = file.indexOf(START)
+    const end = file.indexOf(END)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(end).toBeGreaterThan(start)
 
     const section = `${START}\n\n${renderReference()}\n\n${END}`
-    const current = readme.slice(start, end + END.length)
+    const current = file.slice(start, end + END.length)
 
     if (process.env.UPDATE_REFERENCE === '1') {
       fs.writeFileSync(
-        readmePath,
-        readme.replace(current, () => section),
+        referencePath,
+        file.replace(current, () => section),
       )
       return
     }
