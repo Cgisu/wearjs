@@ -31,7 +31,7 @@ on container components). There are no per-component methods or lifecycle —
 imperative needs are declarative props or plugin calls, and lifecycle lives
 at app and screen level (below).
 
-### Landed (unreleased)
+### In place
 
 - **Theming + wearx** ✅ — `defineTheme` flows the semantic palette (accent,
   positive, warning, critical, muted) to the renderers; wearx is the
@@ -53,11 +53,12 @@ at app and screen level (below).
   and arrangement given as named tokens and no pixel values; a row whose
   nodes do not fit its width is drawn top to bottom, by one rule each
   renderer applies at layout time. What a row and a stack hold is checked
-  by the validator, the serializer and the renderers. Remaining: a tap on a
-  glyph button inside a row on each platform, drawing on a physical watch,
-  content in the lower part of a small round screen reaching the edge (the
-  ends of a row, a start-aligned stack in a row drawn top to bottom), and
-  the showcase app's screens on rows.
+  by the validator, the serializer and the renderers. On a round Wear OS
+  screen a line near the top or the bottom is moved inward, and drawn
+  smaller when it has to be, so that its ends stay inside the circle. A tap
+  on each glyph button of a row is a step of the emulator check, with the
+  row low on a small round screen, and of the simulator check. Remaining:
+  drawing on a physical watch, and the showcase app's screens on rows.
 - **`picker` node** — in place: one value chosen from a list of options or
   from a range on a grid of steps, one action per choice. A field in the
   screen opens the picker: on watchOS the system wheel in a sheet, on Wear

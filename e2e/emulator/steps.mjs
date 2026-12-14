@@ -239,6 +239,41 @@ const CORE_STEPS = [
     },
   },
   {
+    name: '31 rows: a tap on each glyph button of a row reaches its own handler',
+    needs: ['probe app: wear add wearos, wear run wearos'],
+    run: async context => {
+      const { device } = context
+      const since = device.now()
+      await openProbe(context, 'rows')
+      await device.waitForText(/P0 M0 N0/, 'the counts before a tap')
+      // The glyph buttons are found by the name TalkBack reads, where the row
+      // is drawn first: low on a small round screen, which moves and scales a
+      // row to keep its ends inside the circle. Nothing is scrolled.
+      const buttons = (await device.nodes()).filter(n =>
+        ['Previous', 'Play', 'Next'].includes(n.desc),
+      )
+      if (buttons.length !== 3) {
+        throw new Error(`glyph buttons on screen: ${buttons.map(n => n.desc).join(', ') || 'none'}`)
+      }
+      const middle = (buttons[1].bounds[1] + buttons[1].bounds[3]) / 2 / device.height()
+      for (const [label, expected] of [
+        ['Previous', 'P1 M0 N0'],
+        ['Next', 'P1 M0 N1'],
+        ['Play', 'P1 M1 N1'],
+        ['Previous', 'P2 M1 N1'],
+      ]) {
+        await device.tapText(label, { scroll: 0 })
+        await device.waitForText(new RegExp(expected), `${expected} after a tap on ${label}`)
+      }
+      const errors = shellErrors(device, since)
+      if (errors.length > 0) throw new Error(`shell errors: ${errors.join(' / ')}`)
+      return [
+        `the row at ${Math.round(middle * 100)} % of the screen's height`,
+        'Previous, Next, Play and Previous again: P2 M1 N1',
+      ]
+    },
+  },
+  {
     name: '18 entries: many awaited calls, an unhandled rejection, a job chain at the limit, a promise chain at the heap budget',
     needs: ['probe app: wear add wearos, wear run wearos'],
     run: async context => {

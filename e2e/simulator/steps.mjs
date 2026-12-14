@@ -161,6 +161,29 @@ const CORE_STEPS = [
     },
   },
   {
+    name: '31 rows: a tap on each glyph button of a row reaches its own handler',
+    needs: [PROBE],
+    run: async context => {
+      const { agent } = context
+      const { file, since } = await startApp(context, projects.probe)
+      await agent.waitForText(/probe entries/, 'the probe list', 30_000)
+      await openProbe(context, 'rows', /P0 M0 N0/)
+      // The glyph buttons are found by the name VoiceOver reads.
+      for (const [label, expected] of [
+        ['Previous', 'P1 M0 N0'],
+        ['Next', 'P1 M0 N1'],
+        ['Play', 'P1 M1 N1'],
+        ['Previous', 'P2 M1 N1'],
+      ]) {
+        await agent.tapText(label)
+        await agent.readAtTop(new RegExp(expected), `${expected} after a tap on ${label}`)
+      }
+      const errors = shellErrors(file, since)
+      if (errors.length > 0) throw new Error(`shell errors: ${errors.join(' / ')}`)
+      return 'Previous, Next, Play and Previous again: P2 M1 N1'
+    },
+  },
+  {
     name: '19 keys: scroll restored after a relaunch, a row inserted above a keyed row',
     needs: [PROBE],
     run: async context => {

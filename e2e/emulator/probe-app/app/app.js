@@ -5,7 +5,7 @@
 // `uiautomator dump` and taps the chips by their labels.
 import { getBridgeInfo } from '@wearjs/core'
 import engineFacts from './engine-facts.json'
-import { defineApp, WScreen, WText, WList, WChip, WButton } from '@wearjs/ui'
+import { defineApp, WScreen, WText, WList, WChip, WButton, WRow } from '@wearjs/ui'
 import { Storage } from '@wearjs/plugin-storage'
 import { SecureStorage } from '@wearjs/plugin-secure-storage'
 import { PhoneLink } from '@wearjs/plugin-phone-link'
@@ -51,6 +51,7 @@ const PROBES = [
   'keys',
   'workout',
   'readings',
+  'rows',
 ]
 
 /** The rows of the keys probe before anything is inserted. */
@@ -75,6 +76,7 @@ const app = defineApp({
     pings: 0,
     presses: 0,
     primary: 0,
+    glyphs: { Previous: 0, Play: 0, Next: 0 },
     fixes: 0,
     samples: {},
     batches: 0,
@@ -567,6 +569,34 @@ const app = defineApp({
           }),
         ],
       }),
+
+    // A row of buttons drawn as their glyphs, each with a count of its own. The
+    // lines above it put the row in the lower part of a small round screen.
+    rows: ({ state }) => {
+      const glyph = (label, icon) =>
+        WButton({
+          key: label,
+          label,
+          icon,
+          iconOnly: true,
+          onTap: () =>
+            app.setState(s => ({ glyphs: { ...s.glyphs, [label]: s.glyphs[label] + 1 } })),
+        })
+      return WScreen({
+        title: 'rows',
+        body: [
+          WText(`P${state.glyphs.Previous} M${state.glyphs.Play} N${state.glyphs.Next}`),
+          WText('three glyphs'),
+          WRow({
+            body: [
+              glyph('Previous', 'chevron-left'),
+              glyph('Play', 'play'),
+              glyph('Next', 'chevron-right'),
+            ],
+          }),
+        ],
+      })
+    },
 
     motion: ({ state }) =>
       WScreen({

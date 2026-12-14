@@ -2,14 +2,14 @@
 // Each screen exercises one part of the runtime and shows the outcome as short
 // text: counts and states. The check reads the text through the accessibility
 // tree and taps the chips by their labels.
-import { defineApp, WScreen, WText, WList, WChip, WButton } from '@wearjs/ui'
+import { defineApp, WScreen, WText, WList, WChip, WButton, WRow } from '@wearjs/ui'
 import { Storage } from '@wearjs/plugin-storage'
 import { Notifications } from '@wearjs/plugin-notifications'
 
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
-const PROBES = ['entries', 'keys', 'life', 'notify', 'tools']
+const PROBES = ['entries', 'keys', 'life', 'notify', 'tools', 'rows']
 
 // False until app.start() returns: a request onOpen sees before then was
 // offered before the app ran; one after, was handed over after the first
@@ -35,6 +35,7 @@ const app = defineApp({
     pings: 0,
     keyRows: KEY_ROWS,
     keyTaps: {},
+    glyphs: { Previous: 0, Play: 0, Next: 0 },
     openedBy: '',
     openedFrom: '',
     openedWhen: '',
@@ -140,6 +141,33 @@ const app = defineApp({
           ),
         ],
       }),
+
+    // A row of buttons drawn as their glyphs, each with a count of its own.
+    rows: ({ state }) => {
+      const glyph = (label, icon) =>
+        WButton({
+          key: label,
+          label,
+          icon,
+          iconOnly: true,
+          onTap: () =>
+            app.setState(s => ({ glyphs: { ...s.glyphs, [label]: s.glyphs[label] + 1 } })),
+        })
+      return WScreen({
+        title: 'rows',
+        body: [
+          WText(`P${state.glyphs.Previous} M${state.glyphs.Play} N${state.glyphs.Next}`),
+          WText('three glyphs'),
+          WRow({
+            body: [
+              glyph('Previous', 'chevron-left'),
+              glyph('Play', 'play'),
+              glyph('Next', 'chevron-right'),
+            ],
+          }),
+        ],
+      })
+    },
 
     // Lifecycle: a stack two screens deep, restored after the process ends.
     life: ({ navigate, set, state }) =>
