@@ -301,6 +301,48 @@ const ALLOCATE =
 const MEMORY_TRANSCRIPT = [{ error: true }, { outOfMemory: true }, { usable: 1000 }]
 
 /**
+ * The plugin answers of the heap runs (quickjs/heap.js), by app: what the
+ * first screen and the screen behind its first list item call.
+ */
+const HEAP_ANSWERS = {
+  starter: {},
+  workouts: { 'Storage.get': { value: null }, 'Storage.set': {}, 'Haptics.play': {} },
+  tempo: {
+    'Storage.get': { value: null },
+    'Storage.set': {},
+    'SecureStorage.get': { value: null },
+    'Speech.getAvailability': { speech: true, sound: true },
+    'SignIn.getAvailability': { platform: true, password: false, web: true },
+    'Sessions.getState': { active: false },
+    'Health.checkPermissions': { heartRate: 'prompt', steps: 'prompt' },
+    'Haptics.play': {},
+  },
+}
+
+/**
+ * The run of one app's release bundle that reads the engine's heap over many
+ * renders: the bootstrap, the answers and quickjs/heap.js in the driver's
+ * place, then the script that a shell with QuickJS loads, which is not
+ * lowered. `extra` is the text of a script evaluated after it.
+ */
+function writeHeapRun(folder, prepared, app, platform, extra = '') {
+  const run = prepared.runs.find(entry => entry.id === `${app}.release`)
+  fs.mkdirSync(folder, { recursive: true })
+  fs.writeFileSync(path.join(folder, 'bootstrap.js'), prepared.bootstrap[platform])
+  fs.writeFileSync(
+    path.join(folder, 'answers.js'),
+    `globalThis.__heapAnswers = ${JSON.stringify(HEAP_ANSWERS[app])}\n`,
+  )
+  fs.copyFileSync(path.join(HERE, 'quickjs', 'heap.js'), path.join(folder, 'heap.js'))
+  fs.writeFileSync(path.join(folder, 'bundle.js'), run.watchos.bundle)
+  fs.writeFileSync(path.join(folder, 'extra.js'), extra)
+  fs.writeFileSync(
+    path.join(folder, 'order.txt'),
+    'bootstrap.js\nanswers.js\nheap.js\n--\nbundle.js\nextra.js\n',
+  )
+}
+
+/**
  * Writes the memory run, QuickJS only (Rhino has no heap of its own to fill),
  * into `folder`: the watchOS bootstrap, the scenario of `quickjs/memory.js`
  * and the allocation loop, with `order.txt` and `expected.json`. The engine
@@ -343,6 +385,7 @@ module.exports = {
   runFiles,
   writeRuns,
   writeMemoryRun,
+  writeHeapRun,
   MEMORY_TRANSCRIPT,
   expectedFile,
   writeExpected,

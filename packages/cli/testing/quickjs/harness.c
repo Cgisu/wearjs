@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "WearShim.h"
 
 #define MAX_OPERATIONS 200000
@@ -165,6 +166,26 @@ static char *evaluate(Run *run, const char *name) {
   return error;
 }
 
+/* Hands the bytes in use in the engine's heap to the script, with the
+ * processor time of the engine's thread so far in microseconds. The reading
+ * is in the measure build of the shim (WEAR_MEASURE). */
+static void report_heap(Run *run) {
+#ifdef WEAR_MEASURE
+  struct timespec time;
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time);
+  char bytes[32], micros[32];
+  snprintf(bytes, sizeof bytes, "n:%zu", wear_engine_memory_used(run->engine));
+  snprintf(micros, sizeof micros, "n:%lld", (long long)time.tv_sec * 1000000 + time.tv_nsec / 1000);
+  char *argv[2] = {bytes, micros};
+  size_t lengths[2] = {strlen(bytes), strlen(micros)};
+  char *error = call(run->engine, "__conformanceHeap", 2, argv, lengths, 1);
+  if (error != NULL) fail(run, "__conformanceHeap", error);
+  free(error);
+#else
+  fail(run, "harness", "the heap is read in a build with WEAR_MEASURE");
+#endif
+}
+
 /* A new engine with the setup files evaluated, then the app files. A
  * restart passes the driver's state and the snapshot to restore. */
 static void start(Run *run, Operation *restart) {
@@ -239,6 +260,8 @@ static int run_folder(const char *folder) {
     } else if (strcmp(name, "conformance.done") == 0 && op.count >= 2) {
       write_result(folder, op.text[1], op.length[1]);
       done = 1;
+    } else if (strcmp(name, "conformance.heap") == 0) {
+      report_heap(&run);
     } else if (strcmp(name, "conformance.fail") == 0) {
       fail(&run, "scenario", op.count >= 2 ? op.text[1] : "failed");
     } else if (strcmp(name, "conformance.restart") == 0 && op.count >= 2) {

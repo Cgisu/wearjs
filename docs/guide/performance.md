@@ -100,6 +100,8 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 
 The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that each shell loads: stage 1 on watchOS and on Wear OS with QuickJS. A Rhino shell loads the ES5 form, with limits of 37,300 bytes for the starter, 50,700 bytes for `examples/workouts` and 116,600 bytes for `examples/tempo`. The other budgets are targets for a physical watch, and no test enforces them.
 
+`packages/cli/src/engine-heap.spec.ts` reads `mem.engine` of the same three apps in QuickJS built for macOS, with the bootstrap of each shell and without its native side. It opens a screen and goes back 300 times, and holds each app to a limit on the first screen and to no growth between the 100th and the 300th time. CI runs it. `WEAR_HEAP_REPORT=1` prints the bytes and the processor time for each render, which has no limit, since it depends on the machine.
+
 ## Results
 
 The numbers below are for the starter app, built as the measure variant, which is shrunk with R8 under the keep rules of the release build ([Shipping](shipping.md)). The unshrunk column is the same app with code and resource shrinking off, measured the same way. The start rows are the median over ten starts from a stopped process, with the 95th percentile in brackets.

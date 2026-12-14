@@ -420,9 +420,10 @@ jobs:
         # app through it: bridge calls, failures with their codes, a timer, a
         # tap and an unhandled rejection. The conformance spec runs the
         # conformance set in QuickJS and compares each transcript with the
-        # stored one. The health spec drives the Health plugin's workout model
-        # through its phases.
-        run: npx vitest run --project cli packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts packages/cli/src/conformance-quickjs.spec.ts packages/cli/src/health-shell.spec.ts
+        # stored one. The heap spec reads the engine's heap over many renders
+        # of each example app. The health spec drives the Health plugin's
+        # workout model through its phases.
+        run: npx vitest run --project cli packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts packages/cli/src/conformance-quickjs.spec.ts packages/cli/src/engine-heap.spec.ts packages/cli/src/health-shell.spec.ts
 
   watchos-interaction:
     # Drives a real tap through SwiftUI → bridge → QuickJS → JS and back, on a

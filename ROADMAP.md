@@ -295,8 +295,10 @@ around it. In order:
   a record of how they were built, so an app build needs no NDK. The
   QuickJS shells load the script without the ES5 lowering. Rhino stays
   selectable with `wearos.engine` until QuickJS passes the device checks.
-  Remaining: remove Rhino, the lowering stage and the CLI's TypeScript 5–6
-  pin; run the 32-bit library on a watch; shared engine benchmarks in CI.
+  CI holds the engine's heap to a limit for the starter and each example
+  app, and to no growth over 400 renders. Remaining: remove Rhino, the
+  lowering stage and the CLI's TypeScript 5–6 pin; run the 32-bit library
+  on a watch.
 - **Wear OS renderer on Material 3** — in place: the shell builds with
   Android Gradle Plugin 9.5, which compiles Kotlin itself, Kotlin 2.5 and
   Gradle 9.8, and renders with
