@@ -193,7 +193,9 @@ around it. In order:
      [trusted publishing](https://docs.npmjs.com/trusted-publishers) in
      place of the access token, now that the packages exist, and provenance,
      which needs a public source repository
-     ([npm docs](https://docs.npmjs.com/generating-provenance-statements)).
+     ([npm docs](https://docs.npmjs.com/generating-provenance-statements))
+     and `NPM_CONFIG_PROVENANCE` in the publish step, since `pnpm -r publish`
+     does not pass `--provenance` on to npm.
 1. **Dev loop** — in place: the developer-tools protocol and the runtime
    hook that emits it (`@wearjs/core/devtools`, development bundles via
    `--dev`), the browser preview renderer (`@wearjs/preview`), and

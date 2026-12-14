@@ -6,8 +6,8 @@ import { parse } from 'yaml'
  * The security steps of the repository's workflows (SECURITY.md, controls 6
  * and 7), read from the parsed files: the dependency audit and the engine
  * checks run as written, with nothing that turns their failure into a pass,
- * the release publishes with provenance after the online engine check, and
- * only the publishing job may request an OIDC token.
+ * the release publishes after the online engine check, and only the
+ * publishing job may request an OIDC token.
  */
 
 interface Step {
@@ -185,7 +185,7 @@ describe('the workflows', () => {
     }
   })
 
-  it('publish after the whole CI and the online engine comparison, with provenance', () => {
+  it('publish after the whole CI and the online engine comparison', () => {
     const release = workflows['release.yml']
     expect(release.on).toEqual({ push: { tags: ['v*'] } })
     expect(release.jobs.ci.uses).toBe('./.github/workflows/ci.yml')
@@ -207,7 +207,9 @@ describe('the workflows', () => {
     expect(publishing).toHaveLength(1)
     expect(currency.index).toBeLessThan(publishing[0].index)
     expect(publishing[0].step.run).toMatch(/^pnpm -r --filter '\.\/packages\/\*\*' publish /)
-    expect(publishing[0].step.run?.split(/\s+/)).toContain('--provenance')
+    // `pnpm -r publish` drops this flag without a message, so a workflow that
+    // carries it states a provenance that the packages do not have.
+    expect(publishing[0].step.run).not.toContain('--provenance')
     expect(publishing[0].step.run).toContain('--tag "$DIST_TAG"')
     // The stage tag goes on the published version, after the publish.
     expect((publish.steps ?? []).indexOf(stage[0])).toBeGreaterThan(publishing[0].index)

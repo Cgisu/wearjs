@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # npm provenance
+      id-token: write # what npm needs to sign provenance, see the publish step
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -73,8 +73,12 @@ jobs:
         run: pnpm build
 
       - name: Publish to npm
-        # Provenance needs a public source repository.
-        run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --provenance --tag "$DIST_TAG"
+        # Publishes without provenance, which needs a public source repository.
+        # `--provenance` would change nothing here: `pnpm -r publish` hands npm
+        # the tag, the registry and the access, and drops that flag. npm reads
+        # the setting from NPM_CONFIG_PROVENANCE, and the registry refuses a
+        # statement from a private repository.
+        run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --tag "$DIST_TAG"
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
