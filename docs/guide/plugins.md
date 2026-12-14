@@ -198,7 +198,7 @@ A key is 1 to 128 characters and a value 0 to 4096 characters (UTF-16 code units
 SecureStorage.<method>: key must not be empty
 ```
 
-On watchOS the values are generic-password Keychain items that are readable after the first unlock, are not synchronized and are not restored to another device; no entitlement is added. On Wear OS each value is sealed with AES-256-GCM under a key that cannot leave the keystore, bound to its key name, and the preferences file is excluded from cloud backup and device transfer by generated backup rules. A value that no longer decrypts, for example after the key is lost, rejects `get` with the key's name instead of returning `null`. The [package README](../../packages/plugins/secure-storage/README.md) lists the storage formats and what the plugin does not protect against. The development fallback keeps values in memory only.
+On watchOS the values are generic-password Keychain items that are readable after the first unlock, are not synchronized and are not restored to another device; no entitlement is added. On Wear OS each value is sealed with AES-256-GCM under a key that cannot leave the keystore, bound to its key name, and the preferences file is excluded from cloud backup and device transfer by generated backup rules. A value that no longer decrypts, for example after the key is lost, rejects `get` with the key's name instead of returning `null`. The [package reference](../../packages/plugins/secure-storage/REFERENCE.md) lists the storage formats and what the plugin does not protect against. The development fallback keeps values in memory only.
 
 ```js
 // run
@@ -343,7 +343,7 @@ Things the app should know:
 - `updateContext` keeps only the latest state on each side, and a context published while the other app was closed arrives when it opens.
 - The development fallback records `send`, `transfer` and `updateContext`, reports the phone as unreachable, and rejects `send` until a test sets it reachable, as a watch does with no phone nearby.
 
-The wire format and the native contract are in the [package README](../../packages/plugins/phone-link/README.md).
+The wire format and the native contract are in the [package reference](../../packages/plugins/phone-link/REFERENCE.md).
 
 ## Notifications
 
@@ -398,7 +398,7 @@ It signs with an APNs authentication key (a `.p8` file from the Apple Developer 
 
 For Wear OS, `wear push --platform wearos` (the default when the project has only `platforms/wearos`) sends a data message through the Firebase Cloud Messaging HTTP v1 API, signed with a Firebase service account key that stays outside the project: set `push.fcmServiceAccountPath` or `WEAR_FCM_SERVICE_ACCOUNT`. The first send reads the token from a connected debug build over adb and caches it in `~/.wearjs/push-tokens.json`; `--token` passes one directly.
 
-The native contract is in the [package README](../../packages/plugins/notifications/README.md).
+The native contract is in the [package reference](../../packages/plugins/notifications/REFERENCE.md).
 
 ## Sessions
 
@@ -422,7 +422,7 @@ Things the app should know:
 - On Wear OS, `wearos.sessionDescription` is the text Google Play reviews for the foreground service, and from API 33 the ongoing notification shows only with the notification permission.
 - Start a session while the app is in front; call `getState()` at start-up.
 
-The native contract is in the [package README](../../packages/plugins/sessions/README.md).
+The native contract is in the [package reference](../../packages/plugins/sessions/REFERENCE.md).
 
 ## Motion
 
@@ -443,7 +443,7 @@ Things the app should know:
 - `hz` (default 10, at most 50) is a request; each sample carries its own time.
 - On watchOS, `watchos.motionUsageDescription` is required with the capability: the motion permission prompt shows it.
 
-The native contract is in the [package README](../../packages/plugins/motion/README.md).
+The native contract is in the [package reference](../../packages/plugins/motion/REFERENCE.md).
 
 ## Location
 
@@ -467,7 +467,7 @@ Things the app should know:
 - A watch without GPS on Wear OS takes its position from the phone; with neither, `availability` reports `{ available: false }`.
 - On watchOS, `watchos.locationUsageDescription` is required with the capability: the location permission prompt shows it.
 
-The native contract is in the [package README](../../packages/plugins/location/README.md).
+The native contract is in the [package reference](../../packages/plugins/location/REFERENCE.md).
 
 ## Buttons
 
@@ -487,7 +487,7 @@ Things the app should know:
 - Without a listener, `stem1` runs the screen's primary action (a button with `primaryAction: true`) and the other buttons do what the system does with them.
 - Only single presses reach the script; use the buttons for simple, reversible actions that the screen also offers, since many watches have no extra buttons.
 
-The native contract is in the [package README](../../packages/plugins/buttons/README.md).
+The native contract is in the [package reference](../../packages/plugins/buttons/REFERENCE.md).
 
 ## Speech
 
@@ -508,7 +508,7 @@ Things the app should know:
 - On watchOS, lowering the wrist suspends an app that runs no session, and its speech pauses until the app is back in front. Start a session from `@wearjs/plugin-sessions` (or a workout) to keep speaking with the wrist down.
 - On Wear OS the text-to-speech engine starts at the first call, and a call waits up to 15 seconds for it; `getAvailability()` waits as well and answers `speech: false` when the engine has not started by then.
 
-The native contract is in the [package README](../../packages/plugins/speech/README.md).
+The native contract is in the [package reference](../../packages/plugins/speech/REFERENCE.md).
 
 ## Sign-in
 
@@ -560,7 +560,7 @@ SignIn.<method> failed: Sign in with Apple is not set up for this app (set "watc
 - One sign-in runs at a time; a second call rejects with `SignIn.<method> failed: a sign-in is already in progress`. Closing the sheet or the page rejects with `SignIn.<method> failed: cancelled`.
 - In a development build with the developer tools attached, the inspector shows the sign-in calls with `[redacted]` in place of their arguments and results.
 
-The native contract is in the [package README](../../packages/plugins/sign-in/README.md).
+The native contract is in the [package reference](../../packages/plugins/sign-in/REFERENCE.md).
 
 ### Verifying a sign-in on the server
 
@@ -638,7 +638,7 @@ await fetch('https://api.example.com/orders', {
 })
 ```
 
-The sample shows the calls in the order of the steps; an app runs step 2 on watchOS only, and the [package README](../../packages/plugins/attestation/README.md) has the flow as functions.
+The sample shows the calls in the order of the steps; an app runs step 2 on watchOS only, and the [package reference](../../packages/plugins/attestation/REFERENCE.md) has the flow as functions.
 
 Things the app should know:
 
@@ -685,7 +685,7 @@ The server decides, and it never trusts a field the watch could have written. It
 - The challenge inside the client data must be one the server issued and has not accepted before.
 - The default quota of a Cloud project is 10,000 requests a day, for the preparations on watches and again for the decodes on the server.
 
-The native contract is in the [package README](../../packages/plugins/attestation/README.md).
+The native contract is in the [package reference](../../packages/plugins/attestation/REFERENCE.md).
 
 ## Capabilities
 
@@ -897,4 +897,4 @@ When a plugin from a package outside the built-in table is on, `wear sync` write
 
 ## Native contracts of the built-in plugins
 
-Each plugin package documents the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/REFERENCE.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), [buttons](../../packages/plugins/buttons/README.md), [speech](../../packages/plugins/speech/README.md), [sign-in](../../packages/plugins/sign-in/README.md), and [attestation](../../packages/plugins/attestation/README.md).
+The reference of each plugin lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/REFERENCE.md), [storage](../../packages/plugins/storage/REFERENCE.md), [secure storage](../../packages/plugins/secure-storage/REFERENCE.md), [health](../../packages/plugins/health/REFERENCE.md), [phone-link](../../packages/plugins/phone-link/REFERENCE.md), [notifications](../../packages/plugins/notifications/REFERENCE.md), [sessions](../../packages/plugins/sessions/REFERENCE.md), [motion](../../packages/plugins/motion/REFERENCE.md), [location](../../packages/plugins/location/REFERENCE.md), [buttons](../../packages/plugins/buttons/REFERENCE.md), [speech](../../packages/plugins/speech/REFERENCE.md), [sign-in](../../packages/plugins/sign-in/REFERENCE.md), and [attestation](../../packages/plugins/attestation/REFERENCE.md).

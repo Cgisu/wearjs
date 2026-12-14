@@ -1,133 +1,58 @@
 # @wearjs/plugin-sessions
 
-A long-running task of the user — a timer, a breathing exercise —
-that keeps running with the wrist down: an
-[extended runtime session](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
-on watchOS and a foreground service with an
-[ongoing activity](https://developer.android.com/training/wearables/notifications/ongoing-activity)
-on Wear OS. Workouts belong to `@wearjs/plugin-health`.
+Long-running tasks for [wear.js](https://github.com/cgisu/wearjs) that continue with the wrist
+down, such as a breathing exercise: an extended runtime session on watchOS and an ongoing activity
+on Wear OS.
+
+## Install
+
+```sh
+npm install @wearjs/plugin-sessions@next
+```
+
+Turn the capability on in `wear.config.json`, then run `npx wear sync`:
+
+```json
+{
+  "capabilities": { "sessions": true },
+  "watchos": { "sessionType": "mindfulness" },
+  "wearos": { "sessionDescription": "Keeps a breathing exercise running with the wrist down." }
+}
+```
+
+## Usage
 
 ```ts
 import { Sessions } from '@wearjs/plugin-sessions'
 
-await Sessions.addListener('ended', ({ reason }) => console.log('session over:', reason))
-const state = await Sessions.start({ title: 'Breathe', endsAt: Date.now() + 5 * 60 * 1000 })
-console.log(state.expiresAt) // the platform's limit, when it has one
+await Sessions.addListener('ended', ({ reason }) => console.log(reason))
+await Sessions.start({ title: 'Breathe', endsAt: Date.now() + 5 * 60 * 1000 })
 ```
 
-## Calls
+## API
 
-- `start({ title, endsAt? })` starts the session and resolves with its state.
-  Only while the app is in front; rejects while a session runs. With `endsAt`
-  (epoch milliseconds) it is a countdown that ends itself then (reason
-  `ended`); without it, elapsed time.
-- `update({ title?, endsAt? })` changes the running session.
-- `end()` ends it; `ended` follows with reason `ended`.
-- `getState()` resolves `{ active, title?, startedAt?, endsAt?, expiresAt? }`.
-  Call it when the app starts: a session can outlive the script, and one that
-  ended while nothing listened is reported only here.
+| Method        | Description                                |
+| ------------- | ------------------------------------------ |
+| `start`       | Start a session, with an optional end time |
+| `update`      | Change the title or the end time           |
+| `end`         | End the session                            |
+| `getState`    | The running session, if any                |
+| `addListener` | `expiring`, `ended`                        |
 
-Titles are 1 to 64 characters. The checks run in JS, with the same messages
-on every platform.
+## Platform notes
 
-## Events
+- `start` needs the app in front. Workouts use [`@wearjs/plugin-health`](../health/README.md).
+- On watchOS, `sessionType` is `self-care` (10 minutes), `mindfulness` or `physical-therapy` (1
+  hour each). App Review checks that it fits the app.
+- On Wear OS, a session has no time limit. Google Play reviews `sessionDescription`.
 
-| Event      | Fires when                                   | Data                   |
-| ---------- | -------------------------------------------- | ---------------------- |
-| `expiring` | the platform ends the session soon (watchOS) | `{}`                   |
-| `ended`    | the session is over                          | `{ reason, message? }` |
+[REFERENCE.md](REFERENCE.md) covers session types, end reasons and the native behavior on each
+platform.
 
-Reasons: `ended` (by `end()` or at `endsAt`), `expired` (the platform's limit),
-`left` (the user left the app; watchOS in-front types), `system` (the system
-ended it), `error` (`message` says which).
+## Documentation
 
-## Platforms
-
-**watchOS.** The session type comes from `watchos.sessionType` and must fit
-what the app is for, which App Review checks:
-
-| `watchos.sessionType` | Runs                           | Limit  |
-| --------------------- | ------------------------------ | ------ |
-| `self-care`           | in front, also with wrist down | 10 min |
-| `mindfulness`         | in front, also with wrist down | 1 hour |
-| `physical-therapy`    | also in the background         | 1 hour |
-
-A general-purpose timer has no matching type. The script keeps running with
-the wrist down while the session lasts; without a session the app is
-suspended. `expiring` arrives about 15 seconds before `expiresAt`. watchOS
-shows no elapsed time of its own: the app draws it.
-
-**Wear OS.** A foreground service of the `specialUse` type keeps the process
-alive, with an ongoing notification and an ongoing activity whose status the
-system ticks on the watch face and in Recents (a stopwatch, or a timer to
-`endsAt`). `wearos.sessionDescription` is the special-use subtype text that
-Google Play reviews; the Play Console also asks for a foreground-service
-declaration. From API 33 the notification is shown only with the
-notification permission (ask with `@wearjs/plugin-notifications`); the
-service runs either way. Wear OS has no platform limit, so `expiresAt` is
-absent and `expiring` does not fire.
-
-## Native handler contract
-
-Each shell registers a `Sessions` handler and sends `expiring` and `ended` with
-`runtime.emitPluginEvent("Sessions", …)`. The session's state lives outside
-the script's runtime (it outlives the script on Wear OS, and a watchOS session
-is owned by the app). A call made while the capability is off fails with the
-"disabled" message (`code` `DISABLED`) that names `capabilities.sessions`.
-
-| Method     | Args                      | Result                                                          |
-| ---------- | ------------------------- | --------------------------------------------------------------- |
-| `start`    | `{ "title", "endsAt"? }`  | the state, as `getState`                                        |
-| `update`   | `{ "title"?, "endsAt"? }` | the state                                                       |
-| `end`      | —                         | —                                                               |
-| `getState` | —                         | `{ "active", "title"?, "startedAt"?, "endsAt"?, "expiresAt"? }` |
-
-Rejections: `Sessions.start failed: the app must be in front`,
-`Sessions.start failed: a session is already running`,
-`Sessions.update failed: no session is running`.
-
-### watchOS (WKExtendedRuntimeSession)
-
-- `WKBackgroundModes` gets `watchos.sessionType` (with `workout-processing`
-  when health is on). Generating the watchOS project with sessions on and no
-  `watchos.sessionType` is an error.
-- `start` → a `WKExtendedRuntimeSession` with a delegate owned by the app;
-  `expiresAt` from `expirationDate`; with `endsAt`, the shell invalidates the
-  session at that time (reason `ended`).
-- Invalidation → `ended`: at or after `expirationDate` it is `expired` whatever
-  reason the system gives (the system reports an error there);
-  `resignedFrontmost` → `left`; `suppressedBySystem` and `sessionInProgress` →
-  `system`; after `end()` or at `endsAt` → `ended`; `error` → `error` with the
-  error's text.
-
-### Wear OS (foreground service and ongoing activity)
-
-- Manifest: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, the
-  service with `foregroundServiceType="specialUse"` and the
-  `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` property from `wearos.sessionDescription`
-  (required to generate the project with sessions on), and
-  `androidx.wear:wear-ongoing`.
-- `start` → the service started from the visible activity, a low-importance
-  channel, an ongoing notification (stopwatch or alarm category) and an
-  `OngoingActivity` with a static icon, the title and a `StopwatchPart` or a
-  `TimerPart` to `endsAt`; the touch intent opens the app. At `endsAt` the
-  service stops itself (`ended`). While the watch sleeps the end comes from an
-  inexact alarm and may be later than `endsAt`; the ongoing activity's timer
-  shows the right time regardless.
-
-## Opt-in
-
-`"capabilities": { "sessions": true }` with `watchos.sessionType` and
-`wearos.sessionDescription` in `wear.config.json`, then `wear sync`. Off a
-watch, `DevSessions` keeps the session in memory; `expire()` and
-`finish(reason)` stand in for the platform.
-
-## Failure table
-
-`SESSIONS_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
-package exports it, and so does `@wearjs/plugin-sessions/failures`, which holds the table and
-nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
-its entries: `fail(SESSIONS_FAILURES, id)`.
+- [Sessions in the plugin guide](../../../docs/guide/plugins.md#sessions)
+- [API](../../../docs/api/plugin-sessions.md)
 
 ## License
 

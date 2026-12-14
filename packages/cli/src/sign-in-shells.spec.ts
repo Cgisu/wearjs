@@ -27,7 +27,7 @@ const SRC = 'app/src/main/java/wearjs/shell/'
 const TESTS = 'app/src/test/java/wearjs/shell/'
 const ENTITLEMENT = 'com.apple.developer.applesignin: [Default]'
 
-/** The rejections each shell sends, as the plugin README lists them. */
+/** The rejections each shell sends, as the plugin's REFERENCE.md lists them. */
 const SHARED = [
   'SignIn.signInWithWeb failed: the state in the response does not match',
   'SignIn.signInWithWeb failed: the response has no code',

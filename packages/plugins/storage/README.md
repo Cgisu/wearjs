@@ -1,34 +1,42 @@
 # @wearjs/plugin-storage
 
-Key-value storage: UserDefaults on watchOS, SharedPreferences on Wear OS,
-in-memory in dev. With this package in the app's `dependencies`, each shell
-registers the native handler by default (`capabilities.storage`); the
-handler is in the package's `native/` folder.
+Key-value storage for [wear.js](https://github.com/cgisu/wearjs), kept in UserDefaults on watchOS
+and SharedPreferences on Wear OS.
+
+## Install
+
+```sh
+npm install @wearjs/plugin-storage@next
+```
+
+The capability is on by default. Run `npx wear sync` after installing.
+
+## Usage
 
 ```ts
 import { Storage } from '@wearjs/plugin-storage'
 
 await Storage.set({ key: 'theme', value: 'dark' })
-const { value } = await Storage.get({ key: 'theme' }) // 'dark' | null
-await Storage.remove({ key: 'theme' })
-await Storage.clear()
+const { value } = await Storage.get({ key: 'theme' }) // 'dark'
 ```
 
-## Native handler contract
+For tokens and other secrets, use [`@wearjs/plugin-secure-storage`](../secure-storage/README.md).
 
-| Method   | Args                                 | Result                        |
-| -------- | ------------------------------------ | ----------------------------- |
-| `get`    | `{ "key": string }`                  | `{ "value": string \| null }` |
-| `set`    | `{ "key": string, "value": string }` | —                             |
-| `remove` | `{ "key": string }`                  | —                             |
-| `clear`  | `{}`                                 | —                             |
+## API
 
-## Failure table
+| Method   | Description                   |
+| -------- | ----------------------------- |
+| `get`    | The value of a key, or `null` |
+| `set`    | Store a string                |
+| `remove` | Remove a key                  |
+| `clear`  | Remove every key              |
 
-`STORAGE_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
-package exports it, and so does `@wearjs/plugin-storage/failures`, which holds the table and
-nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
-its entries: `fail(STORAGE_FAILURES, id)`.
+[REFERENCE.md](REFERENCE.md) covers the native handler and the failure table.
+
+## Documentation
+
+- [Storage in the plugin guide](../../../docs/guide/plugins.md#storage)
+- [API](../../../docs/api/plugin-storage.md)
 
 ## License
 

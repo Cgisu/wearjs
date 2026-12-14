@@ -22,7 +22,7 @@ const text = (files: Files, suffix: string): string => {
 const SRC = 'app/src/main/java/wearjs/shell/'
 const TESTS = 'app/src/test/java/wearjs/shell/'
 
-/** The rejections each shell sends, as the plugin README lists them. */
+/** The rejections each shell sends, as the plugin's REFERENCE.md lists them. */
 const MESSAGES = [
   'Speech.speak failed: this watch has no text-to-speech engine',
   'Speech.speak failed: no audio output',

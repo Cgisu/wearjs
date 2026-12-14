@@ -49,6 +49,7 @@
   "files": [
     "dist",
     "native",
+    "REFERENCE.md",
     "wear-plugin.json"
   ],
   "wearjs": {

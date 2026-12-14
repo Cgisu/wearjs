@@ -1,8 +1,17 @@
 # @wearjs/plugin-haptics
 
-Haptic feedback on the watch. With this package in the app's
-`dependencies`, each shell registers the native handler by default
-(`capabilities.haptics`); the handler is in the package's `native/` folder.
+Haptic feedback for [wear.js](https://github.com/cgisu/wearjs), from `WKHapticType` on watchOS and
+`VibrationEffect` on Wear OS.
+
+## Install
+
+```sh
+npm install @wearjs/plugin-haptics@next
+```
+
+The capability is on by default. Run `npx wear sync` after installing.
+
+## Usage
 
 ```ts
 import { Haptics } from '@wearjs/plugin-haptics'
@@ -10,24 +19,18 @@ import { Haptics } from '@wearjs/plugin-haptics'
 await Haptics.play({ type: 'success' })
 ```
 
-## Types
+## API
 
-`success | warning | failure | click | start | stop` — mapped to
-`WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS.
-The dev fallback records plays for tests.
+| Method | Description                                                      |
+| ------ | ---------------------------------------------------------------- |
+| `play` | Play `success`, `warning`, `failure`, `click`, `start` or `stop` |
 
-## Native handler contract
+[REFERENCE.md](REFERENCE.md) covers the native handler and the failure table.
 
-| Method | Args                         | Result |
-| ------ | ---------------------------- | ------ |
-| `play` | `{ "type": "<HapticType>" }` | —      |
+## Documentation
 
-## Failure table
-
-`HAPTICS_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
-package exports it, and so does `@wearjs/plugin-haptics/failures`, which holds the table and
-nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
-its entries: `fail(HAPTICS_FAILURES, id)`.
+- [Haptics in the plugin guide](../../../docs/guide/plugins.md#haptics)
+- [API](../../../docs/api/plugin-haptics.md)
 
 ## License
 

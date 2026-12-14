@@ -628,7 +628,7 @@ export const PLUGIN_STEPS = [
         30_000,
       )
       const prepare = await tapAndRead(device, 'Prepare', /prepared|[A-Z_]{4,}/, 'prepare', 60_000)
-      // The plugin's README: "call prepare first" is NATIVE_ERROR, an invalid
+      // The plugin's REFERENCE.md: "call prepare first" is NATIVE_ERROR, an invalid
       // project number INVALID_ARGUMENT; Play Integrity may also answer that
       // the app is not recognized (not installed from Play) or Play is out of date.
       if (assert[0] !== 'NATIVE_ERROR') throw new Error(`assert before prepare: ${assert[0]}`)
