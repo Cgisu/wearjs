@@ -1,9 +1,10 @@
 // `pnpm tempo:dev`: Tempo (examples/tempo) in the browser preview from a
-// clone of the repository, after `pnpm build`. The packages are not on npm
-// yet, so the example cannot resolve them in its own folder: this copies it
-// to a temporary folder, links the built workspace packages into it, and
-// runs `wear dev` there until Ctrl-C. Edits to examples/tempo are not
-// picked up; edit the copy whose path is printed, or run this again.
+// clone of the repository, after `pnpm build`. It runs with the packages of
+// the clone, not with the published ones that `npm install` in the example's
+// folder would fetch: this copies the example to a temporary folder, links
+// the built workspace packages into it, and runs `wear dev` there until
+// Ctrl-C. Edits to examples/tempo are not picked up; edit the copy whose path
+// is printed, or run this again.
 import { createProject, startDev } from './lib/project.mjs'
 
 const project = createProject({ example: 'tempo' })
