@@ -10,7 +10,7 @@ import { codeOf, isDisabled, messageOf } from './errors'
 
 /**
  * The app's server and the sign-in providers. Replace these with your own:
- * the README lists what each one needs, and the hosts go in `network.allow`.
+ * SETUP.md lists what each one needs, and the hosts go in `network.allow`.
  */
 export const SERVER = {
   /** Verifies a credential and answers `{ session, name? }`. */

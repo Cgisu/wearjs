@@ -1,5 +1,5 @@
 /**
- * The guide's checks. The Markdown under `docs/` and the example's README are
+ * The guide's checks. The Markdown under `docs/` and of the examples is
  * parsed here, and what they claim is run against the packages:
  *
  * - every `js` block whose first line is `// run` is executed and must render
@@ -131,11 +131,8 @@ function parseMarkdown(abs: string): MarkdownFile {
 }
 
 const docFiles = listFiles(DOCS, file => file.endsWith('.md'))
-const exampleReadmes = listFiles(
-  path.join(ROOT, 'examples'),
-  file => path.basename(file) === 'README.md',
-)
-const markdown = [...docFiles, ...exampleReadmes].map(parseMarkdown)
+const exampleDocs = listFiles(path.join(ROOT, 'examples'), file => file.endsWith('.md'))
+const markdown = [...docFiles, ...exampleDocs].map(parseMarkdown)
 const allFences = markdown.flatMap(doc => doc.fences)
 
 const fenceId = (fence: Fence): string => `${fence.file}:${fence.line}`
