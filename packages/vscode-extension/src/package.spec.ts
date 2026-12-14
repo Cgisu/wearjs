@@ -194,7 +194,14 @@ describe('the packaged files', () => {
 
   it('agree with .vscodeignore, which keeps the rest out of a package made in place', () => {
     const ignore = fs.readFileSync(path.join(packageDir, '.vscodeignore'), 'utf8').split('\n')
-    for (const pattern of ['src/**', 'test/**', 'scripts/**', 'store/**', '**/*.map']) {
+    for (const pattern of [
+      'src/**',
+      'test/**',
+      'scripts/**',
+      'store/**',
+      '**/*.map',
+      'DEVELOPMENT.md',
+    ]) {
       expect(ignore).toContain(pattern)
     }
   })

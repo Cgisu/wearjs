@@ -388,11 +388,53 @@ pnpm install
 pnpm build
 ```
 
-Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. The preview panel follows the editor's colour theme, light, dark, or high contrast, also when it changes while the panel is open: a script in the panel posts the theme kind to the framed page. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. The preview panel follows the editor's colour theme, light, dark, or high contrast, also when it changes while the panel is open: a script in the panel posts the theme kind to the framed page. Opening a node's source from the inspector and choosing a specific simulator are not available yet; [DEVELOPMENT.md](../../packages/vscode-extension/DEVELOPMENT.md#not-there-yet) lists what is missing.
 
 `wear.js: Open Session File` asks for a saved session file ([Session files](#session-files)) and shows it in the inspector, read-only, in a panel of its own beside the editor; it needs no running preview. The panel follows the editor's theme, and a mapped frame opens its file in the editor at its line and column when the file is inside the project. A file that cannot be opened is refused with the reason as an error notification.
 
 `wear.js: Start Recording` and `wear.js: Stop Recording` do what the page's Record and Stop do for the preview that `wear.js: Open Preview on Target` started; without such a preview they say so. `wear.js: List Recordings` runs `wear replay --list`, and `wear.js: Replay Recording` asks for one of the project's recordings and runs `wear replay <name>` in a terminal. `wear.js: Replay with Debugger…` asks for a recording and for where to stop, starts `wear replay <name> --inspect=0 --break <error or start>`, and attaches the editor's JavaScript debugger, as a `node` attach configuration, to the address that the command prints; ending the debug session ends the replay ([Debugging](debugging.md)). `wear.js: Write as Scenario…` asks for a recording and runs `wear replay <name> --to-scenario` in a terminal ([Writing a recording as a scenario](debugging.md#writing-a-recording-as-a-scenario)).
+
+### Commands
+
+All commands are in the category `wear.js`.
+
+| Command                         | Runs                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Sync                            | `wear sync`                                                                                                    |
+| Run                             | `wear run <platform>` on the selected target (asks if none)                                                    |
+| Run on Simulator or Emulator    | `wear run <platform>`; the platform of the target, else asked                                                  |
+| Run on Watch                    | `wear run <platform> --device`, with `=<name>` for a chosen watch                                              |
+| Build                           | `wear build <platform>` (`--device` for a physical target)                                                     |
+| Build for Release               | `wear build <platform> --release`, platform asked                                                              |
+| Doctor                          | `wear doctor`                                                                                                  |
+| Add Platform                    | `wear add <platform>`, platform asked                                                                          |
+| Refresh Devices                 | `wear devices --json`, shown in the view                                                                       |
+| Select Target                   | picks the target for Run and Build                                                                             |
+| Open Preview, Stop Preview      | `wear dev --port 0 --embed` in a panel                                                                         |
+| Open Preview on Target          | the same with `--target <platform>` (and `--device=<name>`)                                                    |
+| Start Recording, Stop Recording | the page's Record and Stop, for the running preview's device sessions                                          |
+| List Recordings                 | `wear replay --list`                                                                                           |
+| Replay Recording                | `wear replay <recording>`, the recording asked                                                                 |
+| Replay with Debugger            | `wear replay <recording> --inspect=0 --break <error or start>`, then attaches the editor's JavaScript debugger |
+| Write as Scenario               | `wear replay <recording> --to-scenario`, the recording asked                                                   |
+| Open Session File               | a saved session file in the inspector, read-only                                                               |
+| Create App                      | `npm create wear@next <name>` in a folder you pick                                                             |
+| Install @wearjs/cli             | the project's package manager adds the CLI (see below)                                                         |
+| Turn Capability On or Off       | edits `capabilities` in `wear.config.json`, then `wear sync`                                                   |
+
+Create App can run in any window. Install @wearjs/cli shows in the command palette in a
+folder with a `wear.config.json`, and Turn Capability On or Off and Open Preview on
+Target once the CLI starts there. Two more commands, `wear.previewScreen` and
+`wear.applyFix`, belong to the Preview lens and the quick fixes and are not in the
+palette.
+
+With several workspace folders, or a `wear.config.json` in a subfolder, the project is
+the nearest folder with a `wear.config.json` above the active file, else the first
+workspace folder with one, else the first one found in the workspace. The status bar
+message shows which project a command acts on.
+
+`wear run` has no option to choose one simulator, so a simulator target selects the
+platform; a physical watch is passed by name.
 
 ### Project view, welcome text, and walkthrough
 
@@ -400,6 +442,16 @@ The Explorer has a second view, Wear Project, under Wear Devices:
 
 - **Platforms.** watchOS and Wear OS, each `not added`, `not synced`, `needs sync`, `synced`, or `added`. Sync is on the Platforms row and Add Platform on a platform that is not added. Because `wear sync` rewrites a file only when its content changes, `needs sync` is shown only when it is certain: the generated files' list was written by another CLI version, or `wear.config.json` changed after a sync the extension ran. A status bar item next to the target shows a spinner while a `wear sync` task runs and the result after it.
 - **Capabilities.** One checkbox per capability of `wear.config.json`, from the CLI's schema that ships with the extension, with its description as the tooltip and `default` when the file does not set it. A change edits only that value of the file (or adds the key at the end of `capabilities`), keeps its formatting and comments, saves it, and runs `wear sync` when a platform is added. `wear.js: Turn Capability On or Off` does the same from the command palette.
+
+The states of a platform:
+
+| State        | When                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `not added`  | there is no `platforms/<name>`                                                                                                          |
+| `not synced` | `platforms/<name>` has no `.wear/generated.json`                                                                                        |
+| `needs sync` | the list was written by another CLI version than `wear --version` reports, or `wear.config.json` changed after a sync the extension ran |
+| `synced`     | a sync the extension ran saw the current `wear.config.json`, or a generated file is newer than it                                       |
+| `added`      | none of these can be told, for example after a sync in a terminal that changed no file                                                  |
 
 When a view has nothing to show it says why. Without a `wear.config.json` it links to `wear.js: Create App`, which runs `npm create wear@next <name>` in a folder you pick, and to [Getting started](getting-started.md). When the CLI command does not start in the project (the extension runs `wear --version` to find out), it links to `wear.js: Install @wearjs/cli`, which adds the CLI with the package manager the project uses, read from the `packageManager` field or the lockfile.
 

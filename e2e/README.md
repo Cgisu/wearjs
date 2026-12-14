@@ -115,7 +115,7 @@ The files are not collected by the unit tests: each project in
   chooser is answered with a file, so no dialog is shown.
 - The VS Code extension is not covered here; its editor check runs it in
   Visual Studio Code (`pnpm --filter wearjs-vscode test:editor`, see
-  `packages/vscode-extension/README.md`).
+  `packages/vscode-extension/DEVELOPMENT.md`).
 - No watch simulator, emulator or device; device sessions use a scripted client.
   The Wear OS emulator check and the watchOS simulator check below cover a real shell.
 - Layout is not judged; look at the screenshots when changing styles.
