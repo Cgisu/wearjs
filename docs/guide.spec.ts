@@ -1555,11 +1555,17 @@ describe('quoted messages', () => {
 })
 
 /* ------------------------------------------------------------------ */
-/* Failures the plugin READMEs state                                   */
+/* Failures the plugin packages' documents state                       */
 /* ------------------------------------------------------------------ */
 
 /** The plugin packages, by folder. */
 const pluginFolders = (): string[] => fs.readdirSync(path.join(ROOT, 'packages', 'plugins'))
+
+/** The documents of a plugin package: its README, and REFERENCE.md when it has one. */
+const pluginDocuments = (name: string): string[] =>
+  ['README.md', 'REFERENCE.md']
+    .map(file => `packages/plugins/${name}/${file}`)
+    .filter(file => fs.existsSync(path.join(ROOT, file)))
 
 /** The failure table of each plugin package (`src/failures.ts`), by folder. */
 const failureTables = async (): Promise<Record<string, FailureTable<string>>> => {
@@ -1583,8 +1589,8 @@ interface StatedFailure {
 }
 
 /**
- * The failures a plugin README states with their code, in the forms the
- * READMEs use: "`<message>` (`<CODE>`)", "(`code` `<CODE>`): `<message>`" and
+ * The failures a plugin document states with their code, in the forms the
+ * documents use: "`<message>` (`<CODE>`)", "(`code` `<CODE>`): `<message>`" and
  * "`<CODE>` for `<message>`, `<message>` and `<message>`".
  */
 function statedFailures(file: string): StatedFailure[] {
@@ -1614,13 +1620,15 @@ const messageParts = (message: string): string[] =>
     .map(part => part.trim())
     .filter(part => part.length >= 3)
 
-describe('failures in the plugin READMEs', () => {
+describe('failures in the plugin documents', () => {
   let tables: Record<string, FailureTable<string>> = {}
   beforeAll(async () => {
     tables = await failureTables()
   })
   const stated = pluginFolders().flatMap(name =>
-    statedFailures(`packages/plugins/${name}/README.md`).map(entry => ({ ...entry, name })),
+    pluginDocuments(name)
+      .flatMap(statedFailures)
+      .map(entry => ({ ...entry, name })),
   )
 
   it('finds failures to check', () => {
@@ -1643,10 +1651,12 @@ describe('failures in the plugin READMEs', () => {
 
   it('states the code of the "disabled" message as the runtime raises it', () => {
     const disabled = Object.keys(tables).filter(name =>
-      fs
-        .readFileSync(path.join(ROOT, 'packages', 'plugins', name, 'README.md'), 'utf8')
-        .replace(/\s+/g, ' ')
-        .includes('the "disabled" message (`code` `DISABLED`)'),
+      pluginDocuments(name).some(file =>
+        fs
+          .readFileSync(path.join(ROOT, file), 'utf8')
+          .replace(/\s+/g, ' ')
+          .includes('the "disabled" message (`code` `DISABLED`)'),
+      ),
     )
     expect(disabled.length).toBeGreaterThan(0)
     expect(BRIDGE_FAILURES.specs.disabled.code).toBe('DISABLED')

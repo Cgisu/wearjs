@@ -257,7 +257,7 @@ describe('the order tables of the project-file lists', () => {
 })
 
 describe('the descriptor files of the plugin packages', () => {
-  it('are named by each package and published with its native folder', () => {
+  it('are named by each package and published with its native folder and its reference', () => {
     for (const name of BUILTIN_PACKAGES) {
       const dir = path.join(PLUGINS_DIR, pluginSlug({ package: name }))
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
@@ -267,7 +267,12 @@ describe('the descriptor files of the plugin packages', () => {
       expect([name, manifest.wearjs, manifest.files]).toEqual([
         name,
         { plugin: './wear-plugin.json' },
-        ['dist', 'native', 'wear-plugin.json'],
+        [
+          'dist',
+          'native',
+          ...(fs.existsSync(path.join(dir, 'REFERENCE.md')) ? ['REFERENCE.md'] : []),
+          'wear-plugin.json',
+        ],
       ])
     }
     expect(files.map(plugin => plugin.package)).toEqual([...BUILTIN_PACKAGES])

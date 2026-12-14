@@ -424,16 +424,18 @@ describe('BridgeHealth pause, resume and the current workout', () => {
   })
 })
 
-describe('README', () => {
-  const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8')
+describe('README and REFERENCE.md', () => {
+  const text = ['README.md', 'REFERENCE.md']
+    .map(file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
+    .join('\n')
 
   it('uses only methods, events and metrics the API has', () => {
     const methods = new Set(Object.getOwnPropertyNames(DevHealth.prototype))
-    const used = [...readme.matchAll(/Health\.([a-zA-Z]+)\(/g)].map(m => m[1])
+    const used = [...text.matchAll(/Health\.([a-zA-Z]+)\(/g)].map(m => m[1])
     expect(used.length).toBeGreaterThan(0)
     for (const name of used) expect(methods.has(name)).toBe(true)
-    for (const event of ['sample', 'workout']) expect(readme).toContain(`\`${event}\``)
-    for (const metric of ['heartRate', 'steps', 'activeEnergy']) expect(readme).toContain(metric)
+    for (const event of ['sample', 'workout']) expect(text).toContain(`\`${event}\``)
+    for (const metric of ['heartRate', 'steps', 'activeEnergy']) expect(text).toContain(metric)
   })
 
   it('reports daily totals and a heart rate in development', async () => {
