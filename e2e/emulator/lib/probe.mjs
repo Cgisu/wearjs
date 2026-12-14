@@ -28,7 +28,7 @@ export async function probeHome({ device }) {
 export async function openProbe(context, name) {
   await probeHome(context)
   // The list is longer than the default number of swipes reaches from its top.
-  await context.device.tapText(`probe ${name}`, { scroll: 12 })
+  await context.device.tapText(`probe ${name}`, { scroll: 12, row: /^probe / })
   await context.device.waitForText(new RegExp(`(^| \\| )${name}( \\| |$)`), `the ${name} screen`)
 }
 

@@ -222,10 +222,26 @@ export class Device {
   /**
    * Tap the node whose text is exactly `label`, scrolling down, then up, to find
    * it. Returns whether the list was scrolled to reach it.
+   *
+   * A swipe can arrive without its moves, for example while the emulator
+   * stalls, and the finger down and the finger up that are left are a tap on
+   * the row under the finger. `row` matches the rows of the
+   * list that is searched; when none is on the screen after a swipe, the screen
+   * the tap opened is left again, once and with a line in the output.
    */
-  async tapText(label, { scroll = 5 } = {}) {
+  async tapText(label, { scroll = 5, row } = {}) {
+    let wentBack = false
     for (let attempt = 0; attempt <= scroll * 2 + 1; attempt++) {
       const nodes = await this.nodes()
+      if (row && attempt > 0 && !wentBack && !nodes.some(n => row.test(n.text))) {
+        wentBack = true
+        console.log(
+          `# a swipe opened a row while looking for "${label}": ${nodes.map(n => n.text).find(Boolean)}; went back`,
+        )
+        this.key('KEYCODE_BACK')
+        await sleep(900)
+        continue
+      }
       const node = nodes.find(n => n.text === label || n.desc === label)
       if (node && node.bounds[3] - node.bounds[1] > 4 && node.bounds[1] < this.height() - 8) {
         const [x1, y1, x2, y2] = node.bounds
