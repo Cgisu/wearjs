@@ -79,7 +79,7 @@ npm install --save-dev @wearjs/cli@next
 npm install @wearjs/core@next @wearjs/ui@next @wearjs/wearx@next
 ```
 
-The plugins are separate packages, installed when the app uses them: `@wearjs/plugin-haptics`, `@wearjs/plugin-storage`, `@wearjs/plugin-health`, and `@wearjs/plugin-phone-link` (see [Plugins](plugins.md)).
+Each plugin is a separate package, `@wearjs/plugin-<name>`, installed when the app uses it, for example `npm install @wearjs/plugin-haptics@next`. [Plugins](plugins.md) describes them.
 
 ## Initialize a project in the current folder
 
@@ -183,6 +183,19 @@ npx wear run watchos --device
 `wear run wearos --device` does the same on a physical Wear OS watch that `adb` lists, after the watch is paired with `adb pair` over wireless debugging ([Android: debugging a Wear OS app](https://developer.android.com/training/wearables/get-started/debugging)). It never picks an emulator.
 
 What has and has not been verified on physical hardware is tracked in [ROADMAP.md](../../ROADMAP.md): the watchOS and Wear OS shells have run on simulators and an emulator, and the physical-watch checks (taps, the Digital Crown, haptics, storage, `fetch` over the watch's own network, timers with the wrist down, a long session) are listed there as remaining.
+
+## Update to a new release
+
+Read the [changelog](../../CHANGELOG.md) first: before 1.0 a release can contain breaking changes, listed under "Breaking" with what to change in an app. Then update the packages and the native projects:
+
+```sh
+npm update
+npx wear sync
+```
+
+`npm update` moves each dependency of the project to a newer version that its range in `package.json` allows. A new project has ranges such as `^0.2.0-alpha.1`, which allow the later versions of 0.2, pre-releases of `0.2.0` included, and not 0.3. A package whose version is written without a range stays where it is. For a version outside the range, install each `@wearjs` package of the project again with `@next`, as in [Install](#install).
+
+`wear sync` then generates the files of the native projects that the new version changes, and bundles the app. Every `@wearjs` package of a project has to be the same version; when they differ, `wear sync` stops and prints the install command that makes them equal ([Troubleshooting](troubleshooting.md#the-wearjs-packages-have-different-versions)).
 
 ## Next
 
