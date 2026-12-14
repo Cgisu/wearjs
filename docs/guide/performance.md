@@ -93,7 +93,7 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `mem.engine` after the first render             | 8 MB                    | 8 MB                    |
 | `mem.growth`                                    | 1 MB                    | 2 MB                    |
 | `size.bundle`, starter                          | 34,400 bytes            | 34,400 bytes            |
-| `size.bundle`, `examples/workouts`              | 34,200 bytes            | 34,200 bytes            |
+| `size.bundle`, `examples/workouts`              | 34,300 bytes            | 34,300 bytes            |
 | `size.bundle`, `examples/tempo`                 | 85,200 bytes            | 85,200 bytes            |
 | `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |
 | `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
@@ -134,6 +134,6 @@ On watchOS the recorder takes no sample at render 200 or render 600, because the
 
 At the first sample the shrunk app has 14.5 MB less of its APK mapped, 2.0 MB less native heap, 1.9 MB less Dalvik Other and 1.6 MB less Dalvik heap than the unshrunk app.
 
-**Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the watchOS shell and the Wear OS shell with QuickJS load: starter 24,997 (8,891), `examples/workouts` 29,917 (10,794), `examples/tempo` 70,983 (23,528). The ES5 form, which a Rhino shell loads: starter 32,933 (10,769), `examples/workouts` 43,138 (14,066), `examples/tempo` 97,151 (28,540).
+**Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the watchOS shell and the Wear OS shell with QuickJS load: starter 28,659 (10,292), `examples/workouts` 34,216 (12,371), `examples/tempo` 75,282 (25,161). The ES5 form, which a Rhino shell loads: starter 37,174 (12,288), `examples/workouts` 48,154 (15,806), `examples/tempo` 102,167 (30,334). `WEAR_SIZE_REPORT=1 npx vitest run --project cli packages/cli/src/bundle-size.spec.ts` prints the sizes of a checkout.
 
 Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.

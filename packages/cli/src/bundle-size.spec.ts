@@ -12,7 +12,8 @@ import { initProject } from './commands/init'
  * limit for each app and each form of the script. The `es5` form is bundled,
  * lowered to ES5 and minified (Wear OS with Rhino); the `stage1` form is
  * bundled and minified without the lowering (watchOS, and Wear OS with QuickJS).
- * A limit changes in the commit that changes the number on purpose.
+ * A limit changes in the commit that changes the number on purpose, here and
+ * in the guide, which a test compares with the limits below.
  * `WEAR_SIZE_REPORT=1` prints the sizes.
  */
 const root = path.resolve(__dirname, '../../..')
@@ -137,5 +138,35 @@ describe('the release bundle of', () => {
     }
     expect(bytes).toBeLessThanOrEqual(BUDGETS[form][name])
     expect(gzip).toBeLessThan(bytes)
+  })
+})
+
+describe('the performance guide', () => {
+  const guide = fs.readFileSync(path.join(root, 'docs/guide/performance.md'), 'utf8')
+  const bytes = (text: string): number => Number(text.replace(/,/g, ''))
+  const label = (name: string): string => (name === 'starter' ? 'starter' : `\`examples/${name}\``)
+
+  it.each(Object.entries(BUDGETS.stage1))(
+    'names the limit of %s for each platform (stage1)',
+    (name, limit) => {
+      const row = guide
+        .split('\n')
+        .map(line => line.split('|').map(cell => cell.trim()))
+        .find(cells => cells[1] === `\`size.bundle\`, ${label(name)}`)
+      expect(row?.slice(2, 4).map(cell => bytes(cell.replace(/ bytes$/, '')))).toEqual([
+        limit,
+        limit,
+      ])
+    },
+  )
+
+  it('names the limits of the ES5 form', () => {
+    const sentence =
+      /A Rhino shell loads the ES5 form, with limits of [^.]*\./.exec(guide)?.[0] ?? ''
+    expect([...sentence.matchAll(/([\d,]+) bytes for/g)].map(match => bytes(match[1]))).toEqual([
+      BUDGETS.es5.starter,
+      BUDGETS.es5.workouts,
+      BUDGETS.es5.tempo,
+    ])
   })
 })
