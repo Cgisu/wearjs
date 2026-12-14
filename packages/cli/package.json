@@ -35,6 +35,7 @@
     "schema",
     "testing",
     "README.md",
+    "REFERENCE.md",
     "LICENSE"
   ],
   "scripts": {

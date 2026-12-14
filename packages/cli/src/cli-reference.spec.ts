@@ -4,31 +4,31 @@ import { renderCliReference } from './cli-reference'
 import { renderConfigReference } from './config-spec'
 import { buildProgram } from './index'
 
-const readmePath = path.join(__dirname, '..', 'README.md')
+const referencePath = path.join(__dirname, '..', 'REFERENCE.md')
 
 const SECTIONS = [
   { name: 'commands', render: renderCliReference },
   { name: 'config', render: renderConfigReference },
 ]
 
-describe('generated reference in the README', () => {
+describe('generated reference in REFERENCE.md', () => {
   it.each(SECTIONS)(
     '$name section matches (UPDATE_REFERENCE=1 rewrites it)',
     ({ name, render }) => {
       const start = `<!-- ${name}:start -->`
       const end = `<!-- ${name}:end -->`
-      const readme = fs.readFileSync(readmePath, 'utf8')
-      const from = readme.indexOf(start)
-      const to = readme.indexOf(end)
+      const file = fs.readFileSync(referencePath, 'utf8')
+      const from = file.indexOf(start)
+      const to = file.indexOf(end)
       expect(from).toBeGreaterThanOrEqual(0)
       expect(to).toBeGreaterThan(from)
 
       const section = `${start}\n\n${render()}\n\n${end}`
-      const current = readme.slice(from, to + end.length)
+      const current = file.slice(from, to + end.length)
       if (process.env.UPDATE_REFERENCE === '1') {
         fs.writeFileSync(
-          readmePath,
-          readme.replace(current, () => section),
+          referencePath,
+          file.replace(current, () => section),
         )
         return
       }

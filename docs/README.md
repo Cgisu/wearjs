@@ -29,7 +29,7 @@ The finished tutorial app is [`examples/workouts`](../examples/workouts/README.m
 The references are generated from the code, so the guide links to them instead of repeating them.
 
 - [Render-tree reference](../packages/ui/REFERENCE.md): every node, prop, color, and role, generated from the schema the native renderers implement.
-- [CLI reference](../packages/cli/README.md#commands): every command and option, and [every `wear.config.json` key](../packages/cli/README.md#wearconfigjson).
+- [CLI reference](../packages/cli/REFERENCE.md#commands): every command and option, and [every `wear.config.json` key](../packages/cli/REFERENCE.md#wearconfigjson).
 - JavaScript API reference: what the entry point of each package exports, with its signature and its comment, generated from the TypeScript sources: [`@wearjs/core`](api/core.md), [`@wearjs/ui`](api/ui.md), [`@wearjs/wearx`](api/wearx.md), [`@wearjs/testing`](api/testing.md), [`@wearjs/plugin-attestation`](api/plugin-attestation.md), [`@wearjs/plugin-buttons`](api/plugin-buttons.md), [`@wearjs/plugin-haptics`](api/plugin-haptics.md), [`@wearjs/plugin-health`](api/plugin-health.md), [`@wearjs/plugin-location`](api/plugin-location.md), [`@wearjs/plugin-motion`](api/plugin-motion.md), [`@wearjs/plugin-notifications`](api/plugin-notifications.md), [`@wearjs/plugin-phone-link`](api/plugin-phone-link.md), [`@wearjs/plugin-secure-storage`](api/plugin-secure-storage.md), [`@wearjs/plugin-sessions`](api/plugin-sessions.md), [`@wearjs/plugin-sign-in`](api/plugin-sign-in.md), [`@wearjs/plugin-speech`](api/plugin-speech.md), and [`@wearjs/plugin-storage`](api/plugin-storage.md).
 
 `pnpm reference` regenerates all of them, and a test fails when one is out of date.

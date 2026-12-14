@@ -2,7 +2,7 @@
 
 A project is configured by `wear.config.json` at its root. `wear init` writes the three required keys; everything else has a default. The CLI reads the file on every command, validates it, and writes values into the generated native projects, so a change takes effect with the next `wear sync`.
 
-The full list of keys, with types, defaults, and descriptions, is the generated reference in the [CLI README](../../packages/cli/README.md#wearconfigjson). This page covers the keys that matter in practice.
+The full list of keys, with types, defaults, and descriptions, is in the generated [CLI reference](../../packages/cli/REFERENCE.md#wearconfigjson). This page covers the keys that matter in practice.
 
 ```json wear.config.json
 {
