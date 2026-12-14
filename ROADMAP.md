@@ -113,10 +113,10 @@ at app and screen level (below).
   and off for watchOS. The dev page's Dim, the inspector's Dim for a watch
   session, and `t.dim()` in a scenario dim the screen without a watch.
   Checked by the runtime, testing-kit and renderer tests and the shells'
-  unit tests. Remaining: step 25 of the emulator and simulator checks on a
-  running emulator and simulator; screenshots of the dimmed drawing; a
-  wrist-down run on an Apple Watch and on a Wear OS watch; and whether the
-  watchOS timeline can show a render older than the latest.
+  unit tests, and by a step of the emulator and the simulator check that
+  dims the screen and wakes it. Remaining: a wrist-down run on an Apple Watch
+  and on a Wear OS watch, and whether the watchOS timeline can show a render
+  older than the latest.
 
 ### Remaining — the path to going public
 
@@ -224,11 +224,10 @@ around it. In order:
    from the network is not. `slider`, `stepper`, and `chip` are in place
    with the platforms' own controls; numbers travel as decimal text on a
    step grid, so a handler never sees floating-point drift. Each node
-   landed schema → DSL → renderers → docs in one commit.
-   `slider` and `stepper` need numeric action values (actions carry strings
-   today). `input` is in place as well: one line of text entered with the
-   system's own input (dictation, Scribble or a keyboard on watchOS, the
-   remote input on Wear OS), with no password form.
+   landed schema → DSL → renderers → docs in one commit. `input` is in
+   place as well: one line of text entered with the system's own input
+   (dictation, Scribble or a keyboard on watchOS, the remote input on Wear
+   OS), with no password form.
 4. **App lifecycle** — in place: `onPause` / `onResume` on `defineApp` for
    leaving the front and returning to it, alongside the existing `start` /
    `stop`, and opt-in `restore`: when the system ends the process of an app
