@@ -229,7 +229,7 @@ export const NODE_SPECS = {
       watchos:
         'A button drawn as its glyph alone is a bordered button as wide as one with a label: the full width outside a row, its share inside one.',
       wearos:
-        'A button drawn as its glyph alone is the round icon button of Wear Material 3, centred, outside a row as inside one.',
+        'A button drawn as its glyph alone is the round icon button of Wear Material 3, centred, outside a row as inside one. Outside a row, a label longer than two lines ends in an ellipsis after the second; watchOS draws all of it.',
     },
   },
   progressRing: {

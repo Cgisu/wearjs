@@ -691,10 +691,11 @@ engine sandbox in release hardening.
 - **Renderer visual parity**: mostly paid — the renderers now share one
   brand design system (green accent, metric stat tile with large value +
   unit, progress ring with a centered label, consistent spacing and type).
-  Remaining: the prop-level gaps listed under release hardening, richer node
-  treatments as the schema grows (v2 forms/images), and closer-to-mockup
-  polish without flattening each platform's native feel (Wear chips, watchOS
-  crown scrolling).
+  Every prop of the schema has an effect in each renderer, or names the
+  platforms that honour it, and the node reference lists the known
+  differences in how they draw a node. Remaining: closer-to-mockup polish
+  without flattening each platform's native feel (Wear chips, watchOS crown
+  scrolling).
 - **Wear OS target API**: the shell targets API 36 (Wear OS 6), above the
   floor of 35 for Wear OS apps on Google Play, and compiles against API 37.
   At 36 the heart-rate permission is `READ_HEART_RATE` (with `BODY_SENSORS`
