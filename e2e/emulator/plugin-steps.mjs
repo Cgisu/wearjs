@@ -233,6 +233,68 @@ export const PLUGIN_STEPS = [
     },
   },
   {
+    name: '30 health: a heart-rate reading and the daily totals',
+    needs,
+    run: async context => {
+      const { device, runner } = context
+      grantHealth(device)
+      const broadcast = action =>
+        device.shell(`am broadcast -a "${action}" ${HEALTH_SERVICES}`, { allowFail: true })
+      broadcast('whs.USE_SYNTHETIC_PROVIDERS')
+      runner.cleanup(() => {
+        broadcast('whs.synthetic.user.STOP_EXERCISE')
+        broadcast('whs.USE_SENSOR_PROVIDERS')
+      })
+      broadcast('whs.synthetic.user.START_WALKING')
+      await openProbe(context, 'readings')
+      // The shell waits up to 30 s for the sensor.
+      const rate = await tapAndRead(
+        device,
+        'Rate',
+        /rate (none|(\d+) (\w+) age (-?\d+) (\w+))|[A-Z_]{4,}/,
+        'the heart-rate reading',
+        45_000,
+      )
+      if (!(Number(rate[2]) > 0) || rate[3] !== 'measured' || rate[5] !== 'shared')
+        throw new Error(`readHeartRate: ${rate[0]}`)
+      if (Math.abs(Number(rate[4])) > 40) throw new Error(`an old reading: ${rate[0]}`)
+
+      // The first call may come back without values; the events bring them.
+      const DAY = /day steps (\S+) distance (\S+) energy (\S+) from (\w+)/
+      const first = await tapAndRead(device, 'Totals', DAY, 'the first totals')
+      const asked = Date.now()
+      const event = await device.waitForText(
+        /events [1-9]\d* steps [1-9]\d* distance [\d.]+ energy [\d.]+ from midnight/,
+        'a dailyTotals event with each total',
+        180_000,
+      )
+      const waited = Math.round((Date.now() - asked) / 1000)
+      const second = await tapAndRead(device, 'Totals', DAY, 'the totals after an event')
+
+      // The shell keeps the totals of the day: a new process answers with them at once.
+      device.shell(`am force-stop ${app()}`)
+      launch(device, app())
+      await openProbe(context, 'readings')
+      const kept = await tapAndRead(device, 'Totals', DAY, 'the totals after a restart')
+      for (const [when, totals] of [
+        ['after an event', second],
+        ['after a restart', kept],
+      ]) {
+        if (!(Number(totals[1]) > 0) || totals[4] !== 'midnight')
+          throw new Error(`the totals ${when}: ${totals[0]}`)
+      }
+      if (Number(kept[1]) < Number(second[1]))
+        throw new Error(`fewer steps after a restart: ${kept[0]}, before it ${second[0]}`)
+      broadcast('whs.synthetic.user.STOP_EXERCISE')
+      return [
+        `readHeartRate: ${rate[0]}`,
+        `getDailyTotals at first: ${first[0]}`,
+        `dailyTotals after ${waited} s: ${event[0]}`,
+        `after a restart: ${kept[0]}`,
+      ]
+    },
+  },
+  {
     name: '11 motion: accelerometer batches from the emulator sensor',
     needs,
     run: async context => {

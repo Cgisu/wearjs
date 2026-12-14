@@ -379,10 +379,10 @@ keeps alive. In this order:
    heart-rate reading (the newest stored sample on watchOS, where the watch
    measures on its own schedule; a sensor reading with the app in front on
    Wear OS) and today's steps, distance and energy (HealthKit statistics on
-   watchOS; daily totals the platform delivers in batches on Wear OS).
-   Remaining: a run on a Wear OS watch (the heart-rate reading and the
-   daily totals have not run on an emulator either), and daily totals
-   delivered while the app is closed.
+   watchOS; daily totals the platform delivers in batches on Wear OS). The
+   reading and the totals have run on a Wear OS emulator with the Health
+   Services synthetic providers. Remaining: a run on a Wear OS watch, and
+   daily totals delivered while the app is closed.
 5. **motion** — in place behind `capabilities.motion`: accelerometer and
    gyroscope readings in batches (m/s², rad/s), steps since the start of
    the updates, and relative altitude with air pressure, while the app is in

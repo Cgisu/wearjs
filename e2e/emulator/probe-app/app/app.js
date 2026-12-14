@@ -50,6 +50,7 @@ const PROBES = [
   'life',
   'keys',
   'workout',
+  'readings',
 ]
 
 /** The rows of the keys probe before anything is inserted. */
@@ -82,6 +83,8 @@ const app = defineApp({
     keyRows: KEY_ROWS,
     keyTaps: {},
     workoutSeq: '',
+    totals: '',
+    totalEvents: 0,
     openedBy: '',
     openedFrom: '',
     heard: 0,
@@ -523,6 +526,48 @@ const app = defineApp({
         ],
       }),
 
+    // One heart-rate reading, and today's totals with the events that bring them.
+    readings: ({ state }) =>
+      WScreen({
+        title: 'readings',
+        body: [
+          WText(state.out.readings || '-'),
+          WText(`events ${state.totalEvents} ${state.totals}`),
+          WChip({
+            label: 'Rate',
+            onTap: () =>
+              run('readings', async () => {
+                // Calls made while a reading is under way share it.
+                const [one, two] = await Promise.all([
+                  Health.readHeartRate(),
+                  Health.readHeartRate(),
+                ])
+                if (!one || !two) return 'rate none'
+                const age = Math.round((Date.now() - one.timestamp) / 1000)
+                const shared = one.timestamp === two.timestamp && one.bpm === two.bpm
+                return `rate ${one.bpm} ${one.source} age ${age} ${shared ? 'shared' : 'apart'}`
+              }),
+          }),
+          WChip({
+            label: 'Totals',
+            onTap: () =>
+              run('readings', async () => {
+                if (!held.totals) {
+                  held.totals = await Health.addListener('dailyTotals', totals =>
+                    app.setState(s => ({
+                      totalEvents: s.totalEvents + 1,
+                      totals: totalsWord(totals),
+                    })),
+                  )
+                }
+                return `day ${totalsWord(
+                  await Health.getDailyTotals({ metrics: ['steps', 'distance', 'energy'] }),
+                )}`
+              }),
+          }),
+        ],
+      }),
+
     motion: ({ state }) =>
       WScreen({
         title: 'motion',
@@ -819,6 +864,13 @@ const app = defineApp({
       }),
   },
 })
+
+/** Daily totals as text, with whether they count from the local midnight of the script's clock. */
+function totalsWord(totals) {
+  const value = metric => (totals[metric] === undefined ? '-' : totals[metric])
+  const midnight = totals.from === new Date().setHours(0, 0, 0, 0) ? 'midnight' : 'off'
+  return `steps ${value('steps')} distance ${value('distance')} energy ${value('energy')} from ${midnight}`
+}
 
 /** A workout state as one word: off, run or paused. */
 function workoutWord(workout) {
