@@ -261,6 +261,14 @@ export class Device {
     )
   }
 
+  /** The swipe that dismisses a screen on Wear OS: from the left part of the screen to the right. */
+  swipeRight() {
+    const h = this.height()
+    this.shell(
+      `input swipe ${Math.round(h * 0.1)} ${Math.round(h / 2)} ${Math.round(h * 0.95)} ${Math.round(h / 2)} 250`,
+    )
+  }
+
   /**
    * Swipe down until the nodes stay where they are: a list is back at its top.
    * A lazy list leaves the nodes above the screen out of the dump. The bounds

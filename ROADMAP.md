@@ -92,8 +92,8 @@ at app and screen level (below).
 - **Native back** ✅ — the shells mirror the JS stack: the system
   back button and edge swipe on watchOS, system back and swipe-to-dismiss on
   Wear OS, with scroll position kept for covered screens. Covered by an
-  on-device UI test on watchOS; the Wear OS side still needs an on-device
-  run.
+  on-device UI test on watchOS, and by the Wear OS emulator check, where
+  Back and the swipe return to the list at the row it was left at.
 - **Safe dispatch and visible errors** ✅ — actions are tied to the render
   and screen they came from, writes in one handler render once, and errors
   in handlers, listeners, and renders are reported.

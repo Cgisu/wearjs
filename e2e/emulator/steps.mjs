@@ -52,7 +52,7 @@ const CORE_STEPS = [
     },
   },
   {
-    name: '1 starter app: a list row navigates and Back returns',
+    name: '1 starter app: a list row navigates, Back and the swipe return',
     needs: ['1 starter app: wear run wearos'],
     run: async ({ device }) => {
       await device.tapText('Outdoor Run')
@@ -62,9 +62,13 @@ const CORE_STEPS = [
       await device.waitForText(/^(?!.*SELECTED).*Pool Swim/, 'the home screen after Back')
       await device.tapText('Pool Swim')
       await device.waitForText(/swim/, 'the detail screen for the second row')
+      device.swipeRight()
+      await device.waitForText(/^(?!.*SELECTED).*Pool Swim/, 'the home screen after the swipe')
+      await device.tapText('Pool Swim')
+      await device.waitForText(/swim/, 'the detail screen again')
       await device.tapText('Done')
       await device.waitForText(/^(?!.*SELECTED).*Outdoor Run/, 'the home screen after Done')
-      return [`detail: ${detail[0]}`, 'Back and Done return to Workouts']
+      return [`detail: ${detail[0]}`, 'Back, the swipe and Done return to Workouts']
     },
   },
   {
