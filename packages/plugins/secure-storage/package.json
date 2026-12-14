@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-secure-storage",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "description": "wear.js secure storage plugin: string values kept by the platform keystore on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-phone-link",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "description": "wear.js phone-link plugin: messages to and from the paired phone on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

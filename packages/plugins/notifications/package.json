@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-notifications",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "description": "wear.js notifications plugin: local notifications on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

@@ -100,7 +100,7 @@ Xcode. The Wear OS build reads the upload key from
 `platforms/wearos/keystore.properties` and prints how to create one when the
 file is missing. Neither command uploads.
 
-> **Status: pre-release.** `0.2.0-alpha.1` is on npm under the tag `next`.
+> **Status: pre-release.** `0.2.0-alpha.2` is on npm under the tag `next`.
 > It is an alpha: the API can change before 1.0 (see the
 > [roadmap](ROADMAP.md)).
 > Install the CLI before running `npx wear`: the bare name `wear` on npm

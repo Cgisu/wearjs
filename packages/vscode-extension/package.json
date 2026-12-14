@@ -2,7 +2,7 @@
   "name": "wearjs-vscode",
   "displayName": "wear.js",
   "description": "Build, preview, inspect and run wear.js smartwatch apps for Apple Watch and Wear OS from VS Code.",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "publisher": "publisher-id-not-chosen",
   "license": "MIT",

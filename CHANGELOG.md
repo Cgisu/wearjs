@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-alpha.2] - 2026-12-14
+
 ### Added
 
 - `select` and `whenever` of a `@wearjs/wearx` store take an optional last
@@ -37,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version without a prerelease part exists (`scripts/latest-tag.mjs`). npm
   pointed `latest` at `0.2.0-alpha.1`, the first version of each package, and
   an install without a tag would have kept that version.
+- Tempo (`examples/tempo`) has Lap and End run side by side on the Run screen,
+  and distance beside time on the summary.
 
 ## [0.2.0-alpha.1] - 2026-12-13
 

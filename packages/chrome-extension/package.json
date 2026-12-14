@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/chrome-extension",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "description": "Browser DevTools panel for the wear.js inspector (Manifest V3, no permissions)",
   "license": "MIT",
