@@ -1,11 +1,13 @@
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
-import { mainActivityKt, renderModelKt } from './platforms/wearos-kotlin'
+import { mainActivityKt, renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
  * The button's primaryAction prop in the native shells: Double Tap on
- * watchOS 11 and later, the first multifunction button on Wear OS. The
- * generated text is asserted here; the platform verification steps compile it.
+ * watchOS 11 and later, the first multifunction button and the one-handed
+ * gesture on Wear OS. The generated text is asserted here; the platform
+ * verification steps compile it, and RenderTreeScreenshotGestureTest runs the
+ * gesture's registrations on the JVM.
  */
 
 describe('watchOS primary action', () => {
@@ -51,6 +53,18 @@ describe('Wear OS primary action', () => {
     expect(model).toContain('send(button.onTap, null, shown.renderId)')
     expect(model).toContain('is BodyNode.Card -> primaryActionOf(node.body)?.let { return it }')
     expect(model).toContain('is BodyNode.Row -> primaryActionOf(node.body)?.let { return it }')
+  })
+
+  it('gives the one-handed gesture to each form of the button, before the list', () => {
+    const screen = renderTreeScreenKt('com.example.app')
+    const button = screen.slice(screen.indexOf('private fun ButtonNode('))
+    expect(button.match(/\.pressedByGesture\(node, source, press\)/g)).toHaveLength(3)
+    expect(button.match(/interactionSource = source,/g)).toHaveLength(3)
+    expect(screen).toContain('priority = OneHandedGesturePriority.Clickable,')
+    expect(screen).toContain('priority = OneHandedGesturePriority.Scrollable,')
+    expect(screen).toContain(
+      'LocalOneHandedGestureEnabled provides (onTop && LocalDimmed.current == null)',
+    )
   })
 
   it('tests the parse and the lookup on the JVM', () => {

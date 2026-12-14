@@ -1,6 +1,8 @@
 package wearjs.shell
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -31,6 +33,19 @@ class WearScrollIndicatorTest {
     assertEquals(3.525, start.lastFraction, 1e-9)
     assertEquals(0.0, scrollThumbPosition(start), 1e-9)
     assertEquals(0.3525, scrollThumbSize(start), 1e-9)
+  }
+
+  @Test
+  fun aListFitsWhileItsItemsAndThePaddingAboveThemAreNoTallerThanTheViewport() {
+    // Two items, 300 px from the first one's top to the last one's bottom.
+    val short = window(2, 0, -150.0, 80.0, 1, 70.0, 80.0)
+    assertTrue(short.fits(84.0))
+    assertFalse(short.fits(85.0))
+    // Scrolled, the same list still fits.
+    assertTrue(window(2, 0, -190.0, 80.0, 1, 30.0, 80.0).fits(84.0))
+    // An item out of view at either end.
+    assertFalse(window(3, 0, -150.0, 80.0, 1, 70.0, 80.0).fits(0.0))
+    assertFalse(window(3, 1, -150.0, 80.0, 2, 70.0, 80.0).fits(0.0))
   }
 
   @Test

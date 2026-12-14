@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On Wear OS 7 and later, the one-handed gesture of a watch that has one (a
+  double pinch on Pixel Watch 3 and later) presses the button marked with
+  `primaryAction`, as Double Tap does on watchOS. While that button is off the
+  screen, and on a screen without one, the gesture scrolls a list that is
+  longer than the screen. A dimmed
+  screen, an open picker and the screen below a back swipe do not answer it.
+  Other watches are unchanged.
+
 ## [0.2.0-alpha.2] - 2026-12-14
 
 ### Added

@@ -166,8 +166,9 @@ export interface ButtonNode extends NodeBase {
   icon?: IconName
   /**
    * The screen's primary action, at most one per screen: Double Tap triggers
-   * it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later), and
-   * the first multifunction button (`KEYCODE_STEM_1`) on Wear OS.
+   * it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later). On
+   * Wear OS the first multifunction button (`KEYCODE_STEM_1`) does, and, on a
+   * Wear OS 7 watch that has one, the one-handed gesture.
    */
   primaryAction?: boolean
   /**

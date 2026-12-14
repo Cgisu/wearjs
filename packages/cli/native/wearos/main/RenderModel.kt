@@ -35,7 +35,7 @@ sealed class BodyNode {
     val onTap: String,
     val role: String?,
     val icon: String? = null,
-    /** The screen's primary action: the first multifunction button runs it. */
+    /** The screen's primary action: the first multifunction button and the one-handed gesture run it. */
     val primaryAction: Boolean = false,
     /** Draw the glyph of [icon] alone; the label stays the content description. */
     val iconOnly: Boolean = false,
@@ -541,6 +541,11 @@ data class ScrollWindow(
   val beforePadding: Double,
   val afterPadding: Double,
 ) {
+  /** Whether every item is visible and all of them, below [padding], are no taller than the viewport. */
+  fun fits(padding: Double): Boolean =
+    firstIndex == 0 && lastIndex == totalItems - 1 &&
+      lastTop + lastSize - firstTop + padding <= viewportHeight
+
   /**
    * The index of the first visible item and the share of it above the
    * viewport: n when the whole of item n is visible, toward n + 1 as it

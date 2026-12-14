@@ -176,9 +176,8 @@ describe('Wear OS shell protocol', () => {
       'is BodyNode.Button -> ButtonNode(node, model, theme, renderId, place)',
     )
     // A full-width button outside a row, unless the button is drawn as its glyph alone.
-    expect(screen).toContain(
-      '    else -> Button(\n      onClick = { model.send(node.onTap, null, renderId) },',
-    )
+    expect(screen).toContain('  val press = { model.send(node.onTap, null, renderId) }')
+    expect(screen).toContain('    else -> Button(\n      onClick = press,')
     expect(screen).toContain('"primary" -> ButtonDefaults.buttonColors()')
     expect(screen).toContain('containerColor = glanceColor("critical", theme)')
     expect(screen).toContain('import androidx.wear.compose.material3.ButtonDefaults')

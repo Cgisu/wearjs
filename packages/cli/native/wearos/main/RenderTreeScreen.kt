@@ -25,6 +25,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -69,6 +70,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -139,6 +141,12 @@ import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.Typography
 import androidx.wear.compose.material3.drawCircularProgressIndicator
+import androidx.wear.compose.material3.onehandedgesture.LocalOneHandedGestureEnabled
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureAction
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureDefaults
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGesturePriority
+import androidx.wear.compose.material3.onehandedgesture.oneHandedGesture
+import androidx.wear.compose.material3.onehandedgesture.rememberOneHandedGestureConfiguration
 import androidx.wear.compose.foundation.LocalReduceMotion
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListAnchorType
@@ -780,8 +788,12 @@ private fun DimmableScreen(
           null
         },
       ) {
-        // The screen under an open surface is not the one tests address.
-        RenderScreenList(screen, model, list, tagged = !isBackground && open == null)
+        // The screen under an open surface is not the one tests address, and
+        // neither it nor a dimmed screen answers the one-handed gesture.
+        val onTop = !isBackground && open == null
+        CompositionLocalProvider(LocalOneHandedGestureEnabled provides (onTop && LocalDimmed.current == null)) {
+          RenderScreenList(screen, model, list, tagged = onTop)
+        }
       }
     }
   }
@@ -926,6 +938,70 @@ private fun scrollWindowOf(state: ScalingLazyListState): ScrollWindow? {
     lastSize = last.size.toDouble(),
     beforePadding = (info.beforeContentPadding + info.beforeAutoCenteringPadding).toDouble(),
     afterPadding = (info.afterContentPadding + info.afterAutoCenteringPadding).toDouble(),
+  )
+}
+
+/**
+ * Runs [onPress] on the system's one-handed gesture for the main action of a
+ * screen (a double pinch on a Pixel Watch), for the button marked as the
+ * screen's primary action. The library registers it on Wear OS 7 and later
+ * and does nothing on a watch without the gesture; [source] is the button's
+ * own, so the gesture draws a press
+ * (developer.android.com/training/wearables/compose/one-handed-gestures).
+ *
+ * Registered only while the middle of the button is on the screen: the list
+ * composes rows beyond its edges, and the modifier "does not track whether
+ * the composable is visible or clipped"
+ * (developer.android.com/reference/kotlin/androidx/wear/compose/material3/onehandedgesture/oneHandedGesture.modifier).
+ * Until then the list has the gesture ([scrolledByGesture]).
+ */
+@Composable
+private fun Modifier.pressedByGesture(
+  node: BodyNode.Button,
+  source: MutableInteractionSource?,
+  onPress: () -> Unit,
+): Modifier {
+  if (!node.primaryAction) return this
+  val onScreen = remember { mutableStateOf(false) }
+  val placed = onGloballyPositioned {
+    val middle = it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f)).y
+    onScreen.value = middle > 0f && middle < it.findRootCoordinates().size.height
+  }
+  if (!onScreen.value) return placed
+  val gesture = rememberOneHandedGestureConfiguration(
+    action = OneHandedGestureAction.Primary,
+    priority = OneHandedGesturePriority.Clickable,
+  )
+  return placed.oneHandedGesture(
+    gestureConfiguration = gesture,
+    onGestureLabel = node.label,
+    interactionSource = source,
+    onGesture = { onPress() },
+  )
+}
+
+/**
+ * Scrolls the list on the same gesture while no primary action is on the
+ * screen, and from its end back to its start: a button out of view comes into
+ * view first, and the next gesture presses it. A list whose rows fit on the
+ * screen leaves the gesture alone; canScrollForward does not tell, since the
+ * list can centre each of its rows.
+ */
+@Composable
+private fun Modifier.scrolledByGesture(state: ScalingLazyListState): Modifier {
+  val padding = with(LocalDensity.current) { ListTopPadding.toPx() }
+  val overflows by remember(state, padding) {
+    derivedStateOf { scrollWindowOf(state)?.let { !it.fits(padding.toDouble()) } ?: false }
+  }
+  if (!overflows) return this
+  val gesture = rememberOneHandedGestureConfiguration(
+    action = OneHandedGestureAction.Primary,
+    priority = OneHandedGesturePriority.Scrollable,
+  )
+  return oneHandedGesture(
+    gestureConfiguration = gesture,
+    onGestureLabel = null,
+    onGesture = { OneHandedGestureDefaults.scrollDown(state) },
   )
 }
 
@@ -1408,6 +1484,7 @@ private fun RenderScreenList(
     ScalingLazyColumn(
       state = listState,
       modifier = (if (tagged) Modifier.testTag("wearRenderTree") else Modifier)
+        .scrolledByGesture(listState)
         .onGloballyPositioned { start.placeList(it) }
         .graphicsLayer { alpha = if (start.settled.value) 1f else 0f },
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -2156,29 +2233,35 @@ private fun ButtonNode(
   // A name this shell does not know leaves the button without a glyph, and
   // an icon-only button with its label.
   val vector = iconVector(node.icon)
+  val press = { model.send(node.onTap, null, renderId) }
+  val source = if (node.primaryAction) remember { MutableInteractionSource() } else null
   when {
     node.iconOnly && vector != null -> IconButton(
-      onClick = { model.send(node.onTap, null, renderId) },
+      onClick = press,
+      interactionSource = source,
       colors = roundButtonColors(node.role, theme),
       border = buttonBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier
         .size(if (place.crowded) IconButtonDefaults.SmallButtonSize else IconButtonDefaults.DefaultButtonSize)
+        .pressedByGesture(node, source, press)
         .semantics { contentDescription = node.label }
         .testTag("wear-button:" + node.label),
     ) { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
     place.inRow -> CompactButton(
-      onClick = { model.send(node.onTap, null, renderId) },
+      onClick = press,
+      interactionSource = source,
       colors = chipColors(node.role, theme),
       border = buttonBorderFor(roleOutline(node.role, theme)),
-      modifier = Modifier.testTag("wear-button:" + node.label),
+      modifier = Modifier.pressedByGesture(node, source, press).testTag("wear-button:" + node.label),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     )
     else -> Button(
-      onClick = { model.send(node.onTap, null, renderId) },
+      onClick = press,
+      interactionSource = source,
       colors = chipColors(node.role, theme),
       border = buttonBorderFor(roleOutline(node.role, theme)),
-      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressedByGesture(node, source, press),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = {
         Text(

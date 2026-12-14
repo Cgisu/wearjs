@@ -217,7 +217,7 @@ export const NODE_SPECS = {
       primaryAction: {
         kind: 'boolean',
         required: false,
-        doc: "The screen's primary action, at most one per screen: Double Tap on watchOS 11 and later, the first multifunction button on Wear OS.",
+        doc: "The screen's primary action, at most one per screen: Double Tap on watchOS 11 and later; on Wear OS the first multifunction button, and the one-handed gesture of a Wear OS 7 watch that has one.",
       },
       iconOnly: {
         kind: 'boolean',

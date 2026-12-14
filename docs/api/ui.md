@@ -845,8 +845,9 @@ interface ButtonNode extends NodeBase {
 - `onTap`: Handler id; native sends an action when tapped.
 - `icon`: Glyph drawn before the label, by semantic name.
 - `primaryAction`: The screen's primary action, at most one per screen: Double Tap triggers
-  it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later), and
-  the first multifunction button (`KEYCODE_STEM_1`) on Wear OS.
+  it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later). On
+  Wear OS the first multifunction button (`KEYCODE_STEM_1`) does, and, on a
+  Wear OS 7 watch that has one, the one-handed gesture.
 - `iconOnly`: Draw the glyph of `icon` alone; the label stays the name assistive
   technology reads. Needs `icon`. A renderer that does not know the icon
   draws the label. False when omitted, in a row too.

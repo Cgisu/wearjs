@@ -10,10 +10,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -22,20 +26,29 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.LocalReduceMotion
 import androidx.wear.compose.material3.TimeSource
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureAction
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureConfiguration
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGesturePriority
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.lang.reflect.Proxy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -518,6 +531,223 @@ class RenderTreeScreenshotLargeRoundTest : RenderTreeScreenshotTest("large-round
     }
   }
 }
+
+/**
+ * The one-handed gesture on a 192 dp round watch. The library registers each
+ * gesture with its manager, which hands it to the system on Wear OS 7; the JVM
+ * has no such system, so [GestureRecorder] takes the manager's place and runs
+ * what the library would run. What a watch makes of a pinch is not covered.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [ROBOLECTRIC_SDK], qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi-keyshidden-nonav")
+class RenderTreeScreenshotGestureTest {
+
+  @get:Rule
+  val compose = createComposeRule()
+
+  private val gestures = GestureRecorder()
+
+  /** The handler id and the render id of each action sent to the script. */
+  private val sent = mutableListOf<Pair<String, Int?>>()
+
+  private fun show(vararg payloads: String): RenderModel {
+    val model = RenderModel()
+    model.onAction = { handler, _, renderId -> sent += handler to renderId }
+    payloads.forEach { model.update(RenderPayload.parse(it)!!) }
+    compose.setContent {
+      gestures.scope = rememberCoroutineScope()
+      CompositionLocalProvider(gestures.provided) {
+        Watch(1f, LayoutDirection.Ltr) { RenderTreeScreen(model) }
+      }
+    }
+    compose.waitForIdle()
+    return model
+  }
+
+  private fun pinch() {
+    compose.runOnIdle { gestures.run() }
+    compose.waitForIdle()
+  }
+
+  /** A render of the screen at [depth]. */
+  private fun page(renderId: Int, body: String, depth: Int = 0): String =
+    """{"version": 1, "canGoBack": ${depth > 0}, "renderId": $renderId, "depth": $depth, "screen": {"body": [$body]}}"""
+
+  private fun go(handler: String, extra: String = ""): String =
+    """{"type": "button", "label": "Go", "onTap": "$handler", "primaryAction": true$extra}"""
+
+  @Test
+  fun thePrimaryActionAnswersInEveryFormOfTheButton() {
+    val other = """{"type": "button", "label": "Other", "onTap": "h0"}"""
+    val model = show(page(1, go("h1") + "," + other))
+    assertEquals(listOf("Go"), gestures.answering())
+    pinch()
+    compose.runOnIdle {
+      model.update(RenderPayload.parse(page(2, go("h2", """, "icon": "play", "iconOnly": true""") + "," + other))!!)
+    }
+    assertEquals(listOf("Go"), gestures.answering())
+    pinch()
+    compose.runOnIdle {
+      model.update(RenderPayload.parse(page(3, """{"type": "row", "body": [${go("h3")}, $other]}"""))!!)
+    }
+    assertEquals(listOf("Go"), gestures.answering())
+    pinch()
+    assertEquals(listOf("h1" to 1, "h2" to 2, "h3" to 3), sent)
+  }
+
+  /** The button stays and its handler changes with the next render: the gesture runs the one on the screen. */
+  @Test
+  fun theGestureRunsTheHandlerOfTheScreenAsItIsDrawn() {
+    val model = show(page(1, go("h1", """, "key": "go"""")))
+    compose.runOnIdle { model.update(RenderPayload.parse(page(2, go("h7", """, "key": "go"""")))!!) }
+    pinch()
+    assertEquals(listOf("h7" to 2), sent)
+  }
+
+  @Test
+  fun aScreenThatFitsWithoutAPrimaryActionLeavesTheGestureAlone() {
+    show(page(1, """{"type": "button", "label": "Other", "onTap": "h1"}"""))
+    assertEquals(emptyList<String?>(), gestures.answering())
+  }
+
+  /** Without a primary action the gesture scrolls a longer screen, and nothing reaches the script. */
+  @Test
+  fun aLongScreenWithoutAPrimaryActionScrolls() {
+    show(page(1, (1..12).joinToString(",") { """{"type": "text", "value": "Line $it"}""" }))
+    compose.onNodeWithText("Line 1").assertIsDisplayed()
+    assertEquals(listOf<String?>(null), gestures.answering())
+    repeat(2) { pinch() }
+    assertFalse(isOnScreen("Line 1"))
+    assertTrue(sent.isEmpty())
+  }
+
+  /** Whether the middle of the node with [text] is on the screen. */
+  private fun isOnScreen(text: String): Boolean {
+    val node = compose.onAllNodesWithText(text).fetchSemanticsNodes().singleOrNull() ?: return false
+    val height = compose.onRoot().fetchSemanticsNode().size.height
+    return node.positionInRoot.y + node.size.height / 2f in 0f..height.toFloat()
+  }
+
+  /** The list scrolls until the button is on the screen; only then does the gesture press it. */
+  @Test
+  fun aButtonBelowTheScreenIsScrolledToBeforeItIsPressed() {
+    val rows = (1..8).joinToString(",") { """{"type": "text", "value": "Line $it"}""" }
+    show(page(1, rows + "," + go("h1")))
+    var scrolls = 0
+    while (sent.isEmpty() && scrolls < 10) {
+      val seen = isOnScreen("Go")
+      pinch()
+      assertEquals("pressed only while it is on the screen", seen, sent.isNotEmpty())
+      if (!seen) scrolls++
+    }
+    assertTrue("the first gesture scrolls", scrolls > 0)
+    assertEquals(listOf("h1" to 1), sent)
+  }
+
+  @Test
+  fun aDimmedScreenAndAnOpenSurfaceDoNotAnswer() {
+    val model = show(page(1, go("h1") + """, {"type": "picker", "key": "sport", "label": "Sport", "value": "run",
+      "options": [{"id": "run", "label": "Run"}, {"id": "row", "label": "Row"}], "onChange": "h2"}"""))
+    assertEquals(listOf("Go"), gestures.answering())
+    compose.runOnIdle { model.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+    compose.waitForIdle()
+    assertEquals(emptyList<String?>(), gestures.answering())
+    compose.runOnIdle { model.dimmed.value = null }
+    compose.waitForIdle()
+    assertEquals(listOf("Go"), gestures.answering())
+    compose.runOnIdle { model.openSurface(listOf("k:sport")) }
+    compose.waitForIdle()
+    assertEquals(emptyList<String?>(), gestures.answering())
+    compose.runOnIdle { model.closeSurface() }
+    compose.waitForIdle()
+    assertEquals(listOf("Go"), gestures.answering())
+  }
+
+  /** A back swipe held half way draws the screen below too, and only the one on top answers. */
+  @Test
+  fun theScreenBelowABackSwipeDoesNotAnswer() {
+    show(
+      page(1, """{"type": "text", "value": "Below"},""" + go("h1")),
+      page(2, """{"type": "text", "value": "Above"},""" + go("h2"), depth = 1),
+    )
+    compose.onRoot().performTouchInput {
+      down(Offset(2f, centerY))
+      repeat(8) { moveBy(Offset(width / 16f, 0f)) }
+    }
+    compose.waitForIdle()
+    compose.onNodeWithText("Below").assertExists()
+    // Not registered at all, whatever the library takes for the active screen.
+    assertEquals(1, gestures.labels().count { it == "Go" })
+    assertEquals(listOf("Go"), gestures.answering())
+    pinch()
+    assertEquals(listOf("h2" to 2), sent)
+  }
+}
+
+/**
+ * Stands in for the gesture manager of Compose for Wear OS: it keeps what is
+ * registered and runs the registrations of the highest priority whose screen
+ * is active, the rule of the library's own manager. The manager is internal to
+ * the library, so it is reached by reflection; a release that moves it fails
+ * here.
+ */
+private class GestureRecorder {
+  private class Registered(
+    val configuration: OneHandedGestureConfiguration,
+    val label: String?,
+    val run: suspend (Offset) -> Unit,
+    val isActive: () -> Boolean,
+  )
+
+  private val registered = mutableListOf<Registered>()
+  var scope: CoroutineScope? = null
+
+  @Suppress("UNCHECKED_CAST")
+  val provided: ProvidedValue<*> = run {
+    val library = "androidx.wear.compose.material3.onehandedgesture.OneHandedGestureManager"
+    val type = Class.forName(library)
+    val local = Class.forName(library + "Kt").getMethod("getLocalOneHandedGestureManager").invoke(null)
+      as ProvidableCompositionLocal<Any>
+    local provides Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+      when (method.name) {
+        "registerGesture" -> registered += Registered(
+          args[2] as OneHandedGestureConfiguration,
+          args[4] as String?,
+          args[6] as suspend (Offset) -> Unit,
+          args[7] as () -> Boolean,
+        )
+        "updateGesture" -> {
+          val at = registered.indexOfFirst { it.configuration == args[1] }
+          registered[at] = Registered(
+            args[2] as OneHandedGestureConfiguration,
+            args[4] as String?,
+            args[6] as suspend (Offset) -> Unit,
+            registered[at].isActive,
+          )
+        }
+        "unregisterGesture" -> registered.removeAll { it.configuration == args[1] }
+        "hashCode" -> return@newProxyInstance System.identityHashCode(self)
+        "equals" -> return@newProxyInstance self === args[0]
+      }
+      null
+    }
+  }
+
+  private fun next(): List<Registered> {
+    val active = registered.filter { it.isActive() && it.configuration.action == OneHandedGestureAction.Primary }
+    val clickable = active.filter { it.configuration.priority == OneHandedGesturePriority.Clickable }
+    return clickable.ifEmpty { active }
+  }
+
+  /** The labels of everything registered, also on a screen that is not active. */
+  fun labels(): List<String?> = registered.map { it.label }
+
+  /** The labels of what the next gesture runs; null for the list, which has none. */
+  fun answering(): List<String?> = next().map { it.label }
+
+  fun run() = next().forEach { scope!!.launch { it.run(Offset.Zero) } }
+}
+
 
 /**
  * The API level the tests run on. Robolectric downloads its Android runtime

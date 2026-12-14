@@ -129,9 +129,8 @@ describe('Wear OS stack mirroring', () => {
     expect(screen.match(/"__back"/g)).toHaveLength(2)
     // Every screen is drawn by one call, inside the stack.
     expect(screen.match(/RenderScreenList\(/g)).toHaveLength(2)
-    expect(screen).toContain(
-      'RenderScreenList(screen, model, list, tagged = !isBackground && open == null)',
-    )
+    expect(screen).toContain('val onTop = !isBackground && open == null')
+    expect(screen).toContain('RenderScreenList(screen, model, list, tagged = onTop)')
   })
 
   it('covers depth and the level cache in the parser tests', () => {

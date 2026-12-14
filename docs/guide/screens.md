@@ -152,14 +152,20 @@ defineApp({
 // expect: Button
 ```
 
-`primaryAction: true` makes a button the screen's primary action: Double Tap
-runs it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later),
-and the first multifunction button (`KEYCODE_STEM_1`) runs it on Wear OS
-watches that have one, unless a `press` listener of `@wearjs/plugin-buttons` is
-active. A screen has at most one; a second one fails the
-render. Choose the action people use most on that screen. Without a
-primary action, Double Tap scrolls the screen, so leave it off screens
-whose content people scroll through.
+`primaryAction: true` makes a button the screen's primary action, which runs
+without a touch:
+
+| Platform                                                                           | Runs the primary action                                                                              |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| watchOS 11 and later, on Apple Watch Series 9, Ultra 2 and later                   | Double Tap                                                                                           |
+| Wear OS, on a watch with multifunction buttons                                     | The first button (`KEYCODE_STEM_1`), unless a `press` listener of `@wearjs/plugin-buttons` is active |
+| Wear OS 7 and later, on a watch with one-handed gestures (Pixel Watch 3 and later) | The gesture for the main action, a double pinch on a Pixel Watch                                     |
+
+A screen has at most one; a second one fails the render. Choose the action
+people use most on that screen. While the button is off the screen, Double Tap
+and the one-handed gesture scroll until it is in view. Without a primary action they
+scroll the screen, so leave it off screens whose content people scroll
+through.
 
 `iconOnly: true` draws the glyph of `icon` without the label; the label
 stays the name VoiceOver and TalkBack read. It needs `icon`, and a renderer

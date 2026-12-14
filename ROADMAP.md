@@ -407,9 +407,11 @@ keeps alive. In this order:
    `primaryAction` on the button node, run by Double Tap on watchOS and by
    the first multifunction button on Wear OS, and `@wearjs/plugin-buttons`
    behind `capabilities.buttons`, which hands the multifunction buttons to
-   the script while it listens. Remaining: the Wear OS one-handed gesture
-   (its library needs compileSdk 37 and Android Gradle plugin 9.1), and a
-   run on a Wear OS watch. A first multifunction button press, injected on a
+   the script while it listens. The Wear OS one-handed gesture is wired to the
+   primary action through Compose for Wear OS, and JVM tests run what the
+   library would. Remaining: the gesture itself on a Wear OS 7 watch or
+   emulator, its on-screen hint, and a run of the buttons on a Wear OS
+   watch. A first multifunction button press, injected on a
    Wear OS emulator, reached a listener and otherwise ran the primary
    action; the emulator lists no buttons, so `getButtons` is unchecked.
 8. **speech and cues** — in place behind `capabilities.speech`: spoken
