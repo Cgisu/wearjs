@@ -21,7 +21,7 @@
     "hostFeatures": ["companionApp"]
   },
   "wearos": {
-    "$comment": "The phoneModule host feature is the phone application module, the other end of the wire format; on watchOS companionApp is the iPhone app that carries the watch app, and its module.",
+    "$comment": "The phoneModule host feature is the phone application module, the other end of the wire format; on watchOS companionApp is the iPhone app that carries the watch app, and its module. Both write the phone sides of native/ios/ and native/android/, which the CLI reads by name.",
     "plugin": "wearjs.shell.WearPhoneLinkPlugin",
     "sources": [
       { "from": "native/wearos/WearPhoneLinkPlugin.kt" },

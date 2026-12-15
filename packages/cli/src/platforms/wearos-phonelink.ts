@@ -5,9 +5,9 @@
  * phone application module that is the other end of the same wire format,
  * the pure codec both sides share and its JVM tests.
  *
- * The watch side, the codec and its tests are files of the plugin; the phone
- * module is the CLI's (the phoneModule host feature) and compiles the
- * plugin's codec in its own package.
+ * The watch side, the phone side, the codec and its tests are files of the
+ * plugin; the CLI (the phoneModule host feature) writes the phone module
+ * around them, with the plugin's codec in the module's own package.
  */
 
 import { readPluginFile, type ResolvedPlugin } from '../plugins/resolved'
@@ -75,7 +75,8 @@ export const wearPhoneLinkKt = (
   withKotlinPackage(readPluginFile(plugin, 'native/wearos/WearPhoneLink.kt'), packageName)
 
 /** The phone's capability declaration, so the watch can find it. */
-export const phoneWearXml = readNativeFile('wearos/phone/res/values/wear.xml')
+export const phoneWearXml = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/android/res/values/wear.xml')
 
 /** Resource shrinking ignores tools:keep in values files; a raw resource file keeps the array. */
 export const keepXml = (plugin: ResolvedPlugin): string =>
@@ -95,7 +96,8 @@ export const phoneManifestXml = (label: string): string =>
   })
 
 /** The phone side of the wire format, and the service that receives while the app is closed. */
-export const phoneWearPhoneLinkKt = (): string => readNativeFile('wearos/phone/WearPhoneLink.kt')
+export const phoneWearPhoneLinkKt = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/android/WearPhoneLink.kt')
 
 /** The sample screen of the phone app; app-owned, generated once. */
 export const phoneMainActivityKt = (): string => readNativeFile('wearos/phone/MainActivity.kt')

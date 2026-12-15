@@ -224,5 +224,3 @@ public final class WearPhoneLink: NSObject, WCSessionDelegate {
     DispatchQueue.main.async { self.onReachabilityChange?(reachable) }
   }
 }
-
-__WEAR_TOKEN_PHONE_LINK_CODEC__

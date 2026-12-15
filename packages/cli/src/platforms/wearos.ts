@@ -1133,14 +1133,14 @@ const phoneModuleFiles = (
       path: `${sourceDir}/WearPhoneLinkCodec.kt`,
       content: wearPhoneLinkCodecKt(plugin, PHONE_PACKAGE),
     },
-    { path: `${sourceDir}/WearPhoneLink.kt`, content: phoneWearPhoneLinkKt() },
+    { path: `${sourceDir}/WearPhoneLink.kt`, content: phoneWearPhoneLinkKt(plugin) },
     // The launcher screen is the app's own: generated once, never overwritten.
     { path: `${sourceDir}/MainActivity.kt`, content: phoneMainActivityKt(), scaffold: true },
     {
       path: `${testDir}/WearPhoneLinkCodecTest.kt`,
       content: wearPhoneLinkCodecTestKt(plugin, PHONE_PACKAGE),
     },
-    { path: `${resDir}/values/wear.xml`, content: phoneWearXml },
+    { path: `${resDir}/values/wear.xml`, content: phoneWearXml(plugin) },
     { path: `${resDir}/raw/keep.xml`, content: keepXml(plugin) },
     { path: `${resDir}/values/themes.xml`, content: phoneThemesXml },
     // The launcher icon is the watch app's.

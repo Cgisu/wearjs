@@ -16,7 +16,7 @@ installed.
 | `watchos/Native/` | the app-owned plugin file, written once | `Native/` |
 | `watchos/UITests/` | the UI tests: the renderer's own (`RenderShellUITests.swift`), and the starter app's interaction tests (`RenderInteractionUITests.swift`), app-owned and written once | `UITests/` |
 | `watchos/UnitTests/` | decoder, policy and interval tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift`, `WearPerf.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
-| `watchos/Companion/` | the iPhone side of the phone link and the sample iPhone app | `Companion/` |
+| `watchos/Companion/` | the sample iPhone app; the iPhone side of the phone link is the plugin's (`native/ios/` of `@wearjs/plugin-phone-link`) | `Companion/` |
 | `wearos/quickjs/` | the Kotlin side of the QuickJS engine (`WearEngine.kt`) and its JNI layer (`wear_jni.c`), which `scripts/build-wearos-engine.mjs` compiles into the prebuilt library of `assets/wearos-engine/`; the smoke test of the project's own script (`WearBundleSmokeTest.kt`) | `app/src/main/java/wearjs/shell/WearEngine.kt` and `app/src/androidTest/java/wearjs/shell/WearBundleSmokeTest.kt` (the C file is not written to a project) |
 | `wearos/main/` | activity, runtime, the Rhino engine wrapper (`WearEngine.kt`), bridge result types, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
@@ -25,7 +25,7 @@ installed.
 | `wearos/test/RenderTreeScreenshotTest.kt`, `wearos/screenshots/` | the renderer's screenshot tests and their reference images, a check of this repository (see below) | never written to a project |
 | `wearos/app/` | the app-owned plugin file, written once | `app/src/main/java/wearjs/app/` |
 | `wearos/res/` | theme, splash screen, launcher icon | `app/src/main/res/` |
-| `wearos/phone/` | the phone module of the phone link | `phone/src/main/` |
+| `wearos/phone/` | the manifest, the theme and the sample screen of the phone module of the phone link; its phone side is the plugin's (`native/android/` of `@wearjs/plugin-phone-link`) | `phone/src/main/` |
 | `shared/` | `bootstrap.js` and the developer-tools transport, both engines | `Resources/`, `app/src/main/assets/`, or embedded |
 
 ## Generated sources
@@ -85,7 +85,9 @@ names in its package.json (`"wearjs": { "plugin": "./wear-plugin.json" }`).
   `app/src/main/res/`), `permissions`, `features`, `queries`, `components`
   (services and receivers), `dependencies`;
 - `hostFeatures`: parts of the shell the CLI implements for one plugin
-  (`companionApp`, `phoneModule`, `googleServices`, `backupExclusion`).
+  (`companionApp`, `phoneModule`, `googleServices`, `backupExclusion`); the
+  phone link's two read the phone sides from the plugin's `native/ios/` and
+  `native/android/` by name.
 
 A plugin package outside the built-in table is read the same way, turned
 on under `plugins` in `wear.config.json`, and held to the rules of
