@@ -479,6 +479,8 @@ of the following hold.
   the store requirements current at release time. A release build of the
   example app has been accepted by each store's own validation: an upload
   to App Store Connect and to an internal testing track on Google Play.
+  In place: every step of the Wear OS emulator check passes on a Wear OS
+  5.1 (API 35) and a Wear OS 7.1 (API 37) emulator.
 - **Developer tools** — one inspector, built once and embedded in three
   hosts:
   - **Web** — served by `wear dev` next to a browser preview of the app

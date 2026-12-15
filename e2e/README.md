@@ -190,7 +190,8 @@ browser with a window (`--headless=new` only).
 `e2e/emulator/wearos.mjs` runs the Wear OS shell on an emulator that is
 already running: it makes scratch projects with `wear init`, builds and
 installs them with the CLI's own `wear add wearos` and `wear run wearos`, and
-drives them with adb. It is not part of `pnpm test:e2e`.
+drives them with adb. It is not part of `pnpm test:e2e`. Every step passes
+on a Wear OS 5.1 (API 35) and a Wear OS 7.1 (API 37) emulator image.
 
 ## Run
 
