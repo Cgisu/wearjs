@@ -427,7 +427,7 @@ if (!current.active) {
 }
 ```
 
-Status: with `capabilities.sessions` set to `true`, the watchOS shell runs an extended runtime session of the type `watchos.sessionType` names, and the Wear OS shell a foreground service with an ongoing activity.
+Status: with `capabilities.sessions` set to `true`, the watchOS shell runs an extended runtime session of the type `watchos.sessionType` names, and the Wear OS shell a foreground service whose notification is a Live Update on Wear OS 7 and later and an ongoing activity on earlier versions.
 
 Things the app should know:
 

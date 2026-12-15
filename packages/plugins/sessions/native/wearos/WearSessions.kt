@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
@@ -107,8 +108,10 @@ object WearSessionHost {
 
 /**
  * Keeps the process alive while a session runs: a foreground service of the
- * specialUse type with an ongoing notification and an ongoing activity
- * (developer.android.com/training/wearables/notifications/ongoing-activity).
+ * specialUse type with an ongoing notification that is a Live Update on
+ * Wear OS 7 and higher and an ongoing activity below that
+ * (developer.android.com/training/wearables/notifications/live-updates,
+ * developer.android.com/training/wearables/notifications/ongoing-activity).
  * The countdown's end is a handler on the main thread while the device is
  * awake and an inexact alarm (WearSessionAlarmReceiver) while it sleeps;
  * getState checks the end as well. specialUse has no
@@ -184,6 +187,45 @@ class WearSessionService : Service() {
       .setOnlyAlertOnce(true)
       .setCategory(if (state.isCountdown) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STOPWATCH)
       .setContentIntent(open)
+    // developer.android.com/training/wearables/notifications/live-updates: the
+    // watch takes the phone's Live Update API.
+    val promoted = Build.VERSION.SDK_INT >= WearSessionNotification.LIVE_UPDATE_SDK &&
+      NotificationManagerCompat.from(this).canPostPromotedNotifications()
+    if (WearSessionNotification.usesLiveUpdate(Build.VERSION.SDK_INT, promoted)) {
+      applyLiveUpdate(builder, WearSessionNotification.liveUpdate(state))
+    } else {
+      applyOngoingActivity(builder, state, open)
+    }
+    val notification: Notification = builder.build()
+    val type = if (Build.VERSION.SDK_INT >= 34) {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+    } else {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
+    }
+    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+  }
+
+  /**
+   * Wear OS 7 and higher: the notification requests promotion and counts with
+   * the chronometer; there is no OngoingActivity. The system draws the timer
+   * and sets Notification.FLAG_PROMOTED_ONGOING when it promotes the
+   * notification (developer.android.com/develop/ui/compose/notifications/live-update).
+   */
+  private fun applyLiveUpdate(builder: NotificationCompat.Builder, plan: WearSessionNotificationPlan) {
+    builder
+      .setContentTitle(plan.title)
+      .setOngoing(plan.ongoing)
+      .setRequestPromotedOngoing(plan.requestPromotedOngoing)
+      .setWhen(plan.whenMs)
+      .setShowWhen(true)
+      .setUsesChronometer(plan.usesChronometer)
+      .setChronometerCountDown(plan.chronometerCountDown)
+    // Set only when the plan carries one.
+    plan.shortCriticalText?.let { builder.setShortCriticalText(it) }
+  }
+
+  /** Wear OS 6 and lower, or promotion not allowed: the ongoing activity on the watch face and in Recents. */
+  private fun applyOngoingActivity(builder: NotificationCompat.Builder, state: WearSessionState, open: PendingIntent?) {
     try {
       val epoch = System.currentTimeMillis()
       val elapsed = SystemClock.elapsedRealtime()
@@ -202,13 +244,6 @@ class WearSessionService : Service() {
     } catch (e: Exception) {
       android.util.Log.w("wear", "the ongoing activity was not set: ${e.message}")
     }
-    val notification: Notification = builder.build()
-    val type = if (Build.VERSION.SDK_INT >= 34) {
-      ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-    } else {
-      ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
-    }
-    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
   }
 
   override fun onDestroy() {

@@ -165,7 +165,7 @@ export const BUILTIN_DESCRIPTORS = {
         {
           key: 'sessions',
           description:
-            'A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service with an ongoing activity on Wear OS.',
+            'A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service on Wear OS whose notification is a Live Update on Wear OS 7 and higher and an ongoing activity below that.',
         },
       ],
       config: [

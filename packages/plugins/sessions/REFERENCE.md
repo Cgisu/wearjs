@@ -6,9 +6,11 @@ The details of `@wearjs/plugin-sessions`. The signatures are in the
 A long-running task of the user — a timer, a breathing exercise —
 that keeps running with the wrist down: an
 [extended runtime session](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
-on watchOS and a foreground service with an
+on watchOS and a foreground service on Wear OS whose notification is a
+[Live Update](https://developer.android.com/training/wearables/notifications/live-updates)
+on Wear OS 7 and higher and an
 [ongoing activity](https://developer.android.com/training/wearables/notifications/ongoing-activity)
-on Wear OS. Workouts belong to `@wearjs/plugin-health`.
+below that. Workouts belong to `@wearjs/plugin-health`.
 
 ## Calls
 
@@ -53,9 +55,11 @@ suspended. `expiring` arrives about 15 seconds before `expiresAt`. watchOS
 shows no elapsed time of its own: the app draws it.
 
 **Wear OS.** A foreground service of the `specialUse` type keeps the process
-alive, with an ongoing notification and an ongoing activity whose status the
-system ticks on the watch face and in Recents (a stopwatch, or a timer to
-`endsAt`). `wearos.sessionDescription` is the special-use subtype text that
+alive, with an ongoing notification. On Wear OS 7 (API 37) and higher, when
+the app may post promoted notifications, the notification is a Live Update that
+counts with the chronometer; below that, or when promotion is
+not allowed, an ongoing activity whose status the system ticks on the watch face
+and in Recents carries it (a stopwatch, or a timer to `endsAt`). `wearos.sessionDescription` is the special-use subtype text that
 Google Play reviews; the Play Console also asks for a foreground-service
 declaration. From API 33 the notification is shown only with the
 notification permission (ask with `@wearjs/plugin-notifications`); the
@@ -95,20 +99,32 @@ Rejections: `Sessions.start failed: the app must be in front`,
   `system`; after `end()` or at `endsAt` → `ended`; `error` → `error` with the
   error's text.
 
-### Wear OS (foreground service and ongoing activity)
+### Wear OS (foreground service, Live Update and ongoing activity)
 
-- Manifest: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, the
+- Manifest: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`,
+  `POST_PROMOTED_NOTIFICATIONS` (a manifest permission, not a runtime one), the
   service with `foregroundServiceType="specialUse"` and the
   `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` property from `wearos.sessionDescription`
-  (required to generate the project with sessions on), and
-  `androidx.wear:wear-ongoing`.
+  (required to generate the project with sessions on). Libraries:
+  `androidx.core` 1.19.1 and `androidx.wear:wear-ongoing`.
 - `start` → the service started from the visible activity, a low-importance
-  channel, an ongoing notification (stopwatch or alarm category) and an
+  channel and an ongoing notification (stopwatch or alarm category) with the
+  title; the touch intent opens the app. At `endsAt` the service stops itself
+  (`ended`). While the watch sleeps the end comes from an inexact alarm and may
+  be later than `endsAt`; the timer shows the right time regardless.
+- Wear OS 7 (API 37) and higher with
+  `NotificationManagerCompat.canPostPromotedNotifications()` true: a Live Update
+  ([Live Updates on Wear OS](https://developer.android.com/training/wearables/notifications/live-updates)).
+  The notification requests promotion (`setRequestPromotedOngoing`) and counts
+  with the chronometer: elapsed time up from `startedAt`, a countdown down to
+  `endsAt`, without updates from the app. The system sets
+  `FLAG_PROMOTED_ONGOING` when it promotes the notification. There is no short
+  critical text and no ongoing activity.
+- Below API 37, or when the app may not post promoted notifications: an
   `OngoingActivity` with a static icon, the title and a `StopwatchPart` or a
-  `TimerPart` to `endsAt`; the touch intent opens the app. At `endsAt` the
-  service stops itself (`ended`). While the watch sleeps the end comes from an
-  inexact alarm and may be later than `endsAt`; the ongoing activity's timer
-  shows the right time regardless.
+  `TimerPart` to `endsAt`, as
+  [Wear OS 6 and lower](https://developer.android.com/training/wearables/always-on)
+  need it.
 
 ## Opt-in
 

@@ -16,6 +16,33 @@ const HEALTH_SERVICES = 'com.google.android.wearable.healthservices'
 
 const app = () => projects.probe.applicationId
 
+/** Wear OS 7 is Android 17, API level 37: the session is a Live Update from here on. */
+const LIVE_UPDATE_SDK = 37
+/**
+ * Whether the probe's session notification in `dumpsys notification
+ * --noredact` carries Notification.FLAG_PROMOTED_ONGOING, which the system
+ * sets on a promoted ongoing notification: undefined while there is no record
+ * of it, otherwise `{ promoted, flags }` with the flags as the dump prints them.
+ * The record is the text from the probe's `NotificationRecord(` to the next
+ * one, and it is the session's when it names the channel `wearjs_session`. On
+ * API 37 the dump prints the notification's flags as names
+ * (`flags=ONGOING_EVENT|…|PROMOTED_ONGOING`); the record's other `flags=`
+ * values are hexadecimal ones of other fields, such as the audio attributes'
+ * `flags=0x800(FLAG_MUTE_HAPTIC)`, and are not read.
+ */
+const sessionNotificationPromotion = dump => {
+  const records = dump.split(/(?=NotificationRecord\()/)
+  const record = records.find(
+    text => text.includes(`pkg=${app()}`) && /channel=wearjs_session\b/.test(text),
+  )
+  if (record === undefined) return undefined
+  const printed = [
+    ...new Set([...record.matchAll(/\bflags=([A-Z_]+(?:\|[A-Z_]+)*)(?![\w(])/g)].map(m => m[1])),
+  ]
+  const promoted = printed.some(value => value.split('|').includes('PROMOTED_ONGOING'))
+  return { promoted, flags: printed.join(' ') }
+}
+
 /**
  * The heart rate permission of the probe app on this device: the probe
  * targets API 36, so it holds READ_HEART_RATE on API 36 or higher and
@@ -656,10 +683,12 @@ export const PLUGIN_STEPS = [
     },
   },
   {
-    name: '13 sessions: foreground service, ongoing activity, ended',
+    name: '13 sessions: foreground service, live update or ongoing activity, ended',
     needs,
     run: async context => {
       const { device } = context
+      // A notification is shown (and promoted) only with the permission, which the notifications step grants as well.
+      device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`)
       await openProbe(context, 'session')
       await device.waitForText(/active false/, 'no session at first')
       const since = device.now()
@@ -680,20 +709,48 @@ export const PLUGIN_STEPS = [
       )
       const services = device.shell(`dumpsys activity services ${app()}`)
       const foreground = /isForeground=true[^\n]*ONGOING_EVENT/.test(services)
-      // The system's notification stream logs each post with whether it is an
-      // Ongoing Activity; dumpsys prints the extras only when they are unparcelled.
-      const ongoing = await context
-        .waitFor(
-          () =>
-            /localPackageName=com\.example\.wearprobe[^\n]*channelId=wearjs_session[^\n]*isOngoingActivityStyle=true/.test(
-              device.logcat(since, '*:D'),
-            ),
-          'the Ongoing Activity post in logcat',
-          { timeout: 10_000, interval: 1000 },
-        )
-        .catch(() => false)
-      if (!foreground || !ongoing)
-        throw new Error(`foreground ${foreground}, ongoing activity ${ongoing}`)
+      const sdk = Number(device.shell('getprop ro.build.version.sdk').trim())
+      let ongoingNote
+      if (sdk >= LIVE_UPDATE_SDK) {
+        // Wear OS 7 and higher: a Live Update replaces the Ongoing Activity
+        // (developer.android.com/training/wearables/always-on). The system
+        // sets FLAG_PROMOTED_ONGOING when it promotes the notification.
+        const promotion = await context
+          .waitFor(
+            () => {
+              const found = sessionNotificationPromotion(
+                device.shell('dumpsys notification --noredact'),
+              )
+              return found?.promoted ? found : undefined
+            },
+            'the session notification promoted (PROMOTED_ONGOING) in dumpsys notification',
+            { timeout: 10_000, interval: 1000 },
+          )
+          .catch(() => undefined)
+        if (!foreground || promotion === undefined) {
+          const seen = sessionNotificationPromotion(device.shell('dumpsys notification --noredact'))
+          throw new Error(
+            `foreground ${foreground}, session notification ${seen === undefined ? 'not found' : `flags ${seen.flags || 'none'}`} without PROMOTED_ONGOING`,
+          )
+        }
+        ongoingNote = `Live Update: session notification flags ${promotion.flags}`
+      } else {
+        // The system's notification stream logs each post with whether it is an
+        // Ongoing Activity; dumpsys prints the extras only when they are unparcelled.
+        const ongoing = await context
+          .waitFor(
+            () =>
+              /localPackageName=com\.example\.wearprobe[^\n]*channelId=wearjs_session[^\n]*isOngoingActivityStyle=true/.test(
+                device.logcat(since, '*:D'),
+              ),
+            'the Ongoing Activity post in logcat',
+            { timeout: 10_000, interval: 1000 },
+          )
+          .catch(() => false)
+        if (!foreground || !ongoing)
+          throw new Error(`foreground ${foreground}, ongoing activity ${ongoing}`)
+        ongoingNote = 'Ongoing Activity post in logcat'
+      }
       // endsAt is 20 s after the start: the countdown ends the session by itself.
       const ended = await device.waitForText(/ended:\w+/, 'the ended event', 40_000)
       await context.waitFor(
@@ -713,7 +770,7 @@ export const PLUGIN_STEPS = [
       return [
         `service: ${service[0].slice(0, 60)}`,
         'foreground with an ONGOING_EVENT notification',
-        'Ongoing Activity post in logcat',
+        ongoingNote,
         `countdown: ${ended[0]}`,
         `end(): ${endedByScript[0]}, service gone`,
         events[0].trim(),

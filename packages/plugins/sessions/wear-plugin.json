@@ -4,7 +4,7 @@
   "capabilities": [
     {
       "key": "sessions",
-      "description": "A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service with an ongoing activity on Wear OS."
+      "description": "A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service on Wear OS whose notification is a Live Update on Wear OS 7 and higher and an ongoing activity below that."
     }
   ],
   "config": [
@@ -47,7 +47,10 @@
       { "from": "native/wearos/WearSessionModel.kt" },
       { "from": "native/wearos/WearSessions.kt" }
     ],
-    "tests": [{ "from": "native/wearos/tests/WearSessionModelTest.kt" }],
+    "tests": [
+      { "from": "native/wearos/tests/WearSessionModelTest.kt" },
+      { "from": "native/wearos/tests/WearSessionNotificationTest.kt" }
+    ],
     "resources": [
       {
         "from": "native/wearos/res/drawable/wearjs_session.xml",
@@ -56,6 +59,10 @@
     ],
     "permissions": [
       { "name": "android.permission.POST_NOTIFICATIONS" },
+      {
+        "name": "android.permission.POST_PROMOTED_NOTIFICATIONS",
+        "comment": "Lets the session's notification be a Live Update on Wear OS 7 and higher; a manifest permission, not a runtime one (developer.android.com/develop/ui/compose/notifications/live-update)."
+      },
       { "name": "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" },
       { "name": "android.permission.FOREGROUND_SERVICE" }
     ],
@@ -81,6 +88,10 @@
       }
     ],
     "dependencies": [
+      {
+        "notation": "androidx.core:core:1.19.1",
+        "comment": "Sessions plugin: NotificationCompat.Builder.setRequestPromotedOngoing and NotificationManagerCompat.canPostPromotedNotifications for the Live Update on Wear OS 7 (androidx.core 1.17.0 and higher)."
+      },
       {
         "notation": "androidx.wear:wear-ongoing:1.1.0",
         "comment": "Sessions plugin: the ongoing activity of the session on the watch face and in Recents."

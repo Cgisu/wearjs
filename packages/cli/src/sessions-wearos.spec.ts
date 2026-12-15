@@ -45,8 +45,10 @@ describe('sessions capability off, Wear OS', () => {
     expect(manifest).not.toContain('SPECIAL_USE')
     expect(manifest).not.toContain('WearSessionService')
     expect(manifest).not.toContain('POST_NOTIFICATIONS')
+    expect(manifest).not.toContain('POST_PROMOTED_NOTIFICATIONS')
     expect(manifest).not.toContain('android.permission.FOREGROUND_SERVICE')
     expect(text(files, 'app/build.gradle')).not.toContain('wear-ongoing')
+    expect(text(files, 'app/build.gradle')).not.toContain("'androidx.core:core:")
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerSessionsPlugin')
     expect(runtime).not.toContain('sessionsSource')
@@ -77,6 +79,7 @@ describe('sessions capability on, Wear OS', () => {
     expect(count(manifest, 'android.permission.FOREGROUND_SERVICE"')).toBe(1)
     expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_SPECIAL_USE')
     expect(manifest).toContain('android.permission.POST_NOTIFICATIONS')
+    expect(count(manifest, 'android.permission.POST_PROMOTED_NOTIFICATIONS"')).toBe(1)
     expect(manifest).not.toContain('RECEIVE_BOOT_COMPLETED')
     expect(manifest).toContain('android:name="wearjs.shell.WearSessionService"')
     expect(manifest).toContain('android:foregroundServiceType="specialUse"')
@@ -115,6 +118,32 @@ describe('sessions capability on, Wear OS', () => {
   it('adds the ongoing activity library', () => {
     expect(text(files, 'app/build.gradle')).toContain(
       "implementation 'androidx.wear:wear-ongoing:1.1.0'",
+    )
+  })
+
+  it('adds androidx.core for the Live Update calls of Wear OS 7', () => {
+    expect(text(files, 'app/build.gradle')).toContain("implementation 'androidx.core:core:1.19.1'")
+  })
+
+  it('applies the Live Update plan on API 37 and the ongoing activity otherwise', () => {
+    const source = text(files, `${SRC}WearSessions.kt`)
+    expect(source).toContain('NotificationManagerCompat.from(this).canPostPromotedNotifications()')
+    expect(source).toContain(
+      'WearSessionNotification.usesLiveUpdate(Build.VERSION.SDK_INT, promoted)',
+    )
+    expect(source).toContain('.setRequestPromotedOngoing(plan.requestPromotedOngoing)')
+    expect(source).toContain('.setUsesChronometer(plan.usesChronometer)')
+    expect(source).toContain('.setChronometerCountDown(plan.chronometerCountDown)')
+    expect(source).toContain('.setWhen(plan.whenMs)')
+    expect(source).toContain('plan.shortCriticalText?.let')
+    // The Ongoing Activity is built in one function only, which the Live Update path does not call.
+    expect(count(source, 'OngoingActivity.Builder(')).toBe(1)
+    const live = source.slice(source.indexOf('private fun applyLiveUpdate'))
+    expect(live.slice(0, live.indexOf('private fun applyOngoingActivity'))).not.toContain(
+      'OngoingActivity',
+    )
+    expect(text(files, 'app/src/test/java/wearjs/shell/WearSessionNotificationTest.kt')).toContain(
+      'usesLiveUpdate(37, true)',
     )
   })
 

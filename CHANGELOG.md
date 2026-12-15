@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Android, where `send`, `transfer` and `updateContext` give the message as
   before.
 
+- On Wear OS 7 and later, the notification of a session is a Live Update
+  instead of an Ongoing Activity: it requests promotion and counts with the
+  chronometer (up from the start, or down to `endsAt`). A project with `capabilities.sessions` declares
+  `POST_PROMOTED_NOTIFICATIONS` and uses `androidx.core` 1.19.1. Below API 37,
+  or when the app may not post promoted notifications, the Ongoing Activity
+  stays.
 - `Notifications.registerForPush({ categories })` registers sets of buttons by
   name, and a push that names one in `wearjs.category` (and `aps.category` on
   APNs) shows its buttons; a chosen button reaches the `action` listener and

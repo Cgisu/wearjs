@@ -83,6 +83,60 @@ data class WearSessionState(val title: String, val startedAt: Long, val endsAt: 
   }
 }
 
+/**
+ * What the session's notification carries, as plain values the JVM tests can
+ * read; WearSessionService applies them to the builder. On Wear OS 7 and
+ * higher a Live Update takes the place of the Ongoing Activity
+ * (developer.android.com/training/wearables/always-on: "on Wear OS 7 and
+ * higher, you can use a Live Update in place of an Ongoing Activity. For
+ * backward compatibility, continue to support Ongoing Activity on devices
+ * that run Wear OS 6 or lower."). The API of a Live Update on the watch is
+ * the phone's (developer.android.com/training/wearables/notifications/live-updates).
+ */
+data class WearSessionNotificationPlan(
+  val title: String,
+  val ongoing: Boolean,
+  /** NotificationCompat.Builder#setRequestPromotedOngoing; the system decides whether to promote. */
+  val requestPromotedOngoing: Boolean,
+  /** The notification counts the time with the chronometer, without updates from the app. */
+  val usesChronometer: Boolean,
+  val chronometerCountDown: Boolean,
+  /** `when` in epoch milliseconds: the end of a countdown, the start of elapsed time. */
+  val whenMs: Long,
+  /** Null for a session: no short critical text is set. */
+  val shortCriticalText: String?,
+)
+
+object WearSessionNotification {
+  /** Wear OS 7 is Android 17, API level 37 (developer.android.com/training/wearables/versions/7/changes). */
+  const val LIVE_UPDATE_SDK = 37
+
+  /**
+   * True when the notification is a Live Update: API 37 or higher and the app
+   * may post promoted notifications (NotificationManagerCompat.canPostPromotedNotifications,
+   * developer.android.com/develop/ui/compose/notifications/live-update).
+   * False means the Ongoing Activity.
+   */
+  fun usesLiveUpdate(sdkInt: Int, canPostPromoted: Boolean): Boolean =
+    sdkInt >= LIVE_UPDATE_SDK && canPostPromoted
+
+  /**
+   * The Live Update of a session: ongoing with a title (required), not
+   * colorized and without a custom view, and the chronometer counting up from
+   * the start or down to the end, with no short critical text
+   * (developer.android.com/develop/ui/compose/notifications/live-update).
+   */
+  fun liveUpdate(state: WearSessionState): WearSessionNotificationPlan = WearSessionNotificationPlan(
+    title = state.title,
+    ongoing = true,
+    requestPromotedOngoing = true,
+    usesChronometer = true,
+    chronometerCountDown = state.isCountdown,
+    whenMs = state.endsAt ?: state.startedAt,
+    shortCriticalText = null,
+  )
+}
+
 /** The state file of the running session (files/wearjs/session.json); written when a session starts or changes, removed when it ends. */
 class WearSessionFile(private val file: File) {
 

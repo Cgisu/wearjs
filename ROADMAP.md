@@ -354,12 +354,13 @@ keeps alive. In this order:
    task of the user (a timer, a breathing exercise) stays alive with the
    wrist down: an extended runtime session on watchOS, whose type
    (self care, mindfulness, physical therapy) must fit the app's purpose
-   and limits it to 10 minutes or an hour, and a foreground service with an
-   Ongoing Activity on Wear OS, where the system shows the elapsed time or
-   the countdown without the script. Workouts stay in the health plugin.
+   and limits it to 10 minutes or an hour, and a foreground service on Wear OS, where the system shows the elapsed
+   time or the countdown without the script: a Live Update on Wear OS 7 and
+   higher, an Ongoing Activity below that. Workouts stay in the health plugin.
    The Wear OS side has run on an emulator: the foreground service with its
-   Ongoing Activity, the end of a countdown and `end`. Remaining: a run on a
-   Wear OS watch with the screen off, and a Live Update on Wear OS 7.
+   Ongoing Activity, the end of a countdown and `end`; on a Wear OS 7.1
+   emulator the session's notification was promoted (`PROMOTED_ONGOING`).
+   Remaining: a run on a Wear OS watch with the screen off.
 2. **notifications** — in place behind `capabilities.notifications`:
    permission, immediate, scheduled and repeating delivery (a time of the
    day, every day or on some weekdays), up to three actions, and priority

@@ -1,8 +1,8 @@
 # @wearjs/plugin-sessions
 
 Long-running tasks for [wear.js](https://github.com/cgisu/wearjs) that continue with the wrist
-down, such as a breathing exercise: an extended runtime session on watchOS and an ongoing activity
-on Wear OS.
+down, such as a breathing exercise: an extended runtime session on watchOS and, on Wear OS, a Live Update
+(Wear OS 7 and higher) or an ongoing activity.
 
 ## Install
 
