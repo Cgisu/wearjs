@@ -963,8 +963,13 @@ ${pluginDependencies(context)}  // Local JVM tests for the render-tree parser (n
   testImplementation 'org.json:json:20240303'
 
   // On-device interaction test (gradle connectedDebugAndroidTest): drives a
-  // real tap through Compose → bridge → the engine → JS and back.
-  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+  // real tap through Compose → bridge → the engine → JS and back. Espresso
+  // before 3.7.0 reaches InputManager.getInstance by reflection, which
+  // Android 17 no longer has; ui-test-junit4 brings an older one:
+  // developer.android.com/jetpack/androidx/releases/test
+  androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+  androidTestImplementation 'androidx.test:runner:1.7.0'
+  androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
   androidTestImplementation 'androidx.compose.ui:ui-test-junit4:${COMPOSE_UI_VERSION}'
   debugImplementation 'androidx.compose.ui:ui-test-manifest:${COMPOSE_UI_VERSION}'
 }

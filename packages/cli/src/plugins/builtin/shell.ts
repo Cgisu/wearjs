@@ -37,6 +37,8 @@ export const SHELL_ARTIFACTS = [
   'junit:junit',
   'org.json:json',
   'androidx.test.ext:junit',
+  'androidx.test:runner',
+  'androidx.test.espresso:espresso-core',
   'androidx.compose.ui:ui-test-junit4',
   'androidx.compose.ui:ui-test-manifest',
 ] as const
