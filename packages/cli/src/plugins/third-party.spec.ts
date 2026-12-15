@@ -18,7 +18,7 @@ const FIXTURE = path.join(
   'third-party-plugin',
 )
 
-type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+type Json = Record<string, any>
 
 /**
  * A copy of the fixture package, changed by `edit` (its descriptor and its

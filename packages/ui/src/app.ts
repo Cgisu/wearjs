@@ -1370,6 +1370,7 @@ export function defineApp<S extends object, R extends RoutesBase = DefaultRoutes
 /* Dev fallback host: logs payloads so `node app/app.js` runs anywhere. */
 const consoleHost = (): UiHost => ({
   render: payload => {
+    // eslint-disable-next-line no-console -- the payload is what this host shows
     console.log(JSON.stringify(payload, null, 2))
   },
   onAction: () => () => undefined,
