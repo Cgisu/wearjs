@@ -48,7 +48,7 @@
     "@wearjs/core": "workspace:^",
     "@wearjs/devtools": "workspace:^",
     "@wearjs/preview": "workspace:^",
-    "commander": "^12.1.0",
+    "commander": "^14.0.3",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   },

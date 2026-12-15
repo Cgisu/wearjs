@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screen, an open picker and the screen below a back swipe do not answer it.
   Other watches are unchanged.
 
+### Changed
+
+- A `wear` command stops with an error when it is given more arguments than it
+  takes, where it ignored them before: `wear doctor extra` reports
+  `error: too many arguments for 'doctor'. Expected 0 arguments but got 1.`
+  The CLI parses its command line with commander 14 (was 12).
+
 ## [0.2.0-alpha.2] - 2026-12-14
 
 ### Added
