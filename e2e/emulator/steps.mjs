@@ -58,8 +58,10 @@ const CORE_STEPS = [
       await device.tapText('Outdoor Run')
       const detail = await device.waitForText(/Workout \| .*run/i, 'the detail screen')
       device.key('KEYCODE_BACK')
-      // Home comes back scrolled where it was left: the rows, not the title, are in view.
-      await device.waitForText(/^(?!.*SELECTED).*Pool Swim/, 'the home screen after Back')
+      // Home comes back scrolled where it was left: the row that was tapped is
+      // in view, the title and the rows under it may not be (a lazy list
+      // leaves them out of the dump), so the next row is found by tapText.
+      await device.waitForText(/^(?!.*SELECTED).*Outdoor Run/, 'the home screen after Back')
       await device.tapText('Pool Swim')
       await device.waitForText(/swim/, 'the detail screen for the second row')
       device.swipeRight()
