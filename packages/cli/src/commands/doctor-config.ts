@@ -2,7 +2,14 @@ import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
 import { colors } from '../log'
-import { CONFIG_FILE, ConfigError, loadConfig, USAGE_PLACEHOLDERS, WearConfig } from '../config'
+import {
+  CONFIG_FILE,
+  ConfigError,
+  loadConfig,
+  phoneAppGenerated,
+  USAGE_PLACEHOLDERS,
+  WearConfig,
+} from '../config'
 import type { UsageDescriptionKey } from '../config'
 import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
@@ -429,7 +436,26 @@ export function reviewConfig(input: ReviewInput): Finding[] {
     }
   }
 
-  if (resolved.phoneLink && platforms.watchos) {
+  if (resolved.phoneLink && !phoneAppGenerated(config)) {
+    const ids = [
+      platforms.watchos
+        ? `on the iPhone the bundle id ${config.watchos?.bundleId ?? config.appId.toLowerCase()} with the watch app embedded`
+        : undefined,
+      platforms.wearos
+        ? `on Android the application id ${config.wearos?.applicationId ?? config.appId.toLowerCase()} and the signing key of the watch app`
+        : undefined,
+    ].filter(text => text !== undefined)
+    add(
+      'phone-link-external-phone-app',
+      'note',
+      'phoneLink.phoneApp is "external": wear.js writes no phone app, and the watch app pairs with your own.',
+      ids.length > 0
+        ? `Build the phone app with @wearjs/plugin-phone-link (its phone side) and give it ${ids.join(', and ')}.`
+        : 'Build the phone app with @wearjs/plugin-phone-link (its phone side); "wear doctor" names the ids it needs once a platform is added.',
+      ['phoneLink', 'phoneApp'],
+    )
+  }
+  if (resolved.phoneLink && platforms.watchos && phoneAppGenerated(config)) {
     add(
       'phone-link-companion',
       'note',

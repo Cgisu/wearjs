@@ -58,6 +58,7 @@ import {
 import {
   alwaysOnFor,
   ConfigError,
+  phoneAppGenerated,
   requireHealthUsageDescriptions,
   type WearConfig,
 } from '../config'
@@ -385,9 +386,12 @@ const projectYml = (ctx: PlatformContext): string => {
   }`
   // Phone link: the watch app declares the iPhone app that carries it and keeps
   // running without it, and the container becomes a real iPhone app (the
-  // sample companion) instead of an empty wrapper.
+  // sample companion) instead of an empty wrapper. With phoneLink.phoneApp
+  // "external" the iPhone app is the developer's own: the watch app keeps the
+  // keys and the container stays the empty wrapper.
   const phoneLink = hasWatchosFeature(context, 'companionApp')
-  const watchKind = phoneLink
+  const pairedWithPhone = phoneLink || context.capabilities.phoneLink === true
+  const watchKind = pairedWithPhone
     ? `        WKCompanionAppBundleIdentifier: ${bundleId}
         WKRunsIndependentlyOfCompanionApp: true
 `
@@ -867,7 +871,8 @@ export const watchosPlatform: PlatformDefinition = {
       )
       // With the phone link the iPhone app that carries the watch app is built
       // and installed too. A missing iPhone does not fail the watch run.
-      const phoneLink = resolveCapabilities(ctx.config, ctx.plugins).phoneLink
+      const phoneLink =
+        resolveCapabilities(ctx.config, ctx.plugins).phoneLink && phoneAppGenerated(ctx.config)
       const phone = phoneLink ? pickPhysicalPhone(parseDevicectlDevices(listed.stdout)) : undefined
       const phoneSteps: CommandSpec[] = phone
         ? [
@@ -1019,7 +1024,11 @@ export const watchosPlatform: PlatformDefinition = {
   releaseSummary: ctx => [
     `Exported to platforms/watchos/${RELEASE_DIR}/export`,
     ...(resolveCapabilities(ctx.config, ctx.plugins).phoneLink
-      ? ['The archive is the iPhone app that carries the watch app.']
+      ? phoneAppGenerated(ctx.config)
+        ? ['The archive is the iPhone app that carries the watch app.']
+        : [
+            'phoneLink.phoneApp is "external": the archive is the watch app in an empty container, which the App Store does not take for a watch app with a phone app. Archive your iPhone app with this watch app embedded instead.',
+          ]
       : []),
     'Upload it with Transporter, the Organizer in Xcode, or "xcrun altool --upload-app"; see https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds',
   ],

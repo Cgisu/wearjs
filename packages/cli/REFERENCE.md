@@ -204,6 +204,7 @@ Check platform toolchains and review the project configuration.
 | `links`        | object, see `links` below                        |           | Links that open the app at a screen: URLs of the form `<scheme>://open/<route>?<key>=<value>…` with a scheme of the app.                                                                                                           |
 | `display`      | object, see `display` below                      |           | The always-on display: while the wrist is down and the app stays in front, the screen dims and keeps showing the app.                                                                                                              |
 | `plugins`      | object of objects, see `plugins.<package>` below |           | Plugins from packages other than the built-in ones, by package name. A package listed in `dependencies` whose package.json names a `wear-plugin.json` is part of the generated projects only when its entry has `"enabled": true`. |
+| `phoneLink`    | object, see `phoneLink` below                    |           | The phone app of `capabilities.phoneLink`.                                                                                                                                                                                         |
 | `push`         | object, see `push` below                         |           | The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project.                                                                |
 
 ### `watchos`
@@ -274,6 +275,12 @@ Check platform toolchains and review the project configuration.
 | Key                         | Type              | Default | Description                                                                                                |
 | --------------------------- | ----------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
 | `plugins.<package>.enabled` | boolean, required |         | Whether the plugin is part of the generated projects: its native sources, permissions and project entries. |
+
+### `phoneLink`
+
+| Key                  | Type   | Default       | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | ------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `phoneLink.phoneApp` | string | `"generated"` | Who makes the phone app. `generated`: wear.js writes it, as the iPhone app that carries the watch app (Companion/ of the watchOS project) and the `phone` module of the Wear OS project. `external`: the phone app is your own, such as a Capacitor app with `@wearjs/plugin-phone-link`; wear.js writes no phone app and installs none, and the watch app keeps the keys that pair it with a phone app. On the iPhone that app has the bundle id `watchos.bundleId` and embeds the watch app; on Android it has the application id `wearos.applicationId` and the signing key of the watch app. |
 
 ### `push`
 

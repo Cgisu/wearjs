@@ -290,6 +290,47 @@ describe('phone link capability on, watchOS', () => {
   })
 })
 
+describe('phone link with an external phone app, watchOS', () => {
+  const external = { ...withLink, phoneLink: { phoneApp: 'external' } }
+  const files = generate(external)
+  const yml = text(files, 'project.yml')
+
+  it('keeps the keys that pair the watch app with the iPhone app', () => {
+    expect(yml).not.toContain('WKWatchOnly')
+    expect(yml).toContain('WKCompanionAppBundleIdentifier: com.example.a\n')
+    expect(yml).toContain('WKRunsIndependentlyOfCompanionApp: true')
+    expect(text(files, 'WearPlugins.swift')).toContain('WearPhoneLinkPlugin')
+    expect(find(files, 'Sources/WearPhoneLink.swift')).toBeDefined()
+  })
+
+  it('writes no iPhone app: no Companion files and an empty container', () => {
+    for (const file of PHONE_FILES.filter(f => f.startsWith('Companion/'))) {
+      expect(find(files, file)).toBeUndefined()
+    }
+    const container = containerOf(yml)
+    expect(container).toContain('type: application.watchapp2-container')
+    expect(container).not.toContain('Companion')
+  })
+
+  it('generates the same as the default with phoneApp "generated"', () => {
+    const generated = generate({ ...withLink, phoneLink: { phoneApp: 'generated' } })
+    expect(generated.map(f => [f.path, f.content.toString()])).toEqual(
+      generate(withLink).map(f => [f.path, f.content.toString()]),
+    )
+  })
+
+  it("says in the release summary that the store archive is the developer's iPhone app", () => {
+    const summary = getPlatformDefinition('watchos').releaseSummary!({
+      projectDir: '/p',
+      platformDir: '/p/platforms/watchos',
+      config: external as never,
+      plugins: workspacePlugins(),
+    })
+    expect(summary.join('\n')).toContain('phoneLink.phoneApp is "external"')
+    expect(summary.join('\n')).not.toContain('iPhone app that carries the watch app')
+  })
+})
+
 describe('real iPhone for the phone link', () => {
   const device = (over: Record<string, unknown>) => ({
     identifier: 'CORE-PHONE',
@@ -343,7 +384,7 @@ describe('wear run watchos --device with the phone link', () => {
   }
   const listing = (...devices: object[]) => JSON.stringify({ result: { devices } })
 
-  const plan = async (capabilities: object, stdout: string) => {
+  const plan = async (capabilities: object, stdout: string, extra: object = {}) => {
     const definition = getPlatformDefinition('watchos')
     return definition.runCommands(
       {
@@ -355,6 +396,7 @@ describe('wear run watchos --device with the phone link', () => {
           appName: 'My App',
           capabilities,
           watchos: { teamId: 'ABCDE12345' },
+          ...extra,
         } as never,
       },
       { capture: async () => ({ code: 0, stdout }) },
@@ -402,6 +444,14 @@ describe('wear run watchos --device with the phone link', () => {
     const notes = specs.flatMap(spec => (spec.note ? [spec.note] : []))
     expect(notes).toHaveLength(1)
     expect(notes[0]).toContain('Connect the iPhone')
+  })
+
+  it('installs no iPhone app when the phone app is external', async () => {
+    const specs = await plan({ phoneLink: true }, listing(watch, phone), {
+      phoneLink: { phoneApp: 'external' },
+    })
+    expect(specs.map(spec => spec.command)).toEqual(['xcodegen', 'xcodebuild', 'xcrun', 'xcrun'])
+    expect(specs.some(spec => spec.note)).toBe(false)
   })
 
   it('does not look for an iPhone with the capability off', async () => {

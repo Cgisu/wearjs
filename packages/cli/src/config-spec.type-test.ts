@@ -102,6 +102,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
   network: { allow: ['api.example.com'] },
   links: { schemes: ['myapp'] },
   display: { alwaysOn: true },
+  phoneLink: { phoneApp: 'external' },
   push: {
     apnsKeyId: 'ABC123DEFG',
     apnsKeyPath: '~/.wearjs/AuthKey_ABC123DEFG.p8',

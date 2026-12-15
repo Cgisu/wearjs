@@ -530,6 +530,27 @@ describe('phoneLink capability on, Wear OS phone module', () => {
   })
 })
 
+describe('phoneLink with an external phone app, Wear OS', () => {
+  const files = generate({ ...withPhone, phoneLink: { phoneApp: 'external' } })
+
+  it('keeps the watch side and writes no phone module', () => {
+    expect(find(files, `${WATCH_SRC}WearPhoneLink.kt`)).toBeDefined()
+    expect(find(files, `${WATCH_SRC}WearPhoneLinkCodec.kt`)).toBeDefined()
+    expect(files.filter(f => f.path.startsWith('phone/'))).toEqual([])
+    expect(text(files, 'settings.gradle')).not.toContain("include ':phone'")
+  })
+
+  it('names only the watch bundle in the release summary', () => {
+    const summary = getPlatformDefinition('wearos').releaseSummary!({
+      projectDir: '/p',
+      platformDir: '/p/platforms/wearos',
+      config: { ...withPhone, phoneLink: { phoneApp: 'external' } } as never,
+      plugins: workspacePlugins(),
+    })
+    expect(summary.join('\n')).not.toContain('phone app bundle')
+  })
+})
+
 describe('phoneLink run plan on Wear OS', () => {
   const adb = (...rows: string[]): string => ['List of devices attached', ...rows, ''].join('\n')
   const WATCH = 'adb-WATCH._adb-tls-connect._tcp device product:gw model:SM_R960 transport_id:2'
@@ -561,12 +582,12 @@ describe('phoneLink run plan on Wear OS', () => {
     }
   }
 
-  const makeProject = (flag: boolean): string => {
+  const makeProject = (flag: boolean, extra: object = {}): string => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-phonelink-run-'))
     initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
     fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
     installWorkspacePlugins(dir)
-    if (flag) writeConfig(dir, { ...loadConfig(dir), capabilities: { phoneLink: true } })
+    if (flag) writeConfig(dir, { ...loadConfig(dir), capabilities: { phoneLink: true }, ...extra })
     addPlatform(dir, 'wearos')
     return dir
   }
@@ -645,6 +666,24 @@ describe('phoneLink run plan on Wear OS', () => {
       expect(notes).toEqual([NO_PHONE_NOTE])
       expect(NO_PHONE_NOTE).toContain('no Android phone is connected')
       expect(NO_PHONE_NOTE).toContain('phone/build/outputs/apk/debug/phone-debug.apk')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('installs no phone app and asks no device whether it is a phone with an external phone app', async () => {
+    const dir = makeProject(true, { phoneLink: { phoneApp: 'external' } })
+    try {
+      const queries: string[][] = []
+      const { calls, deps } = makeDeps(adb(EMULATOR), characteristics)
+      const capture = deps.capture
+      deps.capture = async (command, args) => {
+        queries.push(args)
+        return capture(command, args)
+      }
+      await runPlatform(dir, 'wearos', deps)
+      expect(queries).toEqual([['devices', '-l']])
+      expect(calls.map(c => c.args[0])).toEqual(['wrapper', 'assembleDebug', '-s', '-s'])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

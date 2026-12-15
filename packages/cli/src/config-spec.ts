@@ -298,6 +298,20 @@ export const CONFIG_SPEC = {
       },
     },
   },
+  phoneLink: {
+    type: 'object',
+    description: 'The phone app of `capabilities.phoneLink`.',
+    fields: {
+      phoneApp: {
+        type: 'string',
+        enum: ['generated', 'external'],
+        default: 'generated',
+        description:
+          'Who makes the phone app. `generated`: wear.js writes it, as the iPhone app that carries the watch app (Companion/ of the watchOS project) and the `phone` module of the Wear OS project. `external`: the phone app is your own, such as a Capacitor app with `@wearjs/plugin-phone-link`; wear.js writes no phone app and installs none, and the watch app keeps the keys that pair it with a phone app. On the iPhone that app has the bundle id `watchos.bundleId` and embeds the watch app; on Android it has the application id `wearos.applicationId` and the signing key of the watch app.',
+        example: 'external',
+      },
+    },
+  },
   push: {
     type: 'object',
     description:

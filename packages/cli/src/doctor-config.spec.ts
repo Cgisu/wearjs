@@ -236,6 +236,36 @@ describe('reviewConfig', () => {
       ).toEqual([])
     })
 
+    it('names the ids an external phone app needs, and drops the companion note', () => {
+      const findings = review({
+        config: { capabilities: { phoneLink: true }, phoneLink: { phoneApp: 'external' } },
+        dependencies: ['@wearjs/plugin-phone-link'],
+        platforms: { watchos: true, wearos: true },
+      })
+      expect(ids(findings)).not.toContain('phone-link-companion')
+      const external = find(findings, 'phone-link-external-phone-app')
+      expect(external).toMatchObject({ level: 'note', path: ['phoneLink', 'phoneApp'] })
+      expect(external.fix).toContain(
+        `bundle id ${COMPLETE.appId.toLowerCase()} with the watch app embedded`,
+      )
+      expect(external.fix).toContain(
+        `application id ${COMPLETE.appId.toLowerCase()} and the signing key`,
+      )
+      const wearosOnly = review({
+        config: { capabilities: { phoneLink: true }, phoneLink: { phoneApp: 'external' } },
+        dependencies: ['@wearjs/plugin-phone-link'],
+        platforms: { watchos: false, wearos: true },
+      })
+      expect(find(wearosOnly, 'phone-link-external-phone-app').fix).not.toContain('iPhone')
+      const noPlatform = review({
+        config: { capabilities: { phoneLink: true }, phoneLink: { phoneApp: 'external' } },
+        dependencies: ['@wearjs/plugin-phone-link'],
+      })
+      expect(find(noPlatform, 'phone-link-external-phone-app').fix).toContain(
+        'names the ids it needs once a platform is added',
+      )
+    })
+
     it('notes the App ID capability for Sign in with Apple, and the key without the capability', () => {
       const on = {
         capabilities: { signIn: true },

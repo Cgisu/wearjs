@@ -15,7 +15,14 @@ import {
 } from './config-spec'
 import type { FieldSpec } from './config-spec'
 import { FULL_CONFIG } from './config-spec.type-test'
-import { alwaysOnFor, configWarnings, loadConfig, validateConfig, writeConfig } from './config'
+import {
+  alwaysOnFor,
+  configWarnings,
+  loadConfig,
+  phoneAppGenerated,
+  validateConfig,
+  writeConfig,
+} from './config'
 import { wearosEngine } from './engine-facts'
 import { linkSchemeProblem, linkSchemes } from './links'
 import { normalizeAllowList } from './network-policy'
@@ -304,6 +311,14 @@ describe('config spec defaults', () => {
     },
     'network.allow': () => {
       expect(normalizeAllowList(undefined)).toEqual(def('network.allow'))
+    },
+    'phoneLink.phoneApp': () => {
+      expect(phoneAppGenerated(validateConfig(MINIMAL))).toBe(
+        def('phoneLink.phoneApp') === 'generated',
+      )
+      expect(() => validateConfig({ ...MINIMAL, phoneLink: { phoneApp: 'mine' } })).toThrow(
+        'phoneLink.phoneApp "mine" must be one of generated, external',
+      )
     },
     'links.schemes': () => {
       expect(linkSchemes(validateConfig(MINIMAL))).toEqual(def('links.schemes'))

@@ -112,6 +112,17 @@ export interface WearConfig {
      */
     alwaysOn?: boolean
   }
+  /** The phone app of `capabilities.phoneLink`. */
+  phoneLink?: {
+    /**
+     * `generated` (default): wear.js writes the phone app, the iPhone app
+     * that carries the watch app and the Android `phone` module. `external`:
+     * the phone app is the developer's own (a Capacitor app with
+     * `@wearjs/plugin-phone-link`, for one); wear.js writes no phone app and
+     * the watch app keeps the keys that pair it with one.
+     */
+    phoneApp?: 'generated' | 'external'
+  }
   /**
    * The APNs signing key `wear push` uses. Only its id and where the file is:
    * the key itself never belongs in the project.
@@ -123,6 +134,13 @@ export interface WearConfig {
     fcmServiceAccountPath?: string
   }
 }
+
+/**
+ * Whether wear.js writes the phone app of the phone link: true unless
+ * `phoneLink.phoneApp` is `external`.
+ */
+export const phoneAppGenerated = (config: Pick<WearConfig, 'phoneLink'>): boolean =>
+  config.phoneLink?.phoneApp !== 'external'
 
 /** One entry of `plugins`: whether the package is on, and its settings. */
 export interface PluginSettings {
@@ -328,7 +346,15 @@ export function validateConfig(raw: unknown, options: ValidateOptions = {}): Wea
       'icon',
     ])
   }
-  for (const section of ['watchos', 'wearos', 'network', 'links', 'display', 'push'] as const) {
+  for (const section of [
+    'watchos',
+    'wearos',
+    'network',
+    'links',
+    'display',
+    'phoneLink',
+    'push',
+  ] as const) {
     const value = config[section] as unknown
     if (
       value !== undefined &&
@@ -510,6 +536,14 @@ export function validateConfig(raw: unknown, options: ValidateOptions = {}): Wea
     throw new ConfigError(
       `wearos.engine "${String(engine)}" must be one of ${engines.join(', ')}`,
       ['wearos', 'engine'],
+    )
+  }
+  const phoneApp = config.phoneLink?.phoneApp as unknown
+  const phoneApps = CONFIG_SPEC.phoneLink.fields.phoneApp.enum as readonly string[]
+  if (phoneApp !== undefined && (typeof phoneApp !== 'string' || !phoneApps.includes(phoneApp))) {
+    throw new ConfigError(
+      `phoneLink.phoneApp "${String(phoneApp)}" must be one of ${phoneApps.join(', ')}`,
+      ['phoneLink', 'phoneApp'],
     )
   }
   const sessionType = config.watchos?.sessionType as unknown

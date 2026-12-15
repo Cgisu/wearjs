@@ -1,4 +1,4 @@
-import { ConfigError, type WearConfig } from '../config'
+import { ConfigError, phoneAppGenerated, type WearConfig } from '../config'
 import type { ShellCapabilities } from '../platforms/capabilities'
 import type { ConfigRef, HostFeatureRequest, WearPluginDescriptor, When } from './descriptor'
 import { LIST_ORDER, type ListName } from './order'
@@ -162,13 +162,31 @@ export const hostFeatureRequests = <F extends string>(
     }),
   )
 
+/** The host features that are a phone app, which `phoneLink.phoneApp: "external"` leaves to the developer. */
+const PHONE_APP_FEATURES: readonly string[] = ['companionApp', 'phoneModule']
+
+/** The requests without the phone app when the project's phone app is its own. */
+const withoutExternalPhoneApp = <R extends { feature: string }>(
+  context: WhenContext,
+  requests: R[],
+): R[] =>
+  phoneAppGenerated(context.config)
+    ? requests
+    : requests.filter(request => !PHONE_APP_FEATURES.includes(request.feature))
+
 /** The watchOS host features the enabled plugins ask for. */
 export const watchosHostFeatures = (context: WhenContext) =>
-  hostFeatureRequests(context, descriptor => descriptor.watchos?.hostFeatures)
+  withoutExternalPhoneApp(
+    context,
+    hostFeatureRequests(context, descriptor => descriptor.watchos?.hostFeatures),
+  )
 
 /** The Wear OS host features the enabled plugins ask for. */
 export const wearosHostFeatures = (context: WhenContext) =>
-  hostFeatureRequests(context, descriptor => descriptor.wearos?.hostFeatures)
+  withoutExternalPhoneApp(
+    context,
+    hostFeatureRequests(context, descriptor => descriptor.wearos?.hostFeatures),
+  )
 
 /** Whether a watchOS host feature is on. */
 export const hasWatchosFeature = (context: WhenContext, feature: 'companionApp'): boolean =>
