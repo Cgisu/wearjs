@@ -6,6 +6,7 @@ export {
   UnimplementedError,
   WEAR_ERROR_CODES,
   WearError,
+  answeredError,
   invalidArgument,
   isBridgeErrorCode,
   isWearErrorCode,

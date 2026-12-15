@@ -6,13 +6,25 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`beginReads`](#beginreads), [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`endReads`](#endreads), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`listenDevOpen`](#listendevopen), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevOpen`](#resetdevopen), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`stateSlot`](#stateslot), [`submitDevOpen`](#submitdevopen), [`takeDevOpen`](#takedevopen), [`trackRead`](#trackread), [`untracked`](#untracked), [`utf8Length`](#utf8length)
+- Functions: [`answeredError`](#answerederror), [`beginReads`](#beginreads), [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`endReads`](#endreads), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`listenDevOpen`](#listendevopen), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevOpen`](#resetdevopen), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`stateSlot`](#stateslot), [`submitDevOpen`](#submitdevopen), [`takeDevOpen`](#takedevopen), [`trackRead`](#trackread), [`untracked`](#untracked), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
 - Interfaces: [`AnsweredCall`](#answeredcall), [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`NamedSource`](#namedsource), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`RenderRead`](#renderread), [`SourceChange`](#sourcechange), [`WearErrorSource`](#wearerrorsource), [`WearStateSlot`](#wearstateslot)
 - Types: [`BridgeErrorCode`](#bridgeerrorcode), [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`FailureSite`](#failuresite), [`NativeResponseHandler`](#nativeresponsehandler), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`ShellPlatform`](#shellplatform), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
+
+### `answeredError`
+
+```ts
+function answeredError(message: string, code: unknown, source?: WearErrorSource): WearError
+```
+
+The [`WearError`](#wearerror) of a failure that a native side answered outside the
+wear.js bridge, such as the plugin bridge of a phone app: its message, its
+code when that is one of [`BRIDGE_ERROR_CODES`](#bridge_error_codes) and `NATIVE_ERROR`
+otherwise, and `source`, which defaults to the `Plugin.method` the message
+starts with.
 
 ### `beginReads`
 

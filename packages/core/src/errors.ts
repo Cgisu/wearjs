@@ -138,3 +138,18 @@ export function sourceOfMessage(message: string): WearErrorSource {
 export function invalidArgument(message: string, source?: WearErrorSource): never {
   throw new WearError(message, 'INVALID_ARGUMENT', source ?? sourceOfMessage(message))
 }
+
+/**
+ * The {@link WearError} of a failure that a native side answered outside the
+ * wear.js bridge, such as the plugin bridge of a phone app: its message, its
+ * code when that is one of {@link BRIDGE_ERROR_CODES} and `NATIVE_ERROR`
+ * otherwise, and `source`, which defaults to the `Plugin.method` the message
+ * starts with.
+ */
+export function answeredError(message: string, code: unknown, source?: WearErrorSource): WearError {
+  return new WearError(
+    message,
+    isBridgeErrorCode(code) ? code : 'NATIVE_ERROR',
+    source ?? sourceOfMessage(message),
+  )
+}

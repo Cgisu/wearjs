@@ -5,6 +5,7 @@ import {
   UnimplementedError,
   WEAR_ERROR_CODES,
   WearError,
+  answeredError,
   invalidArgument,
   isBridgeErrorCode,
   isWearErrorCode,
@@ -36,6 +37,30 @@ describe('WearError', () => {
     expect(isWearErrorCode('DISABLED')).toBe(true)
     expect(isWearErrorCode('UNIMPLEMENTED')).toBe(false)
     expect(isWearErrorCode(undefined)).toBe(false)
+  })
+})
+
+describe('answeredError', () => {
+  it('keeps a bridge code and names the call the message starts with', () => {
+    const error = answeredError('PhoneLink.send failed: the watch is not reachable', 'UNAVAILABLE')
+    expect(error).toBeInstanceOf(WearError)
+    expect(error).toMatchObject({
+      message: 'PhoneLink.send failed: the watch is not reachable',
+      code: 'UNAVAILABLE',
+      plugin: 'PhoneLink',
+      method: 'send',
+    })
+  })
+
+  it('gives NATIVE_ERROR for a code that is not a bridge code, and takes a source', () => {
+    expect(answeredError('lost', 'UNIMPLEMENTED')).toMatchObject({ code: 'NATIVE_ERROR' })
+    expect(answeredError('lost', undefined)).toMatchObject({ code: 'NATIVE_ERROR' })
+    expect(answeredError('lost', 'INVALID_RESPONSE')).toMatchObject({ code: 'NATIVE_ERROR' })
+    expect(answeredError('lost', 'TIMEOUT', { plugin: 'X', method: 'y' })).toMatchObject({
+      code: 'TIMEOUT',
+      plugin: 'X',
+      method: 'y',
+    })
   })
 })
 
