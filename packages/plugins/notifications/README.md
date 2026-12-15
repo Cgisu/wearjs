@@ -56,7 +56,8 @@ if (display === 'granted') {
 - At most 64 notifications can be pending. A repeat counts once for each of its weekdays.
 - On Wear OS, a scheduled notification can appear later than `at`: the system may delay it to save
   battery.
-- Push needs `capabilities.push`, and on Wear OS also `wearos.googleServicesFile`.
+- Push needs `capabilities.push`, and on Wear OS also `wearos.googleServicesFile`. A pushed
+  notification shows the buttons of a category registered with `registerForPush({ categories })`.
 
 [REFERENCE.md](REFERENCE.md) covers every field, opening the app at a screen, push payloads and
 the native behavior on each platform.

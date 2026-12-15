@@ -295,6 +295,8 @@ const CAROUSEL = 'com.apple.Carousel'
 const NOTIFY_SCREEN = [208, 248]
 const ALERT_ALLOW = [104, 182]
 const NOTIFICATION_CARD = [104, 80]
+// The first button of a pushed notification shown in full, under its content.
+const PUSH_SHARE = [104, 143]
 
 OPEN_STEPS.push({
   name: '27 notifications with open: a delivered notification tapped after the app ended opens its screen',
@@ -312,20 +314,27 @@ OPEN_STEPS.push({
     await openProbe(context, 'notify', /Schedule open/)
     await agent.tapText('Allow')
     // The permission alert: the crown scrolls it to its end, where Allow is
-    // the last of its two buttons. A touch that is not on Allow denies.
+    // the last of its two buttons. A touch on Don't Allow denies; one on the
+    // text does nothing. The alert can come up after the first turns, which
+    // then leave it at its top, so the turns and the touch are repeated until
+    // the app has the answer.
     await sleep(2500)
-    await agent.gesture('crown', 'up', 3)
-    await sleep(1000)
-    await agent.gesture('crown', 'up', 3)
-    await sleep(1500)
-    await agent.target(CAROUSEL)
-    await agent.tapAt(...ALERT_ALLOW)
-    await agent.target(bundleId)
-    const permission = await agent.waitForText(
-      /permission \w+/,
-      'the answer to the permission alert',
-      10_000,
-    )
+    let permission
+    for (let round = 0; round < 3 && !permission; round++) {
+      await agent.crown(3)
+      await sleep(1000)
+      await agent.crown(3)
+      await sleep(1500)
+      await agent.target(CAROUSEL)
+      await agent.tapAt(...ALERT_ALLOW)
+      await agent.target(bundleId)
+      permission = await agent
+        .waitForText(/permission \w+/, 'the answer to the permission alert', 5000)
+        .catch(() => undefined)
+    }
+    if (!permission) {
+      throw new Error(`no answer to the permission alert${await agent.shoot('27-permission-wait')}`)
+    }
     if (permission[0] !== 'permission granted') {
       throw new Error(`${permission[0]}${await agent.shoot('27-permission')}`)
     }
@@ -417,6 +426,59 @@ OPEN_STEPS.push({
   },
 })
 
+// A push as APNs delivers it, naming the category the probe registers.
+const PUSH_WITH_BUTTONS = {
+  aps: { alert: { title: 'Probe push', body: 'Pushed with buttons' }, category: 'probe' },
+  wearjs: JSON.stringify({
+    id: 'probepush',
+    priority: 'default',
+    data: { n: 9 },
+    category: 'probe',
+  }),
+}
+
+OPEN_STEPS.push({
+  name: '33 push buttons: a simulated push shows the buttons of the category the app registered, and one opens its screen',
+  needs: [PROBE, OPEN_STEPS.find(step => step.name.startsWith('27 ')).name],
+  run: async context => {
+    const { agent, sim } = context
+    const bundleId = bundleOf(projects.probe)
+    await startApp(context, projects.probe)
+    await openProbe(context, 'notify', /Schedule open/)
+    await agent.tapText('Push buttons')
+    const sent = await agent.readAtTop(/push [\w ]+/, 'the categories sent')
+    if (!/push (categories sent|apns)/.test(sent[0])) throw new Error(sent[0])
+    await sleep(2000)
+    await agent.home()
+    sim.terminate(bundleId)
+    await sim.waitForExit(bundleId)
+    sim.push(bundleId, PUSH_WITH_BUTTONS)
+    // The notification shows in full, with the buttons of its category under
+    // the content.
+    await sleep(8000)
+    await agent.target(CAROUSEL)
+    await agent.tapAt(...PUSH_SHARE)
+    await agent.target(bundleId)
+    const opened = await agent
+      .waitForText(
+        /opened pushshare launch notification (before|after) heard [1-9]/,
+        'the screen of the Share button',
+        10_000,
+      )
+      .catch(async error => {
+        throw new Error(`${error.message}${await agent.shoot('33-share')}`)
+      })
+    // A cold start: the stack is home and the button's screen.
+    const below = await agent.backUntil(
+      /probe \w+|(^| \| )notify( \| |$)/,
+      'the screen below the opened one',
+    )
+    if (!/probe \w+/.test(below[0]))
+      throw new Error('Back led to the restored notify screen, not to home')
+    return [sent[0].trim(), opened[0].replace(/ up .*$/, ''), 'Back leads to home']
+  },
+})
+
 export const STEPS = [...CORE_STEPS, ...OPEN_STEPS, ...LATE_STEPS]
 
 export const NOT_COVERED = [
@@ -424,7 +486,10 @@ export const NOT_COVERED = [
     'Health (HealthKit workout, heart rate, steps)',
     'the simulator has no heart-rate or motion sensors and no Health permission sheet to answer',
   ],
-  ['push (APNs)', 'needs a signed app with a push entitlement and a token from a real device'],
+  [
+    'push (APNs)',
+    'a push sent through APNs needs a signing key and a device token; step 33 delivers one with simctl push',
+  ],
   ['phone-link', 'needs a paired iPhone simulator with the companion app'],
   [
     'Digital Crown and Double Tap hardware',

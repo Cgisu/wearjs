@@ -274,6 +274,29 @@ const app = defineApp({
           WButton({ label: 'Repeat', onTap: () => show(repeats()) }),
           WButton({ label: 'Pending', onTap: () => show(pending()) }),
           WButton({ label: 'Places', onTap: () => show(places()) }),
+          // Step 33: the buttons a push names. The categories are set before
+          // the token is asked for, so a push can show them without a token.
+          WButton({
+            label: 'Push buttons',
+            onTap: () => {
+              Notifications.registerForPush({
+                categories: {
+                  probe: [
+                    {
+                      id: 'share',
+                      title: 'Share',
+                      open: { route: 'opened', params: { tag: 'pushshare' } },
+                    },
+                    { id: 'later', title: 'Later' },
+                  ],
+                },
+              }).then(
+                result => set({ out: `push ${result.platform}` }),
+                error => set({ out: `push ${error.code || error}` }),
+              )
+              set({ out: 'push categories sent' })
+            },
+          }),
           WButton({
             label: 'Cancel repeats',
             onTap: () =>

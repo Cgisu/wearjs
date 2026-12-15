@@ -2,6 +2,6 @@
   "appId": "com.example.simprobe",
   "appName": "Sim Probe",
   "appDir": "app",
-  "capabilities": { "notifications": true },
+  "capabilities": { "notifications": true, "push": true },
   "network": { "allow": ["connectivitycheck.gstatic.com"] }
 }

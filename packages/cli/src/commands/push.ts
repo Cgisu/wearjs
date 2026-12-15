@@ -23,6 +23,7 @@ export interface PushOptions {
   data?: string
   priority?: string
   id?: string
+  category?: string
   token?: string
   production?: boolean
   project?: string
@@ -115,6 +116,8 @@ export interface PushPayloadInput {
   id: string
   priority: PushPriority
   data?: Record<string, unknown>
+  /** A push category the app registered with `registerForPush`: its buttons show. */
+  category?: string
 }
 
 /** The notification JSON APNs delivers; the "wearjs" key carries what the app reads back. */
@@ -125,9 +128,16 @@ export function buildPayload(input: PushPayloadInput): string {
   }
   if (input.priority !== 'low') aps.sound = 'default'
   aps['interruption-level'] = LEVELS[input.priority]
+  // aps.category names the category for the system; the shell reads wearjs.category.
+  if (input.category !== undefined) aps.category = input.category
   const payload = JSON.stringify({
     aps,
-    wearjs: JSON.stringify({ id: input.id, priority: input.priority, data: input.data }),
+    wearjs: JSON.stringify({
+      id: input.id,
+      priority: input.priority,
+      data: input.data,
+      category: input.category,
+    }),
   })
   const bytes = Buffer.byteLength(payload, 'utf8')
   if (bytes > MAX_PAYLOAD_BYTES) {
@@ -446,13 +456,26 @@ export async function runPush(options: PushOptions, deps: PushDeps): Promise<str
     }
     data = parsed as Record<string, unknown>
   }
+  const { category } = options
+  if (category !== undefined && (!ID_PATTERN.test(category) || category.startsWith('wearjs.'))) {
+    throw new Error(
+      `--category "${category}" must be 1-64 characters from A-Z, a-z, 0-9, ".", "_" and "-", and not start with "wearjs.".`,
+    )
+  }
   const projectDir = findProject(options.project, deps.env, deps.cwd)
   const config = loadConfig(projectDir)
   const platform = choosePlatform(options.platform, projectDir)
   if (platform === 'wearos') {
-    return runFcmPush(options, { id, priority, data }, { projectDir, config }, deps)
+    return runFcmPush(options, { id, priority, data, category }, { projectDir, config }, deps)
   }
-  const payload = buildPayload({ title: options.title, body: options.body, id, priority, data })
+  const payload = buildPayload({
+    title: options.title,
+    body: options.body,
+    id,
+    priority,
+    data,
+    category,
+  })
   const ctx = {
     projectDir,
     config,
@@ -578,6 +601,7 @@ export function buildFcmBody(token: string, input: PushPayloadInput): string {
   if (input.body !== undefined) wearjs.body = input.body
   wearjs.priority = input.priority
   if (input.data !== undefined) wearjs.data = input.data
+  if (input.category !== undefined) wearjs.category = input.category
   const body = JSON.stringify({
     message: {
       token,
@@ -819,7 +843,12 @@ export async function readFcmTokenFromWatch(
 
 async function runFcmPush(
   options: PushOptions,
-  message: { id: string; priority: PushPriority; data?: Record<string, unknown> },
+  message: {
+    id: string
+    priority: PushPriority
+    data?: Record<string, unknown>
+    category?: string
+  },
   project: { projectDir: string; config: ReturnType<typeof loadConfig> },
   deps: PushDeps,
 ): Promise<string[]> {

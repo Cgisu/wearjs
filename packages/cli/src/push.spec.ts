@@ -183,6 +183,15 @@ describe('buildPayload', () => {
   it('omits the body when there is none', () => {
     const payload = JSON.parse(buildPayload({ title: 'T', id: 'a', priority: 'default' }))
     expect(payload.aps.alert).toEqual({ title: 'T' })
+    expect(payload.aps.category).toBeUndefined()
+  })
+
+  it('names the category in aps for the system and in wearjs for the shell', () => {
+    const payload = JSON.parse(
+      buildPayload({ title: 'T', id: 'a', priority: 'default', category: 'run' }),
+    )
+    expect(payload.aps.category).toBe('run')
+    expect(JSON.parse(payload.wearjs)).toEqual({ id: 'a', priority: 'default', category: 'run' })
   })
 
   it('rejects more than 4096 bytes and names the size', () => {
@@ -373,6 +382,12 @@ describe('runPush', () => {
     )
     await expect(runPush({ title: 'a', token: TOKEN, data: '[1]' }, deps)).rejects.toThrow(/--data/)
     await expect(runPush({ title: 'a', token: TOKEN, data: '{' }, deps)).rejects.toThrow(/--data/)
+    await expect(runPush({ title: 'a', token: TOKEN, category: 'a b' }, deps)).rejects.toThrow(
+      /--category "a b"/,
+    )
+    await expect(runPush({ title: 'a', token: TOKEN, category: 'wearjs.x' }, deps)).rejects.toThrow(
+      /not start with "wearjs."/,
+    )
     expect(seen).toHaveLength(0)
   })
 
@@ -520,6 +535,18 @@ describe('Wear OS through Firebase', () => {
       body: 'B',
       priority: 'default',
       data: { a: 1 },
+    })
+  })
+
+  it('names the category in the data message', () => {
+    const body = JSON.parse(
+      buildFcmBody('t', { title: 'Hi', id: 'a', priority: 'default', category: 'run' }),
+    )
+    expect(JSON.parse(body.message.data.wearjs)).toEqual({
+      id: 'a',
+      title: 'Hi',
+      priority: 'default',
+      category: 'run',
     })
   })
 

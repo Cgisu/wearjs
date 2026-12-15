@@ -475,6 +475,10 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--data <json>', 'a JSON object delivered to the app with the notification')
     .option('--priority <level>', 'low | default | high', 'default')
     .option('--id <id>', 'notification id (default: push- and the time in milliseconds)')
+    .option(
+      '--category <name>',
+      'a push category the app registered with registerForPush, whose buttons the notification shows',
+    )
     .option('--platform <platform>', 'watchos | wearos (default: the platform the project has)')
     .option('--token <token>', 'device token (default: the cached one, else read from the watch)')
     .option('--production', 'send through api.push.apple.com instead of the sandbox')

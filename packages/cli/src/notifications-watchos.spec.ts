@@ -315,7 +315,9 @@ describe('push capability, watchOS', () => {
   })
 
   it('answers registerForPush at once, or waits up to 300 seconds, completing each call once', () => {
-    expect(source).toContain('case "registerForPush": registerForPush(complete)')
+    expect(source).toContain(
+      'case "registerForPush": registerForPush(args["categories"] as? [[String: Any]], complete)',
+    )
     expect(source).toContain('static let pushTimeoutSeconds = 300')
     expect(source).toContain(
       'Notifications.registerForPush failed: no answer from the push service within',
@@ -326,6 +328,22 @@ describe('push capability, watchOS', () => {
     expect(source).toContain('pushWaiters = []')
     expect(source).toContain(
       'DispatchQueue.main.async { WKApplication.shared().registerForRemoteNotifications() }',
+    )
+  })
+
+  it('registers the push categories before the token, at each launch, and reads a pushed choice from them', () => {
+    // Set before the token is asked for, so a push can show the buttons without one.
+    expect(source).toContain(
+      'queue.async { self.setPushCategories(categories) { self.requestToken(complete) } }',
+    )
+    // The earlier push categories are replaced; the categories of scheduled notifications stay.
+    expect(source).toContain(
+      'Self.merged(existing.filter { !earlier.contains($0.identifier) }, added))',
+    )
+    expect(source).toContain('static let pushCategoriesKey = "wearjs.notifications.pushCategories"')
+    expect(source).toContain('stored += self.storedPushCategories().compactMap')
+    expect(source).toContain(
+      'buttons = storedPushCategories().first { $0["name"] as? String == name }?["actions"]',
     )
     expect(source).not.toContain(DISABLED)
   })

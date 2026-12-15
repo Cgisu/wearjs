@@ -6,10 +6,10 @@ This page lists what `packages/plugins/notifications/src/index.ts` exports, with
 
 ## Contents
 
-- Functions: [`nextRepeat`](#nextrepeat), [`normalizeNotification`](#normalizenotification)
+- Functions: [`nextRepeat`](#nextrepeat), [`normalizeNotification`](#normalizenotification), [`normalizePushOptions`](#normalizepushoptions)
 - Classes: [`BridgeNotifications`](#bridgenotifications), [`DevNotifications`](#devnotifications)
-- Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`NOTIFICATIONS_FAILURES`](#notifications_failures)
-- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationOpen`](#notificationopen), [`NotificationPermission`](#notificationpermission), [`NotificationRepeat`](#notificationrepeat), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
+- Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`MAX_PUSH_CATEGORIES`](#max_push_categories), [`Notifications`](#notifications), [`NOTIFICATIONS_FAILURES`](#notifications_failures)
+- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationOpen`](#notificationopen), [`NotificationPermission`](#notificationpermission), [`NotificationRepeat`](#notificationrepeat), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushCategory`](#pushcategory), [`PushOptions`](#pushoptions), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
 - Types: [`NotificationPriority`](#notificationpriority), [`NotificationsEvent`](#notificationsevent), [`NotificationWeekday`](#notificationweekday), [`PermissionState`](#permissionstate)
 
 ## Functions
@@ -35,6 +35,15 @@ Checks one notification and fills in the defaults, so every shell
 receives the same complete shape and app code gets the same errors on
 every platform.
 
+### `normalizePushOptions`
+
+```ts
+function normalizePushOptions(options: unknown): { categories?: PushCategory[] }
+```
+
+Checks the options of `registerForPush`; `categories` is absent when the
+call leaves the registered ones as they are.
+
 ## Classes
 
 ### `BridgeNotifications`
@@ -46,7 +55,7 @@ class BridgeNotifications implements NotificationsPlugin {
   schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }>
   cancel(options: { ids: string[] }): Promise<void>
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
-  registerForPush(): Promise<PushRegistration>
+  registerForPush(options?: PushOptions): Promise<PushRegistration>
   addListener<E extends NotificationsEvent>(
     event: E,
     listener: (data: NotificationsEvents[E]) => void,
@@ -65,13 +74,23 @@ class DevNotifications implements NotificationsPlugin {
   shown: ScheduledNotification[]
   permission: PermissionState
   pushRegistration: PushRegistration
+  pushCategories: Record<string, NotificationAction[]>
   constructor(now?: () => number)
   checkPermissions(): Promise<NotificationPermission>
   requestPermissions(): Promise<NotificationPermission>
   schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }>
   cancel(options: { ids: string[] }): Promise<void>
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
-  registerForPush(): Promise<PushRegistration>
+  registerForPush(options?: PushOptions): Promise<PushRegistration>
+  receivePush(push: {
+    id: string
+    title: string
+    body?: string
+    priority?: NotificationPriority
+    data?: Record<string, unknown>
+    open?: NotificationOpen
+    category?: string
+  }): void
   addListener<E extends NotificationsEvent>(
     event: E,
     listener: (data: NotificationsEvents[E]) => void,
@@ -89,6 +108,9 @@ becomes `granted` on request.
 
 - `shown`: Everything shown, in order.
 - `pushRegistration`: What `registerForPush` resolves with; set it to simulate another token.
+- `pushCategories`: The categories of the last `registerForPush` that named any, by name.
+- `receivePush`: Simulates a pushed notification as the shells show one: the buttons of
+  the category it names, none for a category not registered.
 - `deliver`: Shows the pending notifications that are due; one that repeats stays pending for its next time.
 - `emit`: Simulates an `action` event with the data the platform would deliver.
 - `choose`: Simulates the user tapping notification `id` (`actionId` `tap`) or
@@ -124,6 +146,14 @@ const MAX_PENDING = 64
 The most notifications an app may have pending at once, on every platform.
 One that repeats on some weekdays counts once for each of them, since
 the watchOS shell makes one request for each weekday.
+
+### `MAX_PUSH_CATEGORIES`
+
+```ts
+const MAX_PUSH_CATEGORIES = 16
+```
+
+The most categories `registerForPush` takes.
 
 ### `Notifications`
 
@@ -272,7 +302,7 @@ interface NotificationsPlugin {
   schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }>
   cancel(options: { ids: string[] }): Promise<void>
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
-  registerForPush(): Promise<PushRegistration>
+  registerForPush(options?: PushOptions): Promise<PushRegistration>
   addListener<E extends NotificationsEvent>(
     event: E,
     listener: (data: NotificationsEvents[E]) => void,
@@ -296,9 +326,39 @@ user chose, while the app runs or when it opens for that action.
   registration after an install can take minutes, so register at each
   start and send the token to whoever sends pushes. Without notification
   permission, alert pushes arrive silently: ask with `requestPermissions`
-  first. Needs `capabilities.push`; rejects when it is off.
+  first. Needs `capabilities.push`; rejects when it is off. `categories`
+  registers the buttons pushes can show, also when no token comes.
 - `addListener`: Subscribe to `action`. A tap or action that opened the app is delivered
   once the first listener is added.
+
+### `PushCategory`
+
+```ts
+interface PushCategory {
+  name: string
+  actions: NotificationAction[]
+}
+```
+
+A push category as the shells receive it.
+
+### `PushOptions`
+
+```ts
+interface PushOptions {
+  categories?: Record<string, NotificationAction[]>
+}
+```
+
+The options of `registerForPush`. `categories` names the sets of buttons a
+pushed notification can show: a push that names one of them in
+`wearjs.category` (and in `aps.category` on APNs) shows its buttons.
+
+- `categories`: Category names (letters, digits, `.`, `_` and `-`, at most 64, not
+  starting with `wearjs.`) and the buttons of each, 1 to
+  [`MAX_ACTIONS`](#max_actions). Up to [`MAX_PUSH_CATEGORIES`](#max_push_categories). A call with
+  `categories` replaces the ones registered before; a call without it
+  leaves them.
 
 ### `PushRegistration`
 

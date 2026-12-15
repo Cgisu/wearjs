@@ -449,8 +449,16 @@ describe('push capability, Wear OS', () => {
     expect(text(pushed, `${SRC}WearPushModel.kt`)).not.toContain('import android')
     expect(text(pushed, 'WearPushModelTest.kt')).toContain('readsTheNotificationOfAPushMessage')
     expect(text(pushed, `${SRC}WearNotifications.kt`)).toContain(
-      '"registerForPush" -> WearPush.request(once)',
+      '"registerForPush" -> WearPush.request(context, args, once)',
     )
+    // The categories are kept before the token is asked for; the service shows their buttons.
+    expect(service).toContain(
+      'WearPushCategories.write(WearPushCategories.file(context.filesDir), categories)',
+    )
+    expect(service).toContain(
+      'WearPushPayload.parse(message.data[WearPushPayload.KEY], categories) ?: return',
+    )
+    expect(text(pushed, 'WearPushModelTest.kt')).toContain('showsTheButtonsOfTheNamedCategoryOnly')
     expect(text(pushed, 'WearPlugins.kt')).toContain(
       'wearjs.shell.WearNotificationsPlugin.register(runtime)',
     )

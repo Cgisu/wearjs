@@ -112,18 +112,19 @@ Open the platform project in the vendor IDE.
 
 Send a push notification to the app on a watch through APNs or Firebase.
 
-| Option                  | Default   | Description                                                           |
-| ----------------------- | --------- | --------------------------------------------------------------------- |
-| `--title <text>`        |           | notification title                                                    |
-| `--body <text>`         |           | notification text                                                     |
-| `--data <json>`         |           | a JSON object delivered to the app with the notification              |
-| `--priority <level>`    | `default` | low \| default \| high                                                |
-| `--id <id>`             |           | notification id (default: push- and the time in milliseconds)         |
-| `--platform <platform>` |           | watchos \| wearos (default: the platform the project has)             |
-| `--token <token>`       |           | device token (default: the cached one, else read from the watch)      |
-| `--production`          |           | send through api.push.apple.com instead of the sandbox                |
-| `--project <dir>`       |           | project directory (default: WEAR_PROJECT, else the nearest one above) |
-| `--dry-run`             |           | print the request without sending it or reading the key               |
+| Option                  | Default   | Description                                                                                   |
+| ----------------------- | --------- | --------------------------------------------------------------------------------------------- |
+| `--title <text>`        |           | notification title                                                                            |
+| `--body <text>`         |           | notification text                                                                             |
+| `--data <json>`         |           | a JSON object delivered to the app with the notification                                      |
+| `--priority <level>`    | `default` | low \| default \| high                                                                        |
+| `--id <id>`             |           | notification id (default: push- and the time in milliseconds)                                 |
+| `--category <name>`     |           | a push category the app registered with registerForPush, whose buttons the notification shows |
+| `--platform <platform>` |           | watchos \| wearos (default: the platform the project has)                                     |
+| `--token <token>`       |           | device token (default: the cached one, else read from the watch)                              |
+| `--production`          |           | send through api.push.apple.com instead of the sandbox                                        |
+| `--project <dir>`       |           | project directory (default: WEAR_PROJECT, else the nearest one above)                         |
+| `--dry-run`             |           | print the request without sending it or reading the key                                       |
 
 ### `wear test [files...]`
 

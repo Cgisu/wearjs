@@ -37,6 +37,9 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
   private var pushTimeout: DispatchWorkItem?
   /// Seconds a call waits for the push service; the first registration after an install can take minutes.
   static let pushTimeoutSeconds = 300
+  /// The push categories of the last registerForPush that named any, as the
+  /// JSON text of `[{ name, actions }]`. Each category's identifier is its name.
+  static let pushCategoriesKey = "wearjs.notifications.pushCategories"
 
 //#wear end
 
@@ -46,17 +49,20 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   /// Called when the app finishes launching: becomes the center's delegate and
   /// registers the categories of earlier launches, so the buttons of a
-  /// notification scheduled before the app was terminated still work.
+  /// notification scheduled before the app was terminated still work, and
+  /// those of the push categories, which a push can name at any time.
   func activate() {
     center.delegate = self
     queue.async {
-      let stored = self.storedCategories()
+      var stored = self.storedCategories().map { Self.category(id: $0.id, actions: $0.actions) }
+//#wear if push
+      stored += self.storedPushCategories().compactMap { entry in
+        (entry["name"] as? String).map { Self.category(id: $0, actions: Self.actionList(entry)) }
+      }
+//#wear end
       guard !stored.isEmpty else { return }
       self.center.getNotificationCategories { existing in
-        self.queue.async {
-          self.center.setNotificationCategories(
-            Self.merged(existing, stored.map { Self.category(id: $0.id, actions: $0.actions) }))
-        }
+        self.queue.async { self.center.setNotificationCategories(Self.merged(existing, stored)) }
       }
     }
   }
@@ -105,7 +111,14 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     // An open request for every choice: the place is the chosen button's
     // `open`, else the notification's; without one it names no place. The
     // action event below still fires.
-    let chosen = (payload?["actions"] as? [[String: Any]])?.first { $0["id"] as? String == actionId }
+    var buttons = payload?["actions"] as? [[String: Any]]
+//#wear if push
+    // A pushed notification names its category; the buttons are the app's.
+    if buttons == nil, let name = payload?["category"] as? String {
+      buttons = storedPushCategories().first { $0["name"] as? String == name }?["actions"] as? [[String: Any]]
+    }
+//#wear end
+    let chosen = buttons?.first { $0["id"] as? String == actionId }
     let place = (chosen?["open"] as? [String: Any]) ?? (payload?["open"] as? [String: Any])
     WearOpen.shared.submit(
       source: "notification", route: place?["route"] as? String,
@@ -134,7 +147,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
       complete(.ok)
     case "getPending": getPending(complete)
 //#wear if push
-    case "registerForPush": registerForPush(complete)
+    case "registerForPush": registerForPush(args["categories"] as? [[String: Any]], complete)
 //#wear else
     case "registerForPush":
       complete(.fail(.disabled, "Notifications.registerForPush is disabled: set \"capabilities\": { \"push\": true } in wear.config.json and run wear sync"))
@@ -272,7 +285,35 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   /// Answers at once when a token arrived in this process; otherwise asks the
   /// system to register and answers when a callback arrives.
-  private func registerForPush(_ complete: @escaping WearCompletion) {
+  /// Sets the push categories when the call names any, then asks for the token.
+  private func registerForPush(_ categories: [[String: Any]]?, _ complete: @escaping WearCompletion) {
+    guard let categories = categories else { return requestToken(complete) }
+    queue.async { self.setPushCategories(categories) { self.requestToken(complete) } }
+  }
+
+  /// Replaces the push categories of an earlier call with these and keeps them
+  /// for the next launch; the categories of scheduled notifications stay. `done`
+  /// runs once they are set. On `queue`.
+  private func setPushCategories(_ categories: [[String: Any]], done: @escaping () -> Void) {
+    let earlier = Set(storedPushCategories().compactMap { $0["name"] as? String })
+    UserDefaults.standard.set(Self.json(categories), forKey: Self.pushCategoriesKey)
+    let added = categories.compactMap { entry in
+      (entry["name"] as? String).map { Self.category(id: $0, actions: Self.actionList(entry)) }
+    }
+    center.getNotificationCategories { existing in
+      self.center.setNotificationCategories(
+        Self.merged(existing.filter { !earlier.contains($0.identifier) }, added))
+      done()
+    }
+  }
+
+  /// The push categories kept by the last call that named any.
+  private func storedPushCategories() -> [[String: Any]] {
+    guard let text = UserDefaults.standard.string(forKey: Self.pushCategoriesKey) else { return [] }
+    return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [[String: Any]] ?? []
+  }
+
+  private func requestToken(_ complete: @escaping WearCompletion) {
     queue.async {
       if let token = self.pushToken {
         complete(.json(Self.json(["token": token, "platform": "apns", "environment": Self.pushEnvironment])))

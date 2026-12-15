@@ -373,11 +373,13 @@ keeps alive. In this order:
    registration and delivery straight to the watch app through APNs on
    watchOS and Firebase Cloud Messaging on Wear OS, into the notifications
    plugin; the system shows a pushed notification at
-   once, also while the app is closed, and a tap reaches the same `action`
-   listener. `wear push` sends one from the developer's machine, with the
-   signing key kept outside the project, so a script or a build can notify
-   the watch when it finishes. Remaining: a run on a Wear OS watch, actions
-   on pushed notifications, and a production send from a TestFlight build.
+   once, also while the app is closed, and a tap or one of its buttons, from
+   a category the app registered, reaches the same `action` listener. `wear
+push` sends one from the developer's machine, with the signing key kept
+   outside the project, so a script or a build can notify the watch when it
+   finishes. Remaining: a run on a Wear OS watch, the buttons of a pushed
+   notification on a Wear OS watch, and a production send from a TestFlight
+   build.
 4. **health, beyond workouts** — in place behind `capabilities.health`: a
    heart-rate reading (the newest stored sample on watchOS, where the watch
    measures on its own schedule; a sensor reading with the app in front on

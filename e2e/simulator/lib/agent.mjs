@@ -516,6 +516,14 @@ export class Agent {
    * end of the list. `turns` scales the crown's turn. Resolves with the time
    * the test spent on it.
    */
+  /**
+   * Turns the crown forward by `turns` steps, the direction that scrolls a
+   * system alert toward its end, whatever `scroll` learned from a list.
+   */
+  async crown(turns) {
+    return (await this.call('crown', { delta: CROWN_TURN * turns }, GESTURE_WAIT)).ms
+  }
+
   async gesture(kind, direction, turns = 1) {
     const up = direction === 'up'
     let reply

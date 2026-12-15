@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Notifications.registerForPush({ categories })` registers sets of buttons by
+  name, and a push that names one in `wearjs.category` (and `aps.category` on
+  APNs) shows its buttons; a chosen button reaches the `action` listener and
+  opens its screen as on a local notification. `wear push --category <name>`
+  names one.
 - `Notifications.schedule` takes `repeat: { hour, minute?, weekdays? }`: the
   notification shows at that time of the day in the watch's time zone, every
   day or on the given weekdays, until it is cancelled. `getPending` reports the

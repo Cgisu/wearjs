@@ -110,6 +110,22 @@ export interface NotificationActionEvent {
   data: Record<string, unknown>
 }
 
+/**
+ * The options of `registerForPush`. `categories` names the sets of buttons a
+ * pushed notification can show: a push that names one of them in
+ * `wearjs.category` (and in `aps.category` on APNs) shows its buttons.
+ */
+export interface PushOptions {
+  /**
+   * Category names (letters, digits, `.`, `_` and `-`, at most 64, not
+   * starting with `wearjs.`) and the buttons of each, 1 to
+   * {@link MAX_ACTIONS}. Up to {@link MAX_PUSH_CATEGORIES}. A call with
+   * `categories` replaces the ones registered before; a call without it
+   * leaves them.
+   */
+  categories?: Record<string, NotificationAction[]>
+}
+
 /** What `registerForPush` resolves with: the device token and where it is valid. */
 export interface PushRegistration {
   /** The device token as lowercase hex (APNs, watchOS) or the registration token (FCM, Wear OS). */
@@ -148,6 +164,8 @@ export const MAX_PENDING = 64
 export const MAX_ACTIONS = 3
 /** The largest `data`, in bytes of its UTF-8 JSON. */
 export const MAX_DATA_BYTES = 4096
+/** The most categories `registerForPush` takes. */
+export const MAX_PUSH_CATEGORIES = 16
 
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
 const PRIORITIES: NotificationPriority[] = ['low', 'default', 'high']
@@ -157,7 +175,15 @@ const WEEKDAYS: NotificationWeekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-const fail = (detail: string): never => invalidArgument(`Notifications.schedule failed: ${detail}`)
+/** Rejects a call with `INVALID_ARGUMENT` and a message that names it. */
+type Failure = (detail: string) => never
+
+const failIn =
+  (method: string): Failure =>
+  detail =>
+    invalidArgument(`Notifications.${method} failed: ${detail}`)
+
+const fail = failIn('schedule')
 
 /**
  * Checks one notification and fills in the defaults, so every shell
@@ -186,39 +212,8 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
   if (priority !== undefined && PRIORITIES.indexOf(priority) < 0) {
     return fail(`the priority of notification ${id} must be low, default or high`)
   }
-  const buttons: NotificationAction[] = []
-  if (actions !== undefined) {
-    if (!Array.isArray(actions)) return fail(`the actions of notification ${id} must be a list`)
-    if (actions.length > MAX_ACTIONS) {
-      return fail(`notification ${id} has ${actions.length} actions; the limit is ${MAX_ACTIONS}`)
-    }
-    for (const action of actions) {
-      if (
-        !isObject(action) ||
-        typeof action.id !== 'string' ||
-        !ID_PATTERN.test(action.id) ||
-        action.id === 'tap'
-      ) {
-        return fail(
-          `an action id of notification ${id} must be 1 to 64 letters, digits, '.', '_' or '-', and not 'tap'`,
-        )
-      }
-      if (typeof action.title !== 'string' || action.title.length === 0) {
-        return fail(`action ${action.id} of notification ${id} needs a title`)
-      }
-      if (buttons.some(button => button.id === action.id)) {
-        return fail(`notification ${id} has the action ${action.id} twice`)
-      }
-      const button: NotificationAction = { id: action.id, title: action.title }
-      if (action.open !== undefined) {
-        button.open = checkOpen(
-          action.open,
-          `the open of action ${action.id} of notification ${id}`,
-        )
-      }
-      buttons.push(button)
-    }
-  }
+  const buttons: NotificationAction[] =
+    actions === undefined ? [] : checkActions(actions, `notification ${id}`, fail)
   if (data !== undefined) {
     if (!isObject(data)) return fail(`the data of notification ${id} must be a JSON object`)
     const size = utf8Length(JSON.stringify(data))
@@ -298,8 +293,85 @@ export const nextRepeat = (repeat: Required<NotificationRepeat>, after: number):
   }
 }
 
+/**
+ * Checks the buttons of a notification or of a push category (`owner` names
+ * it in the messages): at most {@link MAX_ACTIONS}, each id once and not `tap`.
+ */
+const checkActions = (actions: unknown, owner: string, fail: Failure): NotificationAction[] => {
+  if (!Array.isArray(actions)) return fail(`the actions of ${owner} must be a list`)
+  if (actions.length > MAX_ACTIONS) {
+    return fail(`${owner} has ${actions.length} actions; the limit is ${MAX_ACTIONS}`)
+  }
+  const buttons: NotificationAction[] = []
+  for (const action of actions) {
+    if (
+      !isObject(action) ||
+      typeof action.id !== 'string' ||
+      !ID_PATTERN.test(action.id) ||
+      action.id === 'tap'
+    ) {
+      return fail(
+        `an action id of ${owner} must be 1 to 64 letters, digits, '.', '_' or '-', and not 'tap'`,
+      )
+    }
+    if (typeof action.title !== 'string' || action.title.length === 0) {
+      return fail(`action ${action.id} of ${owner} needs a title`)
+    }
+    if (buttons.some(button => button.id === action.id)) {
+      return fail(`${owner} has the action ${action.id} twice`)
+    }
+    const button: NotificationAction = { id: action.id, title: action.title }
+    if (action.open !== undefined) {
+      button.open = checkOpen(action.open, `the open of action ${action.id} of ${owner}`, fail)
+    }
+    buttons.push(button)
+  }
+  return buttons
+}
+
+/** A push category as the shells receive it. */
+export interface PushCategory {
+  name: string
+  actions: NotificationAction[]
+}
+
+/**
+ * Checks the options of `registerForPush`; `categories` is absent when the
+ * call leaves the registered ones as they are.
+ */
+export const normalizePushOptions = (options: unknown): { categories?: PushCategory[] } => {
+  if (options === undefined) return {}
+  const fail = failIn('registerForPush')
+  if (!isObject(options)) return fail('the options must be an object')
+  const { categories } = options as PushOptions
+  if (categories === undefined) return {}
+  if (!isObject(categories)) {
+    return fail('the categories must be an object of category names and their actions')
+  }
+  const names = Object.keys(categories)
+  if (names.length > MAX_PUSH_CATEGORIES) {
+    return fail(`there are ${names.length} categories; the limit is ${MAX_PUSH_CATEGORIES}`)
+  }
+  return {
+    categories: names.map(name => {
+      if (!ID_PATTERN.test(name) || name.indexOf('wearjs.') === 0) {
+        return fail(
+          `the category name ${JSON.stringify(name)} must be 1 to 64 letters, digits, '.', '_' or '-', and not start with wearjs.`,
+        )
+      }
+      const actions = checkActions(categories[name], `category ${name}`, fail)
+      if (actions.length === 0) return fail(`category ${name} needs at least one action`)
+      return { name, actions }
+    }),
+  }
+}
+
 /** Checks the `open` of a notification or of a button: a route, and params within the limit. */
-const checkOpen = (value: unknown, what: string): NotificationOpen => {
+const checkOpen = (
+  value: unknown,
+  what: string,
+  fail: Failure = failIn('schedule'),
+): NotificationOpen => {
   if (!isObject(value) || typeof value.route !== 'string' || !/^.{1,64}$/.test(value.route)) {
     return fail(`${what} needs a route of 1 to 64 characters`)
   }
@@ -373,9 +445,10 @@ export interface NotificationsPlugin {
    * registration after an install can take minutes, so register at each
    * start and send the token to whoever sends pushes. Without notification
    * permission, alert pushes arrive silently: ask with `requestPermissions`
-   * first. Needs `capabilities.push`; rejects when it is off.
+   * first. Needs `capabilities.push`; rejects when it is off. `categories`
+   * registers the buttons pushes can show, also when no token comes.
    */
-  registerForPush(): Promise<PushRegistration>
+  registerForPush(options?: PushOptions): Promise<PushRegistration>
   /**
    * Subscribe to `action`. A tap or action that opened the app is delivered
    * once the first listener is added.
@@ -429,8 +502,8 @@ class BridgeNotifications implements NotificationsPlugin {
     return this.native.call<{ notifications: ScheduledNotification[] }>('getPending')
   }
 
-  registerForPush(): Promise<PushRegistration> {
-    return this.native.call<PushRegistration>('registerForPush')
+  async registerForPush(options?: PushOptions): Promise<PushRegistration> {
+    return this.native.call<PushRegistration>('registerForPush', normalizePushOptions(options))
   }
 
   async addListener<E extends NotificationsEvent>(
@@ -471,6 +544,8 @@ export class DevNotifications implements NotificationsPlugin {
     platform: 'apns',
     environment: 'development',
   }
+  /** The categories of the last `registerForPush` that named any, by name. */
+  pushCategories: Record<string, NotificationAction[]> = {}
   private pending: ScheduledNotification[] = []
   private events = new EventEmitter()
 
@@ -512,8 +587,40 @@ export class DevNotifications implements NotificationsPlugin {
     return { notifications: this.pending.slice() }
   }
 
-  async registerForPush(): Promise<PushRegistration> {
+  async registerForPush(options?: PushOptions): Promise<PushRegistration> {
+    const { categories } = normalizePushOptions(options)
+    if (categories) {
+      this.pushCategories = {}
+      for (const category of categories) this.pushCategories[category.name] = category.actions
+    }
     return { ...this.pushRegistration }
+  }
+
+  /**
+   * Simulates a pushed notification as the shells show one: the buttons of
+   * the category it names, none for a category not registered.
+   */
+  receivePush(push: {
+    id: string
+    title: string
+    body?: string
+    priority?: NotificationPriority
+    data?: Record<string, unknown>
+    open?: NotificationOpen
+    category?: string
+  }): void {
+    const actions = (push.category !== undefined && this.pushCategories[push.category]) || []
+    const notification: ScheduledNotification = {
+      id: push.id,
+      title: push.title,
+      body: push.body ?? '',
+      at: 0,
+      priority: push.priority ?? 'default',
+      actions: actions.slice(),
+      data: push.data ?? {},
+    }
+    if (push.open) notification.open = push.open
+    this.shown.push(notification)
   }
 
   async addListener<E extends NotificationsEvent>(

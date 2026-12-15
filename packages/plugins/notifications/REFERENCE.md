@@ -151,7 +151,7 @@ The shell reads this payload:
 }
 ```
 
-`wearjs` is a JSON string `{ id, priority, data, open? }`. A tap reaches the
+`wearjs` is a JSON string `{ id, priority, data, open?, category? }`. A tap reaches the
 `action` listener with that `id` and `data`. `wear push` sends one from the
 developer's machine. On watchOS the shell also writes the token to
 `Library/Application Support/wearjs/push-token.json` in the app container
@@ -176,13 +176,41 @@ messages only, with the notification in `data.wearjs`:
 }
 ```
 
-`wearjs` is a JSON string `{ id, title, body?, priority?, data?, open? }`. The shell
+`wearjs` is a JSON string `{ id, title, body?, priority?, data?, open?, category? }`. The shell
 shows it like a local notification (same channels, icon, tap and `action`
 path); a message without `data.wearjs`, or with a damaged one, is ignored.
 The token is also written to `files/wearjs/push-token.json` in the app's
 data (`token`, `environment`, `topic` with the application id, `updated`);
 on a debug build read it with
 `adb exec-out run-as <applicationId> cat files/wearjs/push-token.json`.
+
+### Buttons on a pushed notification
+
+A push shows the buttons of a category that the app registered on the watch
+before it arrived. `registerForPush` takes the categories, by name, with the
+buttons of each (`{ id, title, open? }`, as in [Actions](#actions)):
+
+```ts
+await Notifications.registerForPush({
+  categories: {
+    run: [
+      { id: 'share', title: 'Share', open: { route: 'share' } },
+      { id: 'later', title: 'Later' },
+    ],
+  },
+})
+```
+
+A call with `categories` replaces the ones registered before; a call without
+it leaves them. A name has 1 to 64 letters, digits, `.`, `_` or `-` and does
+not start with `wearjs.`; there are at most 16 categories, each with 1 to 3
+buttons. The shells keep them across launches.
+
+The push names the category in its `wearjs` string as `category`, and on APNs
+also as `aps.category`, the APNs field that names a category. A category
+the watch does not know shows the notification without buttons. A chosen
+button reaches the `action` listener and opens its screen as on a local
+notification. `wear push --category run` sets both.
 
 ## Native handler contract
 
@@ -193,15 +221,15 @@ produces (`body` `""`, `at` `0` for now and for a repeat, `priority`, `actions`
 for every day, only when given). A call made while the capability is off fails with the
 "disabled" message (`code` `DISABLED`) that names `capabilities.notifications`.
 
-| Method               | Args                                     | Result                                                                       |
-| -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
-| `checkPermissions`   | —                                        | `{ "display": "granted" \| "denied" \| "prompt" }`                           |
-| `requestPermissions` | —                                        | `{ "display": … }`                                                           |
-| `schedule`           | `{ "notifications": [<notification>…] }` | `{ "ids": [<id>…] }`                                                         |
-| `cancel`             | `{ "ids": [<id>…] }`                     | —                                                                            |
-| `getPending`         | —                                        | `{ "notifications": [<notification>…] }`, earliest first                     |
-| `registerForPush`    | —                                        | `{ "token", "platform", "environment" }`; rejects when push is off           |
-| `takeActions`        | —                                        | `{ "actions": [{ "id", "actionId", "data" }…] }`, oldest first; removes them |
+| Method               | Args                                          | Result                                                                       |
+| -------------------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| `checkPermissions`   | —                                             | `{ "display": "granted" \| "denied" \| "prompt" }`                           |
+| `requestPermissions` | —                                             | `{ "display": … }`                                                           |
+| `schedule`           | `{ "notifications": [<notification>…] }`      | `{ "ids": [<id>…] }`                                                         |
+| `cancel`             | `{ "ids": [<id>…] }`                          | —                                                                            |
+| `getPending`         | —                                             | `{ "notifications": [<notification>…] }`, earliest first                     |
+| `registerForPush`    | `{ "categories"?: [{ "name", "actions" }…] }` | `{ "token", "platform", "environment" }`; rejects when push is off           |
+| `takeActions`        | —                                             | `{ "actions": [{ "id", "actionId", "data" }…] }`, oldest first; removes them |
 
 `schedule` replaces pending and shown notifications with the same id, and
 rejects with the pending-limit message when the pending count would pass 64

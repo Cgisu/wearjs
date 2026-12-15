@@ -248,7 +248,7 @@ class WearNotificationsSource(
           "getPending" -> getPending(once)
           "takeActions" -> takeActions(once)
 //#wear if push
-          "registerForPush" -> WearPush.request(once)
+          "registerForPush" -> WearPush.request(context, args, once)
 //#wear else
           "registerForPush" -> once(
             WearResult.fail(

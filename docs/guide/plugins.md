@@ -400,6 +400,8 @@ Things the app should know:
 
 With `capabilities.push` set to `true` (it turns notifications on too), the watchOS app can receive push notifications straight from Apple's push service, which shows them at once, also while the app is closed. `Notifications.registerForPush()` resolves with `{ token, platform, environment }`: the device token to send to, `apns` on watchOS, and `development` or `production` after the signing. Register at each start and hand the token to whatever sends the pushes; the first registration after an install can take a few minutes. Ask for permission first: without it, pushes arrive silently. A tap on a pushed notification reaches the same `action` listener as a local one. On Wear OS the token comes from Firebase Cloud Messaging (`platform: 'fcm'`): set `wearos.googleServicesFile` to the `google-services.json` of the Firebase Android app with the Wear OS application id, and `wear sync` adds it, the Google services Gradle plugin and Firebase Messaging to the project. The shell turns each pushed message into a notification on its own channels, so taps and priorities work as for local ones.
 
+A pushed notification shows buttons from a category the app registered: `registerForPush({ categories: { run: [{ id: 'share', title: 'Share' }] } })` registers one, and a push that names `run` shows its buttons ([the plugin's reference](../../packages/plugins/notifications/REFERENCE.md#buttons-on-a-pushed-notification) has the payload fields).
+
 `wear push` sends one from the development machine, for example when a long command finishes:
 
 ```sh

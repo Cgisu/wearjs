@@ -2,6 +2,7 @@ package wearjs.shell
 
 import java.nio.file.Files
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +54,50 @@ class WearPushModelTest {
     assertNull(WearPushPayload.parse("[]"))
     assertNull(WearPushPayload.parse("""{"title":"no id"}"""))
     assertNull(WearPushPayload.parse("""{"id":"no title"}"""))
+  }
+
+  private val categories = WearPushCategories.parse(
+    """[{"name":"run","actions":[{"id":"share","title":"Share","open":{"route":"share","params":{"n":1}}},{"id":"later","title":"Later"}]},
+       {"name":"broken","actions":[{"id":"","title":"No id"}]},{"name":"","actions":[{"id":"a","title":"A"}]},"not an entry"]""",
+  )
+
+  @Test
+  fun readsTheCategoriesTheJsPluginSent() {
+    assertEquals(listOf("run"), categories.keys.toList())
+    val buttons = categories.getValue("run")
+    assertEquals(listOf("share", "later"), buttons.map { it.id })
+    assertEquals("Share", buttons[0].title)
+    assertEquals("share", buttons[0].open!!.getString("route"))
+    assertNull(buttons[1].open)
+    assertTrue(WearPushCategories.parse(null).isEmpty())
+    assertTrue(WearPushCategories.parse("{not json").isEmpty())
+  }
+
+  @Test
+  fun showsTheButtonsOfTheNamedCategoryOnly() {
+    val shown = WearPushPayload.parse("""{"id":"p1","title":"Run done","category":"run","data":{"km":5}}""", categories)!!
+    assertEquals(listOf("share", "later"), shown.actions.map { it.id })
+    assertEquals("share", shown.openFor("share")!!.getString("route"))
+    assertEquals(1, shown.openFor("share")!!.getJSONObject("params").getInt("n"))
+    assertNull(shown.openFor("later"))
+    val unknown = WearPushPayload.parse("""{"id":"p2","title":"Hi","category":"other"}""", categories)!!
+    assertTrue(unknown.actions.isEmpty())
+    // A payload's own buttons are not shown: only a category the app registered.
+    val inline = WearPushPayload.parse("""{"id":"p3","title":"Hi","actions":[{"id":"x","title":"X"}]}""", categories)!!
+    assertTrue(inline.actions.isEmpty())
+  }
+
+  @Test
+  fun keepsTheCategoriesInAFileThatAStartReads() {
+    val dir = Files.createTempDirectory("wear-push").toFile()
+    val file = WearPushCategories.file(dir)
+    assertTrue(WearPushCategories.read(file).isEmpty())
+    WearPushCategories.write(file, JSONArray("""[{"name":"run","actions":[{"id":"share","title":"Share"}]}]"""))
+    WearPushCategories.write(file, JSONArray("""[{"name":"done","actions":[{"id":"ok","title":"OK"}]}]"""))
+    assertFalse(File(file.parentFile, "push-categories.json.tmp").exists())
+    assertEquals(listOf("done"), WearPushCategories.read(file).keys.toList())
+    file.writeText("damaged")
+    assertTrue(WearPushCategories.read(file).isEmpty())
   }
 
   @Test

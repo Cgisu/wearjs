@@ -16,9 +16,11 @@ import {
   DevNotifications,
   MAX_DATA_BYTES,
   MAX_PENDING,
+  MAX_PUSH_CATEGORIES,
   Notifications,
   NOTIFICATIONS_FAILURES,
   normalizeNotification,
+  normalizePushOptions,
   nextRepeat,
   type NotificationActionEvent,
   type NotificationWeekday,
@@ -474,6 +476,148 @@ describe('registerForPush', () => {
       'Notifications.registerForPush is not available on Wear OS yet',
     )
     expect(methods).toEqual(['registerForPush', 'registerForPush'])
+  })
+
+  it('sends the checked categories, and none when the call names none', async () => {
+    const args: unknown[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => {
+      args.push(request.args)
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          JSON.stringify({ token: 'ab12', platform: 'apns', environment: 'development' }),
+        ),
+      )
+    })
+    setPlatform('watchos')
+    const bridge = new BridgeNotifications()
+    await bridge.registerForPush({
+      categories: {
+        run: [
+          { id: 'share', title: 'Share', open: { route: 'share', params: { n: 1 } } },
+          { id: 'later', title: 'Later' },
+        ],
+      },
+    })
+    await bridge.registerForPush()
+    await bridge.registerForPush({ categories: {} })
+    expect(args).toEqual([
+      {
+        categories: [
+          {
+            name: 'run',
+            actions: [
+              { id: 'share', title: 'Share', open: { route: 'share', params: { n: 1 } } },
+              { id: 'later', title: 'Later' },
+            ],
+          },
+        ],
+      },
+      {},
+      { categories: [] },
+    ])
+  })
+
+  it('rejects categories the shells could not show, before the shell is called', async () => {
+    const methods: string[] = []
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request =>
+      methods.push(request.method),
+    )
+    setPlatform('wearos')
+    const bridge = new BridgeNotifications()
+    await expect(bridge.registerForPush({ categories: { 'wearjs.x': [] } })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    })
+    expect(methods).toEqual([])
+  })
+
+  it.each([
+    [null, 'the options must be an object'],
+    [{ categories: [] }, 'the categories must be an object of category names and their actions'],
+    [
+      { categories: { 'a b': [{ id: 'x', title: 'X' }] } },
+      `the category name "a b" must be 1 to 64 letters, digits, '.', '_' or '-', and not start with wearjs.`,
+    ],
+    [
+      { categories: { 'wearjs.run': [{ id: 'x', title: 'X' }] } },
+      `the category name "wearjs.run" must be 1 to 64 letters, digits, '.', '_' or '-', and not start with wearjs.`,
+    ],
+    [{ categories: { run: [] } }, 'category run needs at least one action'],
+    [{ categories: { run: 'share' } }, 'the actions of category run must be a list'],
+    [
+      { categories: { run: [{ id: 'tap', title: 'Tap' }] } },
+      `an action id of category run must be 1 to 64 letters, digits, '.', '_' or '-', and not 'tap'`,
+    ],
+    [{ categories: { run: [{ id: 'a', title: '' }] } }, 'action a of category run needs a title'],
+    [
+      {
+        categories: {
+          run: [
+            { id: 'a', title: 'A' },
+            { id: 'a', title: 'B' },
+          ],
+        },
+      },
+      'category run has the action a twice',
+    ],
+    [
+      {
+        categories: {
+          run: ['a', 'b', 'c', 'd'].map(id => ({ id, title: id })),
+        },
+      },
+      'category run has 4 actions; the limit is 3',
+    ],
+    [
+      { categories: { run: [{ id: 'a', title: 'A', open: { route: '' } }] } },
+      'the open of action a of category run needs a route of 1 to 64 characters',
+    ],
+  ])('rejects %j', (options, message) => {
+    expect(() => normalizePushOptions(options)).toThrow(
+      `Notifications.registerForPush failed: ${message}`,
+    )
+  })
+
+  it(`takes ${MAX_PUSH_CATEGORIES} categories and rejects one more`, () => {
+    const categories: Record<string, { id: string; title: string }[]> = {}
+    for (let i = 0; i < MAX_PUSH_CATEGORIES; i++) categories[`c${i}`] = [{ id: 'a', title: 'A' }]
+    expect(normalizePushOptions({ categories }).categories).toHaveLength(MAX_PUSH_CATEGORIES)
+    categories.extra = [{ id: 'a', title: 'A' }]
+    expect(() => normalizePushOptions({ categories })).toThrow(
+      `there are ${MAX_PUSH_CATEGORIES + 1} categories; the limit is ${MAX_PUSH_CATEGORIES}`,
+    )
+  })
+
+  it('shows a dev push with the buttons of its category, and a choice opens the button screen', async () => {
+    const dev = new DevNotifications()
+    await dev.registerForPush({
+      categories: { run: [{ id: 'share', title: 'Share', open: { route: 'share' } }] },
+    })
+    dev.receivePush({ id: 'p1', title: 'Run done', category: 'run', data: { km: 5 } })
+    dev.receivePush({ id: 'p2', title: 'Other', category: 'unknown' })
+    expect(dev.shown.map(entry => [entry.id, entry.actions.map(action => action.id)])).toEqual([
+      ['p1', ['share']],
+      ['p2', []],
+    ])
+    const heard: NotificationActionEvent[] = []
+    await dev.addListener('action', event => heard.push(event))
+    const held: unknown[] = []
+    const stop = listenDevOpen(() => held.push(JSON.parse(String(takeDevOpen()))))
+    dev.choose('p1', 'share')
+    stop()
+    resetDevOpen()
+    expect(held).toEqual([
+      expect.objectContaining({
+        route: 'share',
+        detail: expect.objectContaining({ actionId: 'share' }),
+      }),
+    ])
+    expect(heard).toEqual([{ id: 'p1', actionId: 'share', data: { km: 5 } }])
+    // A later call without categories keeps them; one with categories replaces them.
+    await dev.registerForPush()
+    expect(Object.keys(dev.pushCategories)).toEqual(['run'])
+    await dev.registerForPush({ categories: { done: [{ id: 'ok', title: 'OK' }] } })
+    expect(Object.keys(dev.pushCategories)).toEqual(['done'])
   })
 })
 

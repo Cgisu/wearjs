@@ -7,10 +7,11 @@ import { sleep, waitFor } from '../../lib/env.mjs'
 /** The simulator the check runs on unless `--udid` names another. */
 export const DEFAULT_UDID = '94D40101-E854-40EA-98BE-36D1F713E70A'
 
-function run(args, { allowFail = false, timeout = 120_000, env } = {}) {
+function run(args, { allowFail = false, timeout = 120_000, env, input } = {}) {
   const result = spawnSync('xcrun', ['simctl', ...args], {
     encoding: 'utf8',
     timeout,
+    input,
     env: env ? { ...process.env, ...env } : process.env,
     maxBuffer: 64 << 20,
   })
@@ -125,6 +126,11 @@ export class Simulator {
 
   terminate(bundleId) {
     run(['terminate', this.udid, bundleId], { allowFail: true })
+  }
+
+  /** Deliver a simulated remote notification: `payload` is the APNs JSON, at most 4096 bytes. */
+  push(bundleId, payload) {
+    run(['push', this.udid, bundleId, '-'], { input: JSON.stringify(payload) })
   }
 
   uninstall(bundleId) {

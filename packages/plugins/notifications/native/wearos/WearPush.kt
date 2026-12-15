@@ -8,6 +8,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import java.io.File
+import org.json.JSONObject
 
 /** The registration token of this process and the calls waiting for it. Its state lives on the main thread. */
 internal object WearPush {
@@ -21,8 +22,25 @@ internal object WearPush {
 
   fun tokenFile(context: Context): File = File(context.filesDir, "wearjs/push-token.json")
 
-  /** Main thread. Answers at once when a token arrived in this process; otherwise asks and waits. */
-  fun request(complete: WearCompletion) {
+  /**
+   * Main thread. Keeps the categories the call names, if any, then answers at
+   * once when a token arrived in this process; otherwise asks and waits.
+   */
+  fun request(context: Context, args: JSONObject, complete: WearCompletion) {
+    val categories = args.optJSONArray("categories")
+    if (categories != null) {
+      try {
+        WearPushCategories.write(WearPushCategories.file(context.filesDir), categories)
+      } catch (error: Exception) {
+        complete(
+          WearResult.fail(
+            WearErrorCode.NATIVE_ERROR,
+            "Notifications.registerForPush failed: ${error.message ?: error.javaClass.simpleName}"
+          ),
+        )
+        return
+      }
+    }
     token?.let {
       complete(WearResult.json(WearPushToken.answer(it)))
       return
@@ -96,7 +114,8 @@ internal object WearPush {
 
 /**
  * Receives Firebase Cloud Messaging data messages. `data["wearjs"]` carries
- * the notification, which is shown like a local one.
+ * the notification, which is shown like a local one, with the buttons of the
+ * category it names.
  */
 class WearPushService : FirebaseMessagingService() {
 
@@ -111,7 +130,8 @@ class WearPushService : FirebaseMessagingService() {
 
   override fun onMessageReceived(message: RemoteMessage) {
     try {
-      val notification = WearPushPayload.parse(message.data[WearPushPayload.KEY]) ?: return
+      val categories = WearPushCategories.read(WearPushCategories.file(applicationContext.filesDir))
+      val notification = WearPushPayload.parse(message.data[WearPushPayload.KEY], categories) ?: return
       WearNotificationSystem.post(applicationContext, notification)
     } catch (error: Exception) {
       Log.w("wear", "push message: " + (error.message ?: error.javaClass.simpleName))
