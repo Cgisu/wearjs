@@ -180,8 +180,9 @@ around it. In order:
      [`examples/workouts`](examples/workouts). A test executes its
      examples, runs the example through the bundle pipeline, and checks
      its links, commands, flags, configuration keys, and quoted messages
-     against the code. Remaining: the documentation site still carries the
-     earlier guide.
+     against the code. `pnpm docs:build` makes a website of the guide and
+     the generated reference from `docs/`. Remaining: a public address for
+     it.
    - _A publish pipeline that works._ In place: the release workflow runs
      every CI job on the tagged commit and publishes only when all of them
      pass, and it checks that the tag names every package's version. A
@@ -216,8 +217,8 @@ around it. In order:
    the schema descriptors, the CLI's command and `wear.config.json`
    references from the registered commands and the configuration spec, and
    the JavaScript API reference (one page per public package) from the
-   TypeScript sources. Remaining: guide prose in the docs site, and wiring
-   the generated pages into it.
+   TypeScript sources. The website that `pnpm docs:build` makes from
+   `docs/` lists the generated pages beside the guide.
 3. **Schema v2, second wave** — `icon` is in place: 51 glyphs drawn with
    SF Symbols on watchOS and, on Wear OS, the Material icons that ship with
    Compose or vectors drawn for wear.js, as a node and as an optional leading

@@ -8,3 +8,4 @@ pnpm-lock.yaml
 .DS_Store
 packages/cli/native/
 packages/cli/assets/wearos-engine/
+docs/.vitepress/cache/

@@ -11,6 +11,8 @@ e2e/.artifacts/
 e2e/.store/
 
 # Docs build
+docs/.vitepress/cache/
+docs/.vitepress/dist/
 
 # Logs
 *.log
