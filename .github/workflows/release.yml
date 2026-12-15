@@ -73,14 +73,18 @@ jobs:
         run: pnpm build
 
       - name: Publish to npm
-        # Publishes without provenance, which needs a public source repository.
-        # `--provenance` would change nothing here: `pnpm -r publish` hands npm
-        # the tag, the registry and the access, and drops that flag. npm reads
-        # the setting from NPM_CONFIG_PROVENANCE, and the registry refuses a
-        # statement from a private repository.
+        # Publishes with provenance from a public repository and without it
+        # from a private one: npm records provenance only for a public source
+        # repository (docs.npmjs.com/trusted-publishers). `--provenance` would
+        # change nothing here: `pnpm -r publish` hands npm the tag, the
+        # registry and the access, and drops that flag, so npm reads the
+        # setting from NPM_CONFIG_PROVENANCE. With a trusted publisher set up
+        # on npmjs.com for a package, npm documents that it signs in with the
+        # job's OIDC token before it falls back to NODE_AUTH_TOKEN (same page).
         run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --tag "$DIST_TAG"
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
+          NPM_CONFIG_PROVENANCE: ${{ github.event.repository.visibility == 'public' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Tag the prerelease with its stage
@@ -104,3 +108,14 @@ jobs:
           PACKAGES: ${{ steps.release.outputs.packages }}
           VERSION: ${{ steps.release.outputs.version }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Check the provenance of the published packages
+        # From a public repository every published package must carry npm's
+        # provenance statement; from a private one the script says that none
+        # does. A visibility it cannot read fails the run. It runs last, so a
+        # failure leaves the tags of the published versions as set above.
+        run: node scripts/provenance.mjs "$VISIBILITY" "$VERSION" $PACKAGES
+        env:
+          VISIBILITY: ${{ github.event.repository.visibility }}
+          PACKAGES: ${{ steps.release.outputs.packages }}
+          VERSION: ${{ steps.release.outputs.version }}

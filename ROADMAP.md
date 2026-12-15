@@ -190,13 +190,15 @@ around it. In order:
      exists, npm's `latest` follows the newest prerelease. `0.2.0-alpha.1`
      was published this way, and a project made from the published packages
      has run on a Wear OS emulator and on a watchOS simulator. Every package
-     ships a README and a license file. Remaining:
+     ships a README and a license file. The publish turns
+     [provenance](https://docs.npmjs.com/generating-provenance-statements)
+     on when the repository is public, through `NPM_CONFIG_PROVENANCE`,
+     since `pnpm -r publish` does not pass `--provenance` on to npm, and the
+     last step checks that every published package carries it. Remaining:
+     a public source repository, which provenance needs, and
      [trusted publishing](https://docs.npmjs.com/trusted-publishers) in
-     place of the access token, now that the packages exist, and provenance,
-     which needs a public source repository
-     ([npm docs](https://docs.npmjs.com/generating-provenance-statements))
-     and `NPM_CONFIG_PROVENANCE` in the publish step, since `pnpm -r publish`
-     does not pass `--provenance` on to npm.
+     place of the access token: a trusted publisher for each package on
+     npmjs.com, with dist-tag changes allowed.
 1. **Dev loop** — in place: the developer-tools protocol and the runtime
    hook that emits it (`@wearjs/core/devtools`, development bundles via
    `--dev`), the browser preview renderer (`@wearjs/preview`), and

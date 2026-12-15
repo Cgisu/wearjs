@@ -6,8 +6,9 @@ import { parse } from 'yaml'
  * The security steps of the repository's workflows (SECURITY.md, controls 6
  * and 7), read from the parsed files: the dependency audit and the engine
  * checks run as written, with nothing that turns their failure into a pass,
- * the release publishes after the online engine check, and only the
- * publishing job may request an OIDC token.
+ * the release publishes after the online engine check, with provenance from
+ * a public repository and a check of it on every published package, and only
+ * the publishing job may request an OIDC token.
  */
 
 interface Step {
@@ -15,6 +16,7 @@ interface Step {
   run?: string
   uses?: string
   with?: Record<string, unknown>
+  env?: Record<string, unknown>
   if?: unknown
   'continue-on-error'?: unknown
 }
@@ -211,6 +213,18 @@ describe('the workflows', () => {
     // carries it states a provenance that the packages do not have.
     expect(publishing[0].step.run).not.toContain('--provenance')
     expect(publishing[0].step.run).toContain('--tag "$DIST_TAG"')
+    // npm reads the setting from the environment, on for a public repository
+    // only: the registry records no provenance for a private one.
+    expect(publishing[0].step.env?.NPM_CONFIG_PROVENANCE).toBe(
+      "${{ github.event.repository.visibility == 'public' }}",
+    )
+    // The last step checks that every published package carries it.
+    const provenance = stepRunning(
+      publish,
+      'node scripts/provenance.mjs "$VISIBILITY" "$VERSION" $PACKAGES',
+    )
+    expect(provenance.step.env?.VISIBILITY).toBe('${{ github.event.repository.visibility }}')
+    expect(provenance.index).toBe((publish.steps ?? []).length - 1)
     // The stage tag goes on the published version, after the publish.
     expect((publish.steps ?? []).indexOf(stage[0])).toBeGreaterThan(publishing[0].index)
     // `latest` moves only after the publish, and only through the script that keeps a release there.

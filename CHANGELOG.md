@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes, where it ignored them before: `wear doctor extra` reports
   `error: too many arguments for 'doctor'. Expected 0 arguments but got 1.`
   The CLI parses its command line with commander 14 (was 12).
+- The release workflow publishes with npm's provenance statement when the
+  repository is public, and its last step checks that every published package
+  carries one (`scripts/provenance.mjs`). From a private repository it
+  publishes without one, as before, since npm records provenance for a public
+  source repository only.
 
 ## [0.2.0-alpha.2] - 2026-12-14
 
