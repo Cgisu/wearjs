@@ -33,5 +33,9 @@ export const wearPhoneLinkSwift = (plugin: ResolvedPlugin): string =>
 export const companionPhoneLinkSwift = (plugin: ResolvedPlugin): string =>
   `${readPluginFile(plugin, 'native/ios/WearPhoneLink.swift')}\n${phoneLinkCodecSwift(plugin)}`
 
+/** The iPhone side's inbox: the watch's messages that the app has not taken yet. */
+export const companionInboxSwift = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/ios/WearPhoneLinkInbox.swift')
+
 /** The sample iPhone app, written once and owned by the app afterwards. */
 export const companionAppSwift = readNativeFile('watchos/Companion/CompanionApp.swift')

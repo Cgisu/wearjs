@@ -1,4 +1,6 @@
-import { resetBridge, resetPlatform } from '@wearjs/core'
+import * as fs from 'fs'
+import * as path from 'path'
+import { BRIDGE_ERROR_CODES, resetBridge, resetPlatform } from '@wearjs/core'
 import {
   checkBehaviour,
   checkJavaScript,
@@ -51,5 +53,23 @@ describe('PHONE_LINK_FAILURES', () => {
 
   it('matches the failure sites of the native sources', () => {
     expect(checkNativeSites(PHONE_LINK_FAILURES, pluginSources('phone-link'))).toEqual([])
+  })
+
+  it('has phone sides whose codes are bridge codes', () => {
+    const native = path.join(__dirname, '..', 'native')
+    const swift = fs.readFileSync(path.join(native, 'ios', 'WearPhoneLink.swift'), 'utf8')
+    const cases = [...swift.matchAll(/^ {4}case (\w+) = "([A-Z_]+)"$/gm)]
+    expect(cases.length).toBeGreaterThan(0)
+    for (const [, name, code] of cases) {
+      expect(BRIDGE_ERROR_CODES).toContain(code)
+      expect(name).toBe(
+        code.toLowerCase().replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()),
+      )
+    }
+    const kotlin = fs.readFileSync(path.join(native, 'android', 'WearPhoneLinkRules.kt'), 'utf8')
+    const names =
+      /^enum class WearErrorCode \{ ([A-Z_, ]+) \}$/m.exec(kotlin)?.[1].split(', ') ?? []
+    expect(names.length).toBeGreaterThan(0)
+    for (const name of names) expect(BRIDGE_ERROR_CODES).toContain(name)
   })
 })

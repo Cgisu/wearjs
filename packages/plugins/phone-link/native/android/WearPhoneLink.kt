@@ -26,6 +26,9 @@ import org.json.JSONObject
  * opens later. Every message from the watch, live or queued, goes to
  * onMessage; while it is null the messages wait in a persisted inbox keyed
  * by id (100 at most) and are handed over, in id order, when it is set.
+ * Without onMessage, onQueued tells that a message is waiting: takeQueued
+ * gives the waiting messages and ackQueued removes those handled. A failure
+ * is a WearPhoneLinkError: a code and the message of the PhoneLink failure table.
  */
 object WearPhoneLink {
   private const val PREFS = "wear_phone_link"
@@ -44,6 +47,8 @@ object WearPhoneLink {
       field = value
       if (value != null) appContext?.let { app -> main.post { drain(app) } }
     }
+  /** Called on the main thread when a message waits in the inbox because onMessage is null. */
+  var onQueued: (() -> Unit)? = null
   var onContext: ((JSONObject) -> Unit)? = null
   var onReachabilityChange: ((Boolean) -> Unit)? = null
 
@@ -98,36 +103,43 @@ object WearPhoneLink {
     }
   }
 
-  /** Sends a message to the watch; `done` gets null on delivery, or the reason it failed. */
-  fun send(message: JSONObject, done: (String?) -> Unit) {
+  /** Sends a message to the watch; `done` gets null on delivery, or the failure. */
+  fun sendMessage(message: JSONObject, done: (WearPhoneLinkError?) -> Unit) {
     val app = appContext
-    val problem = WearPhoneLinkCodec.payloadError("send", message)
+    val problem = WearPhoneLinkRules.payloadFailure("send", message)
     if (app == null || problem != null) {
-      done(problem ?: "PhoneLink.send failed: start() has not been called")
+      done(problem ?: WearPhoneLinkRules.notStarted("send"))
       return
     }
     val bytes = WearPhoneLinkCodec.encode(message)
     watchNodes(app) { nodes, failure ->
       val node = WearPhoneLinkCodec.chooseNode(nodes)
-      if (node == null) {
-        done(if (failure != null) "PhoneLink.send failed: $failure" else "PhoneLink.send failed: the watch is not reachable")
+      if (node == null && failure != null) {
+        done(WearPhoneLinkError.fail(WearErrorCode.NATIVE_ERROR, "PhoneLink.send failed: $failure"))
+      } else if (node == null) {
+        done(WearPhoneLinkError.fail(WearErrorCode.UNAVAILABLE, "PhoneLink.send failed: the watch is not reachable"))
       } else {
         Wearable.getMessageClient(app).sendMessage(node.id, WearPhoneLinkCodec.MESSAGE_PATH, bytes)
           .addOnSuccessListener { done(null) }
-          .addOnFailureListener { done("PhoneLink.send failed: ${it.message ?: "the message was not sent"}") }
+          .addOnFailureListener {
+            done(WearPhoneLinkError.fail(WearErrorCode.NATIVE_ERROR, "PhoneLink.send failed: ${it.message ?: "the message was not sent"}"))
+          }
       }
     }
   }
 
+  /** [sendMessage] with the failure's message only. */
+  fun send(message: JSONObject, done: (String?) -> Unit) = sendMessage(message) { done(it?.message) }
+
   /**
    * Queues a message for the watch: a data item the Data Layer keeps until
-   * the watch connects. `done` gets null once it is queued, or the reason it was not.
+   * the watch connects. `done` gets null once it is queued, or the failure.
    */
-  fun transfer(message: JSONObject, done: (String?) -> Unit) {
+  fun transferMessage(message: JSONObject, done: (WearPhoneLinkError?) -> Unit) {
     val app = appContext
-    val problem = WearPhoneLinkCodec.payloadError("transfer", message)
+    val problem = WearPhoneLinkRules.payloadFailure("transfer", message)
     if (app == null || problem != null) {
-      done(problem ?: "PhoneLink.transfer failed: start() has not been called")
+      done(problem ?: WearPhoneLinkRules.notStarted("transfer"))
       return
     }
     val path = WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_PHONE_PATH, WearPhoneLinkCodec.newQueueId())
@@ -135,22 +147,53 @@ object WearPhoneLink {
     request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, message.toString())
     Wearable.getDataClient(app).putDataItem(request.asPutDataRequest().setUrgent())
       .addOnSuccessListener { done(null) }
-      .addOnFailureListener { done("PhoneLink.transfer failed: ${it.message ?: "the message was not queued"}") }
+      .addOnFailureListener {
+        done(WearPhoneLinkError.fail(WearErrorCode.NATIVE_ERROR, "PhoneLink.transfer failed: ${it.message ?: "the message was not queued"}"))
+      }
   }
 
+  /** [transferMessage] with the failure's message only. */
+  fun transfer(message: JSONObject, done: (String?) -> Unit) = transferMessage(message) { done(it?.message) }
+
   /** Publishes the phone's context for the watch; the watch sees the latest one. */
-  fun updateContext(context: JSONObject, done: (String?) -> Unit = {}) {
+  fun publishContext(context: JSONObject, done: (WearPhoneLinkError?) -> Unit) {
     val app = appContext
-    val problem = WearPhoneLinkCodec.payloadError("updateContext", context)
+    val problem = WearPhoneLinkRules.payloadFailure("updateContext", context)
     if (app == null || problem != null) {
-      done(problem ?: "PhoneLink.updateContext failed: start() has not been called")
+      done(problem ?: WearPhoneLinkRules.notStarted("updateContext"))
       return
     }
     val request = PutDataMapRequest.create(WearPhoneLinkCodec.PHONE_CONTEXT_PATH)
     request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, context.toString())
     Wearable.getDataClient(app).putDataItem(request.asPutDataRequest().setUrgent())
       .addOnSuccessListener { done(null) }
-      .addOnFailureListener { done("PhoneLink.updateContext failed: ${it.message ?: "the context was not stored"}") }
+      .addOnFailureListener {
+        done(WearPhoneLinkError.fail(WearErrorCode.NATIVE_ERROR, "PhoneLink.updateContext failed: ${it.message ?: "the context was not stored"}"))
+      }
+  }
+
+  /** [publishContext] with the failure's message only. */
+  fun updateContext(context: JSONObject, done: (String?) -> Unit = {}) = publishContext(context) { done(it?.message) }
+
+  /**
+   * The messages waiting in the inbox, in the order they were sent; empty
+   * before start(). Nothing is removed until ackQueued, so a message whose
+   * handling did not finish is taken again.
+   */
+  fun takeQueued(): List<WearPhoneLinkQueued> {
+    val app = appContext ?: return emptyList()
+    val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    return synchronized(inboxLock) { WearPhoneLinkRules.queued(WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))) }
+  }
+
+  /** Removes handled messages from the inbox; ids it does not hold are ignored. */
+  fun ackQueued(ids: Collection<String>) {
+    val app = appContext ?: return
+    val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    synchronized(inboxLock) {
+      val inbox = WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))
+      if (inbox.remove(ids)) prefs.edit().putString(KEY_INBOX, inbox.toJson()).apply()
+    }
   }
 
   /** Whether a watch with the app can receive a message now. */
@@ -215,12 +258,15 @@ object WearPhoneLink {
     appContext = app.applicationContext
     val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     lastMessage = message
-    synchronized(inboxLock) {
+    val added = synchronized(inboxLock) {
       val inbox = WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))
-      inbox.add(id, message.toString())
+      val stored = inbox.add(id, message.toString())
       prefs.edit().putString(KEY_MESSAGE, message.toString()).putString(KEY_INBOX, inbox.toJson()).apply()
+      stored
     }
-    main.post { drain(app) }
+    main.post {
+      if (onMessage != null) drain(app) else if (added) onQueued?.invoke()
+    }
   }
 
   /** Hands the waiting messages to onMessage in id order, removing each after it was handed over (main thread). */

@@ -99,5 +99,13 @@ export const phoneManifestXml = (label: string): string =>
 export const phoneWearPhoneLinkKt = (plugin: ResolvedPlugin): string =>
   readPluginFile(plugin, 'native/android/WearPhoneLink.kt')
 
+/** The phone side's failures, its queued messages and its payload check: pure, org.json only. */
+export const phoneRulesKt = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/android/WearPhoneLinkRules.kt')
+
+/** JVM tests of the phone side's rules. */
+export const phoneRulesTestKt = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/android/tests/WearPhoneLinkRulesTest.kt')
+
 /** The sample screen of the phone app; app-owned, generated once. */
 export const phoneMainActivityKt = (): string => readNativeFile('wearos/phone/MainActivity.kt')

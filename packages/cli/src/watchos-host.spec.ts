@@ -54,9 +54,10 @@ const LEFT_OUT: Record<string, string> = {
 }
 
 /** Foundation-only sources of opt-in plugins, tested in HOST_TESTS_DIR too. */
-const PLUGIN_SOURCES = ['notifications/native/watchos/WearNotificationRepeat.swift'].map(file =>
-  path.resolve(__dirname, '..', '..', 'plugins', file),
-)
+const PLUGIN_SOURCES = [
+  'notifications/native/watchos/WearNotificationRepeat.swift',
+  'phone-link/native/ios/WearPhoneLinkInbox.swift',
+].map(file => path.resolve(__dirname, '..', '..', 'plugins', file))
 
 /** The frameworks the compiled sources may import. */
 const HOST_IMPORTS = new Set(['Foundation', 'os', 'Darwin'])

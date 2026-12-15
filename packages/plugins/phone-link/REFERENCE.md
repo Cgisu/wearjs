@@ -102,6 +102,17 @@ messages to the `message` listeners is reported as
   phone side of the link, with a listener service so a message reaches a
   closed phone app; `MainActivity.kt` is a sample screen that the app owns.
 
+On the iPhone and on Android, a message that arrives while `onMessage` is not set waits
+in a stored inbox (100 messages at most, the oldest dropped first): setting
+`onMessage` hands them over in the order they were sent. Without
+`onMessage`, `onQueued` tells that a message is waiting, `takeQueued` gives
+the waiting messages with their ids, oldest first, and `ackQueued` removes
+those that were handled. A failure has a code and a message of
+`PHONE_LINK_FAILURES` (its `ios` and `android` sites): a
+`WearPhoneLinkError` on the iPhone; on Android `sendMessage`,
+`transferMessage` and `publishContext` give a `WearPhoneLinkError`, and
+`send`, `transfer` and `updateContext` give its message.
+
 A watch app already published without a companion is a different case: on
 watchOS, adding an iPhone app to a watch-only app in the store is not a
 plain update. `wear doctor` reports it.

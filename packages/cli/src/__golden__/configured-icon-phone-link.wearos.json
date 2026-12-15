@@ -40,7 +40,7 @@
     "app/src/androidTest/java/wearjs/shell/WearEngineLimitsTest.kt": "56d94ebb35ccc2376e2d5a71e162655e7523a97f045de3386137b00769d5cc15",
     "app/src/debug/java/wearjs/shell/WearDevChannel.kt": "ba437fa144777c18f2d29d2fd02189e3dc8bea6bcfdd10707ab4a3ab55876864",
     "app/src/debug/java/wearjs/shell/WearMeasure.kt": "2baff292e2ab86bdf9a02b2f403853fe273a4d2ce1d21aa55cda5297f551ca41",
-    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "e8780f8ec8873d43b2abfbaee72a2452207ef9ec18543a3c041b2834cf779fef",
+    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "52227a4d6a5f6eaf8fed1488fc7fe645f4dada3927bb96410b69000ef47236f8",
     "app/src/main/assets/bootstrap.js": "3d185ad3862871dff1c18f46c82c316db4cf8a5bd7d7e8b78a4693068c83755a",
     "app/src/main/java/wearjs/app/AppPlugins.kt": "0134ad227f5f01d6825382d7d535853b60ff5abd18ae90273bad8fd3b348ae45",
     "app/src/main/java/wearjs/shell/MainActivity.kt": "c5ccaa97ad98830b253ce04b536020c1b739697a75d096fdd400acc3db62e0ad",
@@ -78,9 +78,11 @@
     "app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt": "16eda04f7ed2faa4abfd8709bd2cb82f2ff8294a4fb2a662ce088d974813cbf8",
     "app/src/testMeasure/java/wearjs/shell/WearMeasureTest.kt": "9bd5b5c83e4b18d2ccfd74a358c89e13b1d995ebff06da2016e242c2c6527701",
     "phone/src/main/java/wearjs/phone/MainActivity.kt": "22927d2bd859e665fd42b352ea86450628b6a05a80c6604dd6142d6b1b043768",
-    "phone/src/main/java/wearjs/phone/WearPhoneLink.kt": "0ec513ac34d0b4c5922c3a8d38c2e3912497aa119ac4efb427a093b09be9b7b9",
+    "phone/src/main/java/wearjs/phone/WearPhoneLink.kt": "dd1f70e6c66cb38442378eefdae09f49335669f56d75b195243fc593fa9ec1bf",
     "phone/src/main/java/wearjs/phone/WearPhoneLinkCodec.kt": "39538df9ca15f5133b5a3932645053473bfe36075a0f7ba9e2ececdf7c796aa9",
-    "phone/src/test/java/wearjs/phone/WearPhoneLinkCodecTest.kt": "67fd4f036d745d155c95f6b5f3efe73a67fbd6bb5d5e4fb4e56a84bfd6bb0c3e"
+    "phone/src/main/java/wearjs/phone/WearPhoneLinkRules.kt": "23b3fa7f12e9f99a2f5f99350ffdbb72fbd449a1fce0b1135a832745bcb3b2e7",
+    "phone/src/test/java/wearjs/phone/WearPhoneLinkCodecTest.kt": "67fd4f036d745d155c95f6b5f3efe73a67fbd6bb5d5e4fb4e56a84bfd6bb0c3e",
+    "phone/src/test/java/wearjs/phone/WearPhoneLinkRulesTest.kt": "fb86e33a1704dab2099258015a09e8b80ff4d2a9f8ccbb79031e6116b936ac78"
   },
   "flags": {
     "app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt": "scaffold",

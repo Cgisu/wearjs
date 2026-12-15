@@ -81,6 +81,8 @@ const PHONE_LINK_FAILURES: FailureTable<
   | 'unsupportedMethod'
   | 'unreachable'
   | 'notAvailable'
+  | 'watchUnreachable'
+  | 'notStarted'
   | 'notAnObject'
   | 'tooLarge'
   | 'sendFailed'
@@ -89,7 +91,9 @@ const PHONE_LINK_FAILURES: FailureTable<
 >
 ```
 
-The failures of the `PhoneLink` plugin, with the code each one has on every platform.
+The failures of the `PhoneLink` plugin, with the code each one has on every
+platform: the watch's handlers, and the phone side (`ios`, `android`) that a
+phone app calls.
 
 ### `PhoneLink`
 

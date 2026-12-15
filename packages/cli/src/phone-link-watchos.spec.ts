@@ -42,6 +42,7 @@ const containerOf = (yml: string): string =>
 const PHONE_FILES = [
   'Sources/WearPhoneLink.swift',
   'Companion/WearPhoneLink.swift',
+  'Companion/WearPhoneLinkInbox.swift',
   'Companion/CompanionApp.swift',
   'Companion/Assets.xcassets/Contents.json',
   'Companion/Assets.xcassets/AppIcon.appiconset/Contents.json',
@@ -199,6 +200,33 @@ describe('phone link capability on, watchOS', () => {
     expect(app).toContain('if let message = link.latestMessage')
   })
 
+  it('keeps the messages no one took in the inbox, until they are acknowledged, on the iPhone', () => {
+    const phone = text(files, 'Companion/WearPhoneLink.swift')
+    expect(phone).toContain('private let inbox = WearPhoneLinkInbox()')
+    expect(phone).toMatch(
+      /\} else if self\.inbox\.add\(id: id, json: text\) \{\n\s+self\.onQueued\?\(\)/,
+    )
+    expect(phone).toContain('public var onQueued: (() -> Void)?')
+    expect(phone).toContain(
+      'public func takeQueued(_ completion: @escaping ([(id: String, message: [String: Any])]) -> Void)',
+    )
+    expect(phone).toContain('public func ackQueued(_ ids: [String])')
+    // The inbox is the one of earlier versions, under the same key.
+    const inbox = text(files, 'Companion/WearPhoneLinkInbox.swift')
+    expect(inbox).toContain('static let key = "wearjs.phoneLink.inbox"')
+    expect(inbox).toContain('static let capacity = 100')
+    expect([...inbox.matchAll(/^import (\w+)/gm)].map(match => match[1])).toEqual(['Foundation'])
+  })
+
+  it('fails on the iPhone with a code and a message of the failure table', () => {
+    const phone = text(files, 'Companion/WearPhoneLink.swift')
+    expect(phone).toContain('public struct WearPhoneLinkError: LocalizedError')
+    expect(phone).toContain(
+      'finish(WearPhoneLinkError.fail(.unavailable, "PhoneLink.send failed: the watch is not reachable"))',
+    )
+    expect(phone).not.toContain('NSError(')
+  })
+
   it('gives the sample app identifiers a UI test can read', () => {
     const app = text(files, 'Companion/CompanionApp.swift')
     for (const id of ['reachable', 'lastMessage', 'lastContext', 'send', 'transfer', 'context']) {
@@ -243,12 +271,12 @@ describe('phone link capability on, watchOS', () => {
     expect(phone).toContain('transferUserInfo(["id":')
     expect(phone).toContain('didReceiveUserInfo')
     expect(phone).toContain('static func newQueueId() -> String')
-    expect(phone).toContain('"wearjs.phoneLink.inbox"')
-    expect(phone).toContain('inboxCapacity = 100')
     expect(phone).toMatch(
       /public var onMessage: .*\{\n\s+didSet \{\n\s+if onMessage != nil \{ drainInbox\(\) \}/,
     )
-    expect(phone).toContain('self.inbox.keys.sorted()')
+    expect(phone).toMatch(
+      /for entry in self\.inbox\.take\(\) \{[\s\S]*?self\.inbox\.ack\(\[entry\.id\]\)/,
+    )
   })
 
   it('says in the release summary that the archive is the iPhone app', () => {

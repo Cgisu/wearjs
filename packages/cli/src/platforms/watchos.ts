@@ -50,7 +50,11 @@ import { wearBridgeTypesSwift, wearPolicySwift, wearPolicyTestsSwift } from './w
 import { shellConstants, wearGeneratedSwift } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
 import { wearPluginsSwift } from './shell-registry'
-import { companionAppSwift, companionPhoneLinkSwift } from './watchos-phonelink'
+import {
+  companionAppSwift,
+  companionInboxSwift,
+  companionPhoneLinkSwift,
+} from './watchos-phonelink'
 import {
   alwaysOnFor,
   ConfigError,
@@ -610,6 +614,7 @@ const assetCatalogJson = (value: unknown): string => `${JSON.stringify(value, nu
  */
 const companionFiles = (ctx: PlatformContext, plugin: ResolvedPlugin): GeneratedFile[] => [
   { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift(plugin) },
+  { path: 'Companion/WearPhoneLinkInbox.swift', content: companionInboxSwift(plugin) },
   { path: 'Companion/CompanionApp.swift', content: companionAppSwift, scaffold: true },
   {
     path: 'Companion/PrivacyInfo.xcprivacy',

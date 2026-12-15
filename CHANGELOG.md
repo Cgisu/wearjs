@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The phone side of phone-link, in the generated iPhone companion app and
+  Android `phone` module, keeps the watch's messages that the phone app has
+  not taken in an inbox until they are acknowledged: without `onMessage`,
+  `onQueued` says that a message waits, `takeQueued` gives the waiting
+  messages oldest first, and `ackQueued` removes those handled. Setting
+  `onMessage` hands them over as before. Every failure of the phone side
+  carries a code of `PHONE_LINK_FAILURES`: a `WearPhoneLinkError` on the
+  iPhone, and `sendMessage`, `transferMessage` and `publishContext` on
+  Android, where `send`, `transfer` and `updateContext` give the message as
+  before.
+
 - `Notifications.registerForPush({ categories })` registers sets of buttons by
   name, and a push that names one in `wearjs.category` (and `aps.category` on
   APNs) shows its buttons; a chosen button reaches the `action` listener and

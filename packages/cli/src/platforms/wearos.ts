@@ -96,6 +96,8 @@ import {
   phoneManifestXml,
   phoneMainActivityKt,
   phoneThemesXml,
+  phoneRulesKt,
+  phoneRulesTestKt,
   phoneWearPhoneLinkKt,
   phoneWearXml,
   wearableVersion,
@@ -1134,12 +1136,14 @@ const phoneModuleFiles = (
       content: wearPhoneLinkCodecKt(plugin, PHONE_PACKAGE),
     },
     { path: `${sourceDir}/WearPhoneLink.kt`, content: phoneWearPhoneLinkKt(plugin) },
+    { path: `${sourceDir}/WearPhoneLinkRules.kt`, content: phoneRulesKt(plugin) },
     // The launcher screen is the app's own: generated once, never overwritten.
     { path: `${sourceDir}/MainActivity.kt`, content: phoneMainActivityKt(), scaffold: true },
     {
       path: `${testDir}/WearPhoneLinkCodecTest.kt`,
       content: wearPhoneLinkCodecTestKt(plugin, PHONE_PACKAGE),
     },
+    { path: `${testDir}/WearPhoneLinkRulesTest.kt`, content: phoneRulesTestKt(plugin) },
     { path: `${resDir}/values/wear.xml`, content: phoneWearXml(plugin) },
     { path: `${resDir}/raw/keep.xml`, content: keepXml(plugin) },
     { path: `${resDir}/values/themes.xml`, content: phoneThemesXml },

@@ -15,7 +15,8 @@
   },
   "sources": {
     "Companion/CompanionApp.swift": "d231ebeb952bcca1db8c79c339a6494b819260b50c9868f651a8f8ee5a342460",
-    "Companion/WearPhoneLink.swift": "5d498a009e902a31dda02e5a0e2b81049cd73aad2e5728e8e5b189e1d04085ab",
+    "Companion/WearPhoneLink.swift": "73000dbe7e4bb7b8bc5ca1c9bd47f312e39e1b7da226bf82db83f1de69967f56",
+    "Companion/WearPhoneLinkInbox.swift": "57a361c01bbc7cd36b3630479eaa99c966680e6a6f35512b68d4ab481c0d7f5b",
     "Native/AppPlugins.swift": "f5e59918af9267cf9029e38317e0f4653adc063af471e83c8bea28c399af0776",
     "Resources/bootstrap.js": "8d63478e72d9a8f70ab11d88ace56802df045ae5c032282ab8df1fe67abd7a2c",
     "Sources/RenderModel.swift": "1e319cc94d56551b7020e4c290b24dc2f88612a15fd4c01f27662db457b9e6f5",
@@ -39,7 +40,7 @@
     "Sources/WearPolicy.swift": "11b6dc60b733bd2e79af7522c45e0a31e44f0b57c566b33d79c9ec4c4a328e08",
     "Sources/WearQuickJS.c": "53119b4ce12d37630a677d40919d7430ce05e5ee0fd0e809f3c178d872893085",
     "Sources/WearRuntime.swift": "62675cae0450844525cb7167de53eedd526ab58d77a45af1cb2c641c9a3837c0",
-    "Sources/WearShellFingerprint.swift": "6724f8d8f01af6a02e7a8130cf3937af307aa417eb4469068ff788128c0b02f9",
+    "Sources/WearShellFingerprint.swift": "4a0e8570085f8ef32aaf62fce08a26efdecbfecef0dc61d6e4a1ab1270ce3447",
     "Sources/WearShim.c": "eb048cfb703d2fd2c004bbdb4569f89cbd9ba0b4d6d114ff6d4687e7ac4ee21f",
     "Sources/WearShim.h": "7cc925f1f4dceaf09abe2976ea0532c946ec547425feb29236d9199a35755c79",
     "Sources/WearSnapshot.swift": "ced2a9b1e980a843ff0c83d81808b163a02edee1dd9b88af1a5b679a5cbfd030",
