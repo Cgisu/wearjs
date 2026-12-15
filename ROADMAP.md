@@ -480,7 +480,8 @@ of the following hold.
   example app has been accepted by each store's own validation: an upload
   to App Store Connect and to an internal testing track on Google Play.
   In place: every step of the Wear OS emulator check passes on a Wear OS
-  5.1 (API 35) and a Wear OS 7.1 (API 37) emulator.
+  5.1 (API 35), a Wear OS 6.0 (API 36) and a Wear OS 7.1 (API 37)
+  emulator.
 - **Developer tools** — one inspector, built once and embedded in three
   hosts:
   - **Web** — served by `wear dev` next to a browser preview of the app
@@ -718,12 +719,14 @@ engine sandbox in release hardening.
   At 36 the heart-rate permission is `READ_HEART_RATE` (with `BODY_SENSORS`
   kept for watches up to API 35), and on a Wear OS 6 watch the activity
   observes ambient mode, because the system keeps the app resumed while
-  dimmed. The JVM tests cover the permission and ambient decisions; what
-  remains is a run on a Wear OS 6 watch or image: the heart-rate prompt and
-  a workout, the dimmed screen with the always-on display off, predictive
-  back with swipe-to-dismiss, and a target-35 app's `BODY_SENSORS` request
-  there. Target 37 adds a local-network permission and stricter rules for
-  audio in the background.
+  dimmed. The JVM tests cover the permission and ambient decisions, and on a
+  Wear OS 6.0 emulator image the emulator check passes: a workout and the
+  heart-rate readings with the permission granted, the dimmed screen with
+  the always-on display on, and Back and the swipe. What remains is the
+  heart-rate prompt itself, the dimmed screen with the always-on display
+  off, and a target-35 app's `BODY_SENSORS` request on Wear OS 6. Target
+  37 adds a local-network permission and stricter rules for audio in the
+  background.
 - **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
   the watchOS shell and in the Wear OS shell's library; re-check it against
   upstream before each release, and rebuild the Wear OS libraries with it.

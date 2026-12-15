@@ -19,22 +19,27 @@ const app = () => projects.probe.applicationId
 /** Wear OS 7 is Android 17, API level 37: the session is a Live Update from here on. */
 const LIVE_UPDATE_SDK = 37
 /**
- * Whether the probe's session notification in `dumpsys notification
- * --noredact` carries Notification.FLAG_PROMOTED_ONGOING, which the system
- * sets on a promoted ongoing notification: undefined while there is no record
- * of it, otherwise `{ promoted, flags }` with the flags as the dump prints them.
- * The record is the text from the probe's `NotificationRecord(` to the next
- * one, and it is the session's when it names the channel `wearjs_session`. On
- * API 37 the dump prints the notification's flags as names
+ * The probe's session notification in `dumpsys notification --noredact`: the
+ * text from the probe's `NotificationRecord(` to the next one, when it names
+ * the channel `wearjs_session`; undefined while there is none.
+ */
+const sessionNotificationRecord = dump =>
+  dump
+    .split(/(?=NotificationRecord\()/)
+    .find(text => text.includes(`pkg=${app()}`) && /channel=wearjs_session\b/.test(text))
+
+/**
+ * Whether the probe's session notification carries
+ * Notification.FLAG_PROMOTED_ONGOING, which the system sets on a promoted
+ * ongoing notification: undefined while there is no record of it, otherwise
+ * `{ promoted, flags }` with the flags as the dump prints them. On API 37 the
+ * dump prints the notification's flags as names
  * (`flags=ONGOING_EVENT|…|PROMOTED_ONGOING`); the record's other `flags=`
  * values are hexadecimal ones of other fields, such as the audio attributes'
  * `flags=0x800(FLAG_MUTE_HAPTIC)`, and are not read.
  */
 const sessionNotificationPromotion = dump => {
-  const records = dump.split(/(?=NotificationRecord\()/)
-  const record = records.find(
-    text => text.includes(`pkg=${app()}`) && /channel=wearjs_session\b/.test(text),
-  )
+  const record = sessionNotificationRecord(dump)
   if (record === undefined) return undefined
   const printed = [
     ...new Set([...record.matchAll(/\bflags=([A-Z_]+(?:\|[A-Z_]+)*)(?![\w(])/g)].map(m => m[1])),
@@ -740,21 +745,34 @@ export const PLUGIN_STEPS = [
         }
         ongoingNote = `Live Update: session notification flags ${promotion.flags}`
       } else {
-        // The system's notification stream logs each post with whether it is an
-        // Ongoing Activity; dumpsys prints the extras only when they are unparcelled.
+        // The Ongoing Activity is read from the post that the system's
+        // notification stream logs (the Wear OS 5.1 image does), or else from
+        // the `android.wearable.ongoingactivities.EXTENSIONS` bundle in the
+        // extras that `dumpsys notification --noredact` prints (the Wear OS 6.0
+        // image logs no such post and prints the extras).
         const ongoing = await context
           .waitFor(
-            () =>
-              /localPackageName=com\.example\.wearprobe[^\n]*channelId=wearjs_session[^\n]*isOngoingActivityStyle=true/.test(
-                device.logcat(since, '*:D'),
-              ),
-            'the Ongoing Activity post in logcat',
+            () => {
+              if (
+                /localPackageName=com\.example\.wearprobe[^\n]*channelId=wearjs_session[^\n]*isOngoingActivityStyle=true/.test(
+                  device.logcat(since, '*:D'),
+                )
+              )
+                return 'Ongoing Activity post in logcat'
+              const record = sessionNotificationRecord(
+                device.shell('dumpsys notification --noredact'),
+              )
+              if (/\bandroid\.wearable\.ongoingactivities\.EXTENSIONS=Bundle\b/.test(record ?? ''))
+                return 'Ongoing Activity extras in dumpsys notification'
+              return undefined
+            },
+            'the Ongoing Activity in logcat or in dumpsys notification',
             { timeout: 10_000, interval: 1000 },
           )
-          .catch(() => false)
-        if (!foreground || !ongoing)
-          throw new Error(`foreground ${foreground}, ongoing activity ${ongoing}`)
-        ongoingNote = 'Ongoing Activity post in logcat'
+          .catch(() => undefined)
+        if (!foreground || ongoing === undefined)
+          throw new Error(`foreground ${foreground}, ongoing activity ${ongoing !== undefined}`)
+        ongoingNote = ongoing
       }
       // endsAt is 20 s after the start: the countdown ends the session by itself.
       const ended = await device.waitForText(/ended:\w+/, 'the ended event', 40_000)
