@@ -1,0 +1,15 @@
+{
+  "name": "capacitor-phone-link-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A phone app built with Capacitor that uses @wearjs/plugin-phone-link/phone; build.sh builds it for the iPhone and Android.",
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "typescript": "5.9.3"
+  }
+}
