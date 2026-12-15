@@ -48,7 +48,12 @@ const plugins: Alias[] = [
 const project = (name: string, folders: string[], aliases: Alias[] = []) => ({
   extends: true as const,
   resolve: { alias: [...sources, ...aliases] },
-  test: { name, include: folders.map(folder => `${folder}/**/*.spec.ts`) },
+  test: {
+    name,
+    include: folders.map(folder => `${folder}/**/*.spec.ts`),
+    // A Swift package's build folder holds the checkouts of its dependencies.
+    exclude: ['**/node_modules/**', '**/.build/**'],
+  },
 })
 
 export default defineConfig({

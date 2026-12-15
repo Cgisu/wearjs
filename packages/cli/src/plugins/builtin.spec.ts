@@ -270,6 +270,8 @@ describe('the descriptor files of the plugin packages', () => {
         [
           'dist',
           'native',
+          // A plugin with a phone side for Capacitor publishes its wrappers and its Swift package.
+          ...(fs.existsSync(path.join(dir, 'Package.swift')) ? ['capacitor', 'Package.swift'] : []),
           ...(fs.existsSync(path.join(dir, 'REFERENCE.md')) ? ['REFERENCE.md'] : []),
           'wear-plugin.json',
         ],

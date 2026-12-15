@@ -1,6 +1,8 @@
 package wearjs.phone
 
 import org.json.JSONObject
+import wearjs.shell.WearPhoneLinkCodec
+import wearjs.shell.WearPhoneLinkInbox
 
 /** The wear.js error codes the phone side fails with, named as in @wearjs/core. */
 enum class WearErrorCode { INVALID_ARGUMENT, NATIVE_ERROR, UNAVAILABLE }

@@ -1,0 +1,51 @@
+// The Android side of the phone link as the Capacitor plugin `PhoneLink`: an
+// Android library that compiles the phone sources the generated phone module
+// compiles (native/android), the codec the watch app compiles
+// (native/wearos/codec), and the Capacitor plugin around them (src/main). Its
+// resources are the phone's capability (wearjs_phone) and the raw file that
+// keeps it through resource shrinking; its manifest declares the service that
+// receives while the app is not running. Kotlin is compiled by the Android
+// Gradle Plugin 9, which Capacitor 9 apps build with.
+
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    classpath 'com.android.tools.build:gradle:9.4.1'
+  }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+  namespace = 'wearjs.phone'
+  compileSdk = rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 37
+  defaultConfig {
+    minSdkVersion rootProject.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
+  }
+  sourceSets {
+    main {
+      kotlin.srcDirs += ['../../native/android', '../../native/wearos/codec']
+      // The JVM tests of the phone sources are not part of the library.
+      kotlin.exclude 'tests/**'
+      res.srcDirs += ['../../native/android/res']
+    }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_21
+    targetCompatibility JavaVersion.VERSION_21
+  }
+}
+
+repositories {
+  google()
+  mavenCentral()
+}
+
+dependencies {
+  implementation project(':capacitor-android')
+  // The Data Layer client; the same version as the watch app (wear-plugin.json).
+  implementation 'com.google.android.gms:play-services-wearable:20.0.1'
+}

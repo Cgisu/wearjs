@@ -168,8 +168,8 @@ class WearPhoneLinkSource(
   }
 
   /**
-   * Why a call cannot carry [value], or null when it can: the texts of
-   * WearPhoneLinkCodec.payloadError, which the phone module uses, with their codes.
+   * Why a call cannot carry [value], or null when it can: the texts of the
+   * JS plugin's check, with their codes.
    */
   private fun payloadFailure(method: String, value: Any?): WearFailure? {
     val what = if (method == "updateContext") "context" else "message"

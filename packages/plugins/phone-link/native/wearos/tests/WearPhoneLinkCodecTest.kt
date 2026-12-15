@@ -3,7 +3,6 @@ package wearjs.shell
 import java.io.File
 import java.nio.file.Files
 import java.util.Random
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,14 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WearPhoneLinkCodecTest {
-
-  /** A message whose JSON is exactly `bytes` long, made of `filler` (of `width` bytes) repeated. */
-  private fun messageOfSize(bytes: Int, filler: String = "x", width: Int = 1): JSONObject {
-    // {"a":""} is 8 bytes.
-    val message = JSONObject().put("a", filler.repeat((bytes - 8) / width))
-    assertEquals(bytes, WearPhoneLinkCodec.encode(message).size)
-    return message
-  }
 
   @Test
   fun pathsAndCapabilitiesAreTheWireFormat() {
@@ -51,45 +42,6 @@ class WearPhoneLinkCodecTest {
   }
 
   @Test
-  fun aPayloadThatIsNotAnObjectIsRefusedWithTheSameTextAsTheJsPlugin() {
-    assertEquals(
-      "PhoneLink.send needs a message that is a JSON object",
-      WearPhoneLinkCodec.payloadError("send", null),
-    )
-    assertEquals(
-      "PhoneLink.send needs a message that is a JSON object",
-      WearPhoneLinkCodec.payloadError("send", JSONObject.NULL),
-    )
-    assertEquals(
-      "PhoneLink.send needs a message that is a JSON object",
-      WearPhoneLinkCodec.payloadError("send", JSONArray("[1]")),
-    )
-    assertEquals(
-      "PhoneLink.updateContext needs a context that is a JSON object",
-      WearPhoneLinkCodec.payloadError("updateContext", "text"),
-    )
-  }
-
-  @Test
-  fun theLimitIsInBytesOfUtf8JsonAndAnObjectAtTheLimitPasses() {
-    assertNull(WearPhoneLinkCodec.payloadError("send", messageOfSize(65536)))
-    assertEquals(
-      "PhoneLink.send failed: the message is 65537 bytes as JSON; the limit is 65536",
-      WearPhoneLinkCodec.payloadError("send", messageOfSize(65537)),
-    )
-    assertEquals(
-      "PhoneLink.updateContext failed: the context is 65537 bytes as JSON; the limit is 65536",
-      WearPhoneLinkCodec.payloadError("updateContext", messageOfSize(65537)),
-    )
-    // Two bytes per character: 32764 of them fill the limit, one more passes it.
-    assertNull(WearPhoneLinkCodec.payloadError("send", messageOfSize(65536, "é", 2)))
-    assertEquals(
-      "PhoneLink.send failed: the message is 65538 bytes as JSON; the limit is 65536",
-      WearPhoneLinkCodec.payloadError("send", messageOfSize(65538, "é", 2)),
-    )
-  }
-
-  @Test
   fun aNearbyNodeIsChosenBeforeOthersAndNoNodeGivesNull() {
     val far = PhoneLinkNode("far", false)
     val near = PhoneLinkNode("near", true)
@@ -102,19 +54,6 @@ class WearPhoneLinkCodecTest {
   fun reachabilityIsAnObjectWithOneBoolean() {
     assertEquals("""{"reachable":true}""", WearPhoneLinkCodec.reachabilityJson(true))
     assertEquals("""{"reachable":false}""", WearPhoneLinkCodec.reachabilityJson(false))
-  }
-
-  @Test
-  fun aTransferUsesTheMessageTextsOfTheJsPlugin() {
-    assertEquals(
-      "PhoneLink.transfer needs a message that is a JSON object",
-      WearPhoneLinkCodec.payloadError("transfer", null),
-    )
-    assertNull(WearPhoneLinkCodec.payloadError("transfer", messageOfSize(65536)))
-    assertEquals(
-      "PhoneLink.transfer failed: the message is 65537 bytes as JSON; the limit is 65536",
-      WearPhoneLinkCodec.payloadError("transfer", messageOfSize(65537)),
-    )
   }
 
   @Test

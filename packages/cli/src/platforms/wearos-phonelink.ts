@@ -7,7 +7,9 @@
  *
  * The watch side, the phone side, the codec and its tests are files of the
  * plugin; the CLI (the phoneModule host feature) writes the phone module
- * around them, with the plugin's codec in the module's own package.
+ * around them. The codec keeps its package (`wearjs.shell`) on the phone as
+ * well, where the phone sources import it, so that the module and a phone
+ * library built from the plugin's files compile the one file as it is.
  */
 
 import { readPluginFile, type ResolvedPlugin } from '../plugins/resolved'
@@ -55,7 +57,10 @@ export const wearPhoneLinkCodecKt = (
   plugin: ResolvedPlugin,
   packageName: string = SHELL_PACKAGE,
 ): string =>
-  withKotlinPackage(readPluginFile(plugin, 'native/wearos/WearPhoneLinkCodec.kt'), packageName)
+  withKotlinPackage(
+    readPluginFile(plugin, 'native/wearos/codec/WearPhoneLinkCodec.kt'),
+    packageName,
+  )
 
 /** JVM tests of the codec. */
 export const wearPhoneLinkCodecTestKt = (
@@ -78,9 +83,12 @@ export const wearPhoneLinkKt = (
 export const phoneWearXml = (plugin: ResolvedPlugin): string =>
   readPluginFile(plugin, 'native/android/res/values/wear.xml')
 
-/** Resource shrinking ignores tools:keep in values files; a raw resource file keeps the array. */
+/**
+ * Resource shrinking ignores tools:keep in values files; a raw resource file
+ * keeps the array. The phone side's copy, next to its wear.xml.
+ */
 export const keepXml = (plugin: ResolvedPlugin): string =>
-  readPluginFile(plugin, 'native/wearos/res/raw/keep.xml')
+  readPluginFile(plugin, 'native/android/res/raw/keep.xml')
 
 /** The phone theme: a plain platform theme, no extra library. */
 export const phoneThemesXml = readNativeFile('wearos/phone/res/values/themes.xml')

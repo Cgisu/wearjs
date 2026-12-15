@@ -15,6 +15,9 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONObject
+import wearjs.shell.PhoneLinkNode
+import wearjs.shell.WearPhoneLinkCodec
+import wearjs.shell.WearPhoneLinkInbox
 
 /**
  * The phone side of PhoneLink. A message or a context of the watch arrives

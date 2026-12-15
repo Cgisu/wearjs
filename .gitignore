@@ -4,6 +4,9 @@ node_modules/
 # Build output
 dist/
 *.tsbuildinfo
+# Swift packages (the phone-link plugin's Package.swift)
+.build/
+Package.resolved
 
 # Test output
 coverage/

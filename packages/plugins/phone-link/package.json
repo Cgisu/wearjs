@@ -1,7 +1,7 @@
 {
   "name": "@wearjs/plugin-phone-link",
   "version": "0.2.0-alpha.2",
-  "description": "wear.js phone-link plugin: messages to and from the paired phone on watchOS and Wear OS",
+  "description": "wear.js phone-link plugin: messages to and from the paired phone on watchOS and Wear OS, and the phone side for an iPhone or Android app built with Capacitor",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
   "homepage": "https://github.com/cgisu/wearjs#readme",
@@ -20,7 +20,8 @@
     "watchconnectivity",
     "data-layer",
     "watchos",
-    "wear-os"
+    "wear-os",
+    "capacitor"
   ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -35,23 +36,41 @@
       "types": "./dist/failures.d.ts",
       "module": "./dist/esm/failures.js",
       "default": "./dist/failures.js"
+    },
+    "./phone": {
+      "types": "./dist/phone.d.ts",
+      "module": "./dist/esm/phone.js",
+      "default": "./dist/phone.js"
     }
   },
   "typesVersions": {
     "*": {
       "failures": [
         "dist/failures.d.ts"
+      ],
+      "phone": [
+        "dist/phone.d.ts"
       ]
     }
   },
   "files": [
     "dist",
     "native",
+    "capacitor",
+    "Package.swift",
     "REFERENCE.md",
     "wear-plugin.json"
   ],
   "wearjs": {
     "plugin": "./wear-plugin.json"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "capacitor/ios"
+    },
+    "android": {
+      "src": "capacitor/android"
+    }
   },
   "sideEffects": false,
   "scripts": {
@@ -60,9 +79,16 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
+    "@capacitor/core": ">=9.0.0",
     "@wearjs/core": "workspace:^"
   },
+  "peerDependenciesMeta": {
+    "@capacitor/core": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@capacitor/core": "9.2.0",
     "@wearjs/core": "workspace:^"
   },
   "engines": {

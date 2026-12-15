@@ -1,11 +1,47 @@
 package wearjs.phone
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import wearjs.shell.WearPhoneLinkCodec
+import wearjs.shell.WearPhoneLinkInbox
 
 class WearPhoneLinkRulesTest {
+
+  /** A message whose JSON is exactly `bytes` long, made of `filler` (of `width` bytes) repeated. */
+  private fun messageOfSize(bytes: Int, filler: String = "x", width: Int = 1): JSONObject {
+    // {"a":""} is 8 bytes.
+    val message = JSONObject().put("a", filler.repeat((bytes - 8) / width))
+    assertEquals(bytes, WearPhoneLinkCodec.encode(message).size)
+    return message
+  }
+
+  @Test
+  fun aNullOrAnArrayIsNotAMessage() {
+    for (value in listOf(null, JSONObject.NULL, JSONArray("[1]"))) {
+      assertEquals(
+        "PhoneLink.send needs a message that is a JSON object",
+        WearPhoneLinkRules.payloadFailure("send", value)!!.message,
+      )
+    }
+  }
+
+  @Test
+  fun theLimitIsInBytesOfUtf8Json() {
+    assertNull(WearPhoneLinkRules.payloadFailure("send", messageOfSize(65536)))
+    assertEquals(
+      "PhoneLink.updateContext failed: the context is 65537 bytes as JSON; the limit is 65536",
+      WearPhoneLinkRules.payloadFailure("updateContext", messageOfSize(65537))!!.message,
+    )
+    // Two bytes per character: 32764 of them fill the limit, one more passes it.
+    assertNull(WearPhoneLinkRules.payloadFailure("send", messageOfSize(65536, "é", 2)))
+    assertEquals(
+      "PhoneLink.send failed: the message is 65538 bytes as JSON; the limit is 65536",
+      WearPhoneLinkRules.payloadFailure("send", messageOfSize(65538, "é", 2))!!.message,
+    )
+  }
 
   @Test
   fun aPayloadThatIsNotAnObjectIsAnInvalidArgument() {

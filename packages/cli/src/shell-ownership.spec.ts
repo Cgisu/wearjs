@@ -227,7 +227,7 @@ describe('every file of a platform folder is managed or app-owned', () => {
           'app/src/test/java/wearjs/shell/RenderTreeParseTest.kt',
           'app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt',
           'app/src/testMeasure/java/wearjs/shell/WearMeasureTest.kt',
-          'phone/src/test/java/wearjs/phone/WearPhoneLinkCodecTest.kt',
+          'phone/src/test/java/wearjs/shell/WearPhoneLinkCodecTest.kt',
         ]),
       )
     } finally {

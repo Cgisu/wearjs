@@ -1124,6 +1124,8 @@ const phoneModuleFiles = (
   const packagePath = PHONE_PACKAGE.replace(/\./g, '/')
   const sourceDir = `phone/src/main/java/${packagePath}`
   const testDir = `phone/src/test/java/${packagePath}`
+  // The codec keeps the watch's package; the phone sources import it.
+  const codecPath = SHELL_PACKAGE.replace(/\./g, '/')
   const resDir = 'phone/src/main/res'
   return [
     { path: 'phone/build.gradle', content: phoneBuildGradle(ctx, plugin) },
@@ -1132,16 +1134,16 @@ const phoneModuleFiles = (
       content: phoneManifestXml(xmlAttr(ctx.config.appName)),
     },
     {
-      path: `${sourceDir}/WearPhoneLinkCodec.kt`,
-      content: wearPhoneLinkCodecKt(plugin, PHONE_PACKAGE),
+      path: `phone/src/main/java/${codecPath}/WearPhoneLinkCodec.kt`,
+      content: wearPhoneLinkCodecKt(plugin),
     },
     { path: `${sourceDir}/WearPhoneLink.kt`, content: phoneWearPhoneLinkKt(plugin) },
     { path: `${sourceDir}/WearPhoneLinkRules.kt`, content: phoneRulesKt(plugin) },
     // The launcher screen is the app's own: generated once, never overwritten.
     { path: `${sourceDir}/MainActivity.kt`, content: phoneMainActivityKt(), scaffold: true },
     {
-      path: `${testDir}/WearPhoneLinkCodecTest.kt`,
-      content: wearPhoneLinkCodecTestKt(plugin, PHONE_PACKAGE),
+      path: `phone/src/test/java/${codecPath}/WearPhoneLinkCodecTest.kt`,
+      content: wearPhoneLinkCodecTestKt(plugin),
     },
     { path: `${testDir}/WearPhoneLinkRulesTest.kt`, content: phoneRulesTestKt(plugin) },
     { path: `${resDir}/values/wear.xml`, content: phoneWearXml(plugin) },

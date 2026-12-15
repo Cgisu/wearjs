@@ -1,3 +1,5 @@
+import Foundation
+
 /// The payload rules of the phone link. The messages are the ones the JS plugin
 /// rejects with, so a call fails the same way whichever side notices first.
 enum WearPhoneLinkCodec {

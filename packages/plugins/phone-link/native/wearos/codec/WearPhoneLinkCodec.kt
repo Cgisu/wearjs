@@ -66,20 +66,6 @@ object WearPhoneLinkCodec {
     }
   }
 
-  /**
-   * Why a call cannot carry `value`, or null when it can. `method` is
-   * "send" or "transfer" (a message) or "updateContext" (a context).
-   */
-  fun payloadError(method: String, value: Any?): String? {
-    val what = if (method == "updateContext") "context" else "message"
-    if (value !is JSONObject) return "PhoneLink.$method needs a $what that is a JSON object"
-    val size = encode(value).size
-    if (size > MAX_PAYLOAD_BYTES) {
-      return "PhoneLink.$method failed: the $what is $size bytes as JSON; the limit is $MAX_PAYLOAD_BYTES"
-    }
-    return null
-  }
-
   /** The node a message goes to: a nearby one when there is one, otherwise the first; null without nodes. */
   fun chooseNode(nodes: List<PhoneLinkNode>): PhoneLinkNode? = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
 

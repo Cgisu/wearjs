@@ -3,7 +3,9 @@ import { defineFailures } from '@wearjs/core'
 /**
  * The failures of the `PhoneLink` plugin, with the code each one has on every
  * platform: the watch's handlers, and the phone side (`ios`, `android`) that a
- * phone app calls.
+ * phone app calls. The `js` entries `phoneNotImplemented` and `phoneFailed`
+ * are the rejections of `@wearjs/plugin-phone-link/phone` that are not one of
+ * the phone side's own failures.
  */
 export const PHONE_LINK_FAILURES = defineFailures('PhoneLink', {
   unsupportedMethod: {
@@ -24,7 +26,7 @@ export const PHONE_LINK_FAILURES = defineFailures('PhoneLink', {
   watchUnreachable: {
     code: 'UNAVAILABLE',
     message: 'PhoneLink.send failed: the watch is not reachable',
-    sites: ['ios', 'android'],
+    sites: ['ios', 'android', 'dev'],
   },
   notStarted: {
     code: 'UNAVAILABLE',
@@ -55,5 +57,15 @@ export const PHONE_LINK_FAILURES = defineFailures('PhoneLink', {
     code: 'NATIVE_ERROR',
     message: 'PhoneLink.transfer failed: {reason}',
     sites: ['wearos', 'android'],
+  },
+  phoneNotImplemented: {
+    code: 'NOT_IMPLEMENTED',
+    message: 'PhoneLink.{method} is not available in this phone app: {reason}',
+    sites: ['js'],
+  },
+  phoneFailed: {
+    code: 'NATIVE_ERROR',
+    message: 'PhoneLink.{method} failed in the phone app: {reason}',
+    sites: ['js'],
   },
 })

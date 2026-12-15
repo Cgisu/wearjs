@@ -201,6 +201,9 @@ importers:
 
   packages/plugins/phone-link:
     devDependencies:
+      '@capacitor/core':
+        specifier: 9.2.0
+        version: 9.2.0
       '@wearjs/core':
         specifier: workspace:^
         version: link:../../core
@@ -448,6 +451,9 @@ packages:
 
   '@braidai/lang@1.1.2':
     resolution: {integrity: sha512-qBcknbBufNHlui137Hft8xauQMTZDKdophmLFv05r2eNmdIv/MlPuP4TdUknHG68UdWLgVZwgxVe735HzJNIwA==}
+
+  '@capacitor/core@9.2.0':
+    resolution: {integrity: sha512-9vQsUqeDrHHhfZPcqbgcg2X/0QEy3rzIlt6UxL2ozgSnET3ELJBDxJedMl9bHyfeCrOnEmdYBLDyuGPgEVUiWA==}
 
   '@colors/colors@1.5.0':
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
@@ -3507,6 +3513,10 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.7
 
   '@braidai/lang@1.1.2': {}
+
+  '@capacitor/core@9.2.0':
+    dependencies:
+      tslib: 2.9.1
 
   '@colors/colors@1.5.0':
     optional: true
