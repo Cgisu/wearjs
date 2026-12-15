@@ -414,9 +414,11 @@ push` sends one from the developer's machine, with the signing key kept
    behind `capabilities.buttons`, which hands the multifunction buttons to
    the script while it listens. The Wear OS one-handed gesture is wired to the
    primary action through Compose for Wear OS, and JVM tests run what the
-   library would. Remaining: the gesture itself on a Wear OS 7 watch or
-   emulator, its on-screen hint, and a run of the buttons on a Wear OS
-   watch. A first multifunction button press, injected on a
+   library would. On a Wear OS 7.1 emulator, the double pinch that the
+   system's gesture service injects ran the primary action of a button on
+   the screen. Remaining: the gesture's on-screen hint, the gesture on a
+   Wear OS 7 watch, and a run of the buttons on a Wear OS watch. A first
+   multifunction button press, injected on a
    Wear OS emulator, reached a listener and otherwise ran the primary
    action; the emulator lists no buttons, so `getButtons` is unchecked.
 8. **speech and cues** — in place behind `capabilities.speech`: spoken

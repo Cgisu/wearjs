@@ -78,7 +78,7 @@ export const PLUGIN_STEPS = [
     },
   },
   {
-    name: '8 buttons: stem1 reaches a listener, else the primary action',
+    name: '8 buttons: stem1 reaches a listener, else the primary action, which the one-handed gesture runs from API 37',
     needs,
     run: async context => {
       const { device } = context
@@ -89,7 +89,34 @@ export const PLUGIN_STEPS = [
       await tapAndRead(device, 'Unlisten', /not listening/)
       device.key('KEYCODE_STEM_1')
       await device.waitForText(/presses 1 primary 1/, 'the primary action run by stem1')
-      return [listed[0], 'stem1 with a listener: presses 1 primary 0', 'without: primary 1']
+      const shown = [listed[0], 'stem1 with a listener: presses 1 primary 0', 'without: primary 1']
+      // Wear OS 7 (API 37) has the one-handed gesture. The system's gesture
+      // service injects it as the double pinch, for the app in front that
+      // subscribed to the primary action; it fails when no app did.
+      if (Number(device.shell('getprop ro.build.version.sdk').trim()) < 37) {
+        return [...shown, 'no one-handed gesture below API 37']
+      }
+      // The button takes the gesture while its middle is on the screen; the
+      // list takes it, and scrolls, otherwise.
+      const middle = async () => {
+        const button = (await device.nodes()).find(n => n.text === 'Primary')
+        return button ? (button.bounds[1] + button.bounds[3]) / 2 : undefined
+      }
+      for (let swipe = 0; swipe < 4; swipe++) {
+        const y = await middle()
+        if (y !== undefined && y > 0 && y < device.height()) break
+        device.swipeUp()
+        await sleep(800)
+      }
+      const y = await middle()
+      if (y === undefined || y <= 0 || y >= device.height()) {
+        throw new Error(`the middle of Primary is not on the screen: ${y}`)
+      }
+      // The shell registers the button for the gesture after it is laid out there.
+      await sleep(1000)
+      device.shell('cmd IWearGestureService gesture DoublePinch')
+      await device.waitForText(/presses 1 primary 2/, 'the primary action run by the gesture')
+      return [...shown, 'one-handed gesture: primary 2']
     },
   },
   {
