@@ -358,7 +358,7 @@ export const PLUGIN_STEPS = [
       const started = await tapAndRead(device, 'Start', /acc \w+ steps \w+|[A-Z_]{4,}/)
       if (!/acc true/.test(started[0])) throw new Error(`start: ${started[0]}`)
       for (let i = 0; i < 4; i++) {
-        device.emu(`sensor set acceleration ${(i % 2) * 2}:9.8:${i * 0.5}`)
+        device.emu(`sensor set acceleration ${(i % 2) * 0.5}:${i * 0.3}:9.8`)
         await sleep(500)
       }
       const batches = await context.waitFor(
@@ -369,6 +369,11 @@ export const PLUGIN_STEPS = [
         'three accelerometer batches',
         { timeout: 20_000, interval: 1000 },
       )
+      // On Wear OS 7 the changed acceleration can be read as a lowered wrist
+      // (the ungaze gesture in logcat), which puts the screen into ambient
+      // mode, where a tap only wakes it; the screen is woken before Stop.
+      device.wake()
+      await sleep(500)
       await tapAndRead(device, 'Stop', /stopped/)
       const stopped = await readNumber(device, /batches (\d+)/)
       await sleep(2500)
@@ -896,7 +901,7 @@ async function chooseInStream(device, context, { card, button, shown, home = tru
           .filter(text => text !== '' && text !== '*')
           .join(' | ')
         if (shown.test(last)) return true
-        const action = button ? nodes.find(n => n.text === button && n.clickable) : undefined
+        const action = button ? actionButton(nodes, button, card) : undefined
         const title = nodes.find(n => n.text === card)
         if (action) tap(action, `button ${button}`)
         else if (title && !taps.includes('card')) tap(title, 'card')
@@ -915,6 +920,30 @@ async function chooseInStream(device, context, { card, button, shown, home = tru
 }
 
 /**
+ * The node to tap for the action `label` of an expanded notification: the
+ * label itself when it is clickable, otherwise the smallest clickable node
+ * around it that does not also hold the card's text `card`. On Wear OS 5 the
+ * label is clickable; on Wear OS 7 the label of the probe's one action is a
+ * plain text in a clickable button, and the expanded card around both is
+ * clickable too.
+ */
+function actionButton(nodes, label, card) {
+  const found = nodes.find(n => n.text === label)
+  if (!found) return undefined
+  if (found.clickable) return found
+  const holds = (outer, inner) =>
+    outer.bounds[0] <= inner.bounds[0] &&
+    outer.bounds[1] <= inner.bounds[1] &&
+    outer.bounds[2] >= inner.bounds[2] &&
+    outer.bounds[3] >= inner.bounds[3]
+  const title = nodes.find(n => n.text === card)
+  const area = n => (n.bounds[2] - n.bounds[0]) * (n.bounds[3] - n.bounds[1])
+  return nodes
+    .filter(n => n.clickable && holds(n, found) && !(title && holds(n, title)))
+    .sort((a, b) => area(a) - area(b))[0]
+}
+
+/**
  * Open the notification stream from the watch face (a swipe up), open the
  * probe's notification, scroll to its "Ack" action and choose it.
  */
@@ -928,7 +957,7 @@ async function tapNotificationAction(device, context) {
   await context.waitFor(
     async () => {
       const nodes = await device.nodes()
-      const ack = nodes.find(n => n.text === 'Ack' && n.clickable)
+      const ack = actionButton(nodes, 'Ack', 'Probe notification')
       if (ack) {
         const [x1, y1, x2, y2] = ack.bounds
         device.shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`)
