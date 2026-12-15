@@ -281,11 +281,14 @@ around it. In order:
      system wakes the app, the native side keeps the message in an inbox,
      and the script receives it on its next start. Remaining: a run on a
      Wear OS watch and an Android phone, an App Store export with the
-     companion, and a Capacitor plugin over the same native modules (React
-     Native and Flutter adapters after 1.0). A handler that runs without the
-     UI when a queued message wakes the app waits for the background tasks
-     after 1.0: the system decides when it delivers and how long the app
-     runs, and an alert that must arrive at once goes through push.
+     companion, and a run of the Capacitor plugin over the same native
+     modules on a paired iPhone and Android phone (it builds, and
+     `phoneLink.phoneApp: "external"` leaves the phone app to it);
+     adapters for other phone toolkits after 1.0. A handler that runs
+     without the UI when a queued message wakes the app waits for the
+     background tasks after 1.0: the system decides when it delivers and
+     how long the app runs, and an alert that must arrive at once goes
+     through push.
 7. **create-wear → publish** — in place: a TypeScript app entry
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`

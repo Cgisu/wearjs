@@ -113,6 +113,40 @@ those that were handled. A failure has a code and a message of
 `transferMessage` and `publishContext` give a `WearPhoneLinkError`, and
 `send`, `transfer` and `updateContext` give its message.
 
+### A phone app built with Capacitor
+
+The package is also the Capacitor plugin `PhoneLink` (Capacitor 9; optional
+peer `@capacitor/core` `>=9.0.0`), and `@wearjs/plugin-phone-link/phone` is
+its API for the phone app: `send`, `transfer`, `updateContext`,
+`isReachable` and `addListener` (`message`, `context`,
+`reachabilityChange`), with the payloads and the 65536-byte check of the
+watch API. The plugin compiles the same phone sources as the generated apps:
+
+| Platform | Built from                                                                                                                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| iPhone   | `Package.swift` (Swift Package Manager, package `WearjsPluginPhoneLink`): `native/ios/`, the codec of `native/watchos/`, `capacitor/ios/`                 |
+| Android  | `capacitor/android/build.gradle`, a library with the source folders `native/android/` and `native/wearos/codec/`, the listener service and `wearjs_phone` |
+
+The plugin leaves `onMessage` unset: the watch's messages wait in the
+inbox, and the API takes them with `takeQueued` when the plugin sends
+`queued`, hands them to the `message` listeners in order, and acknowledges
+them with `ackQueued`. A rejection is a `WearError` of
+`PHONE_LINK_FAILURES`: a failure of the phone side keeps its code and
+message, Capacitor's `UNIMPLEMENTED` (no implementation on the platform)
+is `phoneNotImplemented` with `NOT_IMPLEMENTED`, and any other rejection
+`phoneFailed`. `remove()` of a handle returns at once. In a browser,
+`WebPhoneLink` behaves as `DevPhoneLink`: it records the calls, reports
+the watch as unreachable until `reachable` is set, rejects `send` with
+`watchUnreachable` meanwhile, and `emit(event, data)` simulates the watch.
+
+With `"phoneLink": { "phoneApp": "external" }` in `wear.config.json` the
+CLI writes no Companion target and no `phone` module and installs no phone
+app; the watch app keeps `WKCompanionAppBundleIdentifier`. The Capacitor
+app takes the bundle id `watchos.bundleId` and embeds the watch app on the
+iPhone, and the application id `wearos.applicationId` and the watch app's
+signing key on Android. Embedding the watch app in the Capacitor app's
+Xcode project for the App Store is a manual step.
+
 A watch app already published without a companion is a different case: on
 watchOS, adding an iPhone app to a watch-only app in the store is not a
 plain update. `wear doctor` reports it.

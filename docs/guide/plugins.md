@@ -343,6 +343,28 @@ Things the app should know:
 - `updateContext` keeps only the latest state on each side, and a context published while the other app was closed arrives when it opens.
 - The development fallback records `send`, `transfer` and `updateContext`, reports the phone as unreachable, and rejects `send` until a test sets it reachable, as a watch does with no phone nearby.
 
+### A phone app built with Capacitor
+
+The phone app can be your own app built with Capacitor 9 (Node 24 for its CLI, iOS 16, Android API 26 and later) instead of the generated one. The same package is the Capacitor plugin `PhoneLink`: install `@wearjs/plugin-phone-link` and `@wearjs/core` in the phone app, run `npx cap sync`, and use the phone API, which has the payloads and the failures of the watch API:
+
+```ts
+import { PhoneLink } from '@wearjs/plugin-phone-link/phone'
+
+await PhoneLink.addListener('message', message => console.log('from the watch', message))
+const { reachable } = await PhoneLink.isReachable()
+if (reachable) await PhoneLink.send({ message: { kind: 'ping' } })
+await PhoneLink.updateContext({ context: { phoneTime: Date.now() } })
+```
+
+A `message` listener also gets the messages that arrived while it did not exist, in the order they were sent. In a browser the plugin behaves as the development fallback of the watch: no watch is reachable and `send` rejects with `UNAVAILABLE`.
+
+Set `"phoneLink": { "phoneApp": "external" }` in the watch project's `wear.config.json`: `wear sync` then writes no Companion target and no `phone` module, `wear run` installs no phone app, and the watch app keeps the keys that pair it with your app. The pairing needs:
+
+- On the iPhone, the bundle id `watchos.bundleId` for the Capacitor app, which embeds the watch app (`<bundle id>.watchkitapp`). To publish, add the watch app's target to the Capacitor app's Xcode project and embed it there, then archive the Capacitor app; no `wear` command does this yet. Add `import WearPhoneLinkCapacitor` to `ios/App/App/AppDelegate.swift` and call `WearPhoneLink.shared.activate()` in its `application(_:didFinishLaunchingWithOptions:)`, so the session is activated at launch.
+- On Android, the application id `wearos.applicationId` for the Capacitor app and the signing key of the watch app. The plugin brings the listener service that receives while the app is closed and the `wearjs_phone` capability.
+
+`wear doctor` lists these ids. `.github/fixtures/capacitor-app/` is such an app, with a script that builds it for the iPhone and Android.
+
 The wire format and the native contract are in the [package reference](../../packages/plugins/phone-link/REFERENCE.md).
 
 ## Notifications

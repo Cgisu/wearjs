@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A phone app built with Capacitor 9 can talk to the watch app:
+  `@wearjs/plugin-phone-link` is also the Capacitor plugin `PhoneLink`
+  (Swift Package Manager on the iPhone, an Android library), compiled from
+  the same phone sources as the generated phone apps, and
+  `@wearjs/plugin-phone-link/phone` is its API, with the payloads and the
+  failures of the watch API and a browser fallback. `phoneLink.phoneApp:
+"external"` in `wear.config.json` stops the CLI from writing and
+  installing a phone app, and `wear doctor` names the ids the phone app
+  needs. `answeredError` in `@wearjs/core` turns a rejection of another
+  bridge into a `WearError`.
+
 - The phone side of phone-link, in the generated iPhone companion app and
   Android `phone` module, keeps the watch's messages that the phone app has
   not taken in an inbox until they are acknowledged: without `onMessage`,
