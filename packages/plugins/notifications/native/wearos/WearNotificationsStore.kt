@@ -5,6 +5,10 @@ import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -46,19 +50,70 @@ fun notificationOpen(json: JSONObject?): JSONObject? {
 /** A button: its id, its title and the screen it opens, if any. */
 class NotificationButton(val id: String, val title: String, val open: JSONObject? = null)
 
+/**
+ * A time of the day in the watch's time zone, on some weekdays (`sun` to
+ * `sat`) or, when there are none, every day.
+ */
+class WearRepeat(val hour: Int, val minute: Int, val weekdays: List<String>) {
+  /** The places it takes of the pending limit: one for each weekday, as on watchOS. */
+  val slots: Int get() = maxOf(1, weekdays.size)
+
+  /**
+   * The first time after [after]. A time the clocks skip comes later by the
+   * length of the gap, and one they show twice is taken the first time
+   * (ZonedDateTime.of). The JS plugin's nextRepeat computes the same one.
+   */
+  fun next(after: Long, zone: ZoneId): Long {
+    var date = Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
+    while (true) {
+      val time = ZonedDateTime.of(date, LocalTime.of(hour, minute), zone).toInstant().toEpochMilli()
+      val named = weekdays.isEmpty() || WEEKDAYS[date.dayOfWeek.value - 1] in weekdays
+      if (named && time > after) return time
+      date = date.plusDays(1)
+    }
+  }
+
+  fun toJson(): JSONObject =
+    JSONObject().put("hour", hour).put("minute", minute).put("weekdays", JSONArray(weekdays))
+
+  companion object {
+    /** In the order of java.time, where Monday is 1. */
+    private val WEEKDAYS = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+    /** Null for anything the JS plugin does not send. */
+    fun fromJson(json: JSONObject): WearRepeat? {
+      val hour = json.optInt("hour", -1)
+      val minute = json.optInt("minute", -1)
+      val listed = json.optJSONArray("weekdays") ?: return null
+      val weekdays = (0 until listed.length()).map { listed.optString(it) }
+      if (hour !in 0..23 || minute !in 0..59 || !WEEKDAYS.containsAll(weekdays)) return null
+      return WearRepeat(hour, minute, weekdays)
+    }
+  }
+}
+
 /** A notification in the complete shape the JS plugin sends. */
 class WearNotification(
   val id: String,
   val title: String,
   val body: String,
-  /** Epoch milliseconds; 0 for "now". */
+  /** Epoch milliseconds; 0 for "now". With a repeat, the next time, which the store fills in. */
   val at: Long,
   val priority: String,
   val actions: List<NotificationButton>,
   val data: JSONObject,
   /** The screen a tap opens, and a button without its own; null for none. */
   val open: JSONObject? = null,
+  /** When it shows again and again; null for a notification that shows once. */
+  val repeat: WearRepeat? = null,
 ) {
+  val slots: Int get() = repeat?.slots ?: 1
+
+  /** With the next time of its repeat after [now]; itself without a repeat. */
+  fun next(now: Long, zone: ZoneId): WearNotification =
+    if (repeat == null) this
+    else WearNotification(id, title, body, repeat.next(now, zone), priority, actions, data, open, repeat)
+
   fun toJson(): JSONObject {
     val buttons = JSONArray()
     for (action in actions) {
@@ -75,6 +130,7 @@ class WearNotification(
       .put("actions", buttons)
       .put("data", data)
     open?.let { json.put("open", it) }
+    repeat?.let { json.put("repeat", it.toJson()) }
     return json
   }
 
@@ -84,7 +140,7 @@ class WearNotification(
   companion object {
     private val PRIORITIES = setOf("low", "default", "high")
 
-    /** Null when the value is not a notification (no id or no title). */
+    /** Null when the value is not a notification (no id, no title, or a damaged button or repeat). */
     fun fromJson(json: JSONObject?): WearNotification? {
       if (json == null) return null
       val id = json.optString("id", "")
@@ -102,6 +158,7 @@ class WearNotification(
           buttons.add(NotificationButton(actionId, actionTitle, notificationOpen(action.optJSONObject("open"))))
         }
       }
+      val repeat = json.optJSONObject("repeat")?.let { WearRepeat.fromJson(it) ?: return null }
       return WearNotification(
         id,
         title,
@@ -111,6 +168,7 @@ class WearNotification(
         buttons,
         json.optJSONObject("data") ?: JSONObject(),
         notificationOpen(json.optJSONObject("open")),
+        repeat,
       )
     }
   }
@@ -120,7 +178,7 @@ class WearNotification(
 class WearNotificationsStore(private val file: File?, initial: List<WearNotification> = emptyList()) {
   private val items = ArrayList<WearNotification>(initial)
 
-  /** Scheduled and not yet shown, earliest first (ties by id). */
+  /** Scheduled and not yet shown, and the ones that repeat, earliest first (ties by id). */
   val pending: List<WearNotification>
     get() = items.sortedWith(compareBy<WearNotification>({ it.at }, { it.id }))
 
@@ -132,19 +190,45 @@ class WearNotificationsStore(private val file: File?, initial: List<WearNotifica
   /**
    * Whether scheduling `incoming` would leave more than the limit pending:
    * the pending ones that are not replaced, plus the incoming ones that are
-   * for later. Notifications shown now do not count.
+   * for later. Notifications shown now do not count; one that repeats on some
+   * weekdays counts once for each of them.
    */
   fun exceedsLimit(incoming: List<WearNotification>, now: Long): Boolean {
     val ids = incoming.map { it.id }.toSet()
-    val kept = items.count { it.id !in ids }
-    return kept + incoming.count { it.at > now } > MAX_PENDING
+    val kept = items.filter { it.id !in ids }
+    val later = incoming.filter { it.repeat != null || it.at > now }
+    return (kept + later).sumOf { it.slots } > MAX_PENDING
   }
 
-  /** Replaces the notifications with the same ids; only the ones for later are kept. */
-  fun replace(incoming: List<WearNotification>, now: Long) {
+  /** Replaces the notifications with the same ids; only the ones for later are kept, a repeat with its next time. */
+  fun replace(incoming: List<WearNotification>, now: Long, zone: ZoneId) {
     val ids = incoming.map { it.id }.toSet()
     items.removeAll { it.id in ids }
-    items.addAll(incoming.filter { it.at > now })
+    items.addAll(incoming.map { it.next(now, zone) }.filter { it.at > now })
+  }
+
+  /**
+   * The notification to show when the alarm of [id] fires, or null. One that
+   * repeats stays pending with its next time, which the caller arms.
+   */
+  fun fire(id: String, now: Long, zone: ZoneId): WearNotification? {
+    val fired = take(id) ?: return null
+    if (fired.repeat == null) return fired
+    items.add(fired.next(now, zone))
+    return if (fired.at <= now) fired else null
+  }
+
+  /**
+   * Takes out what is due, and sets every repeat to its next time after [now]
+   * in [zone]: after a restart, a change of the time zone, and when the app
+   * starts. A repeat that was missed more than once is due once.
+   */
+  fun resume(now: Long, zone: ZoneId): List<WearNotification> {
+    val due = due(now)
+    items.removeAll(due.toSet())
+    items.addAll(due.filter { it.repeat != null })
+    items.replaceAll { it.next(now, zone) }
+    return due
   }
 
   /** Removes the ids; returns what was removed. */

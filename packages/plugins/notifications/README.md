@@ -44,15 +44,16 @@ if (display === 'granted') {
 | Method                                  | Description                                       |
 | --------------------------------------- | ------------------------------------------------- |
 | `checkPermissions` `requestPermissions` | Permission to show notifications                  |
-| `schedule`                              | Show notifications now or at a time               |
+| `schedule`                              | Show notifications now, at a time, or repeating   |
 | `cancel`                                | Cancel notifications by id                        |
-| `getPending`                            | Scheduled notifications not yet shown             |
+| `getPending`                            | Scheduled and repeating notifications             |
 | `registerForPush`                       | Device token for APNs or Firebase Cloud Messaging |
 | `addListener`                           | `action`: a tap or a button                       |
 
 ## Platform notes
 
-- At most 64 notifications can be pending.
+- `repeat: { hour, minute, weekdays }` shows a notification every day or on some weekdays.
+- At most 64 notifications can be pending. A repeat counts once for each of its weekdays.
 - On Wear OS, a scheduled notification can appear later than `at`: the system may delay it to save
   battery.
 - Push needs `capabilities.push`, and on Wear OS also `wearos.googleServicesFile`.

@@ -17,6 +17,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import java.io.File
+import java.time.ZoneId
 import org.json.JSONArray
 import org.json.JSONObject
 import wearjs.app.R
@@ -52,6 +53,19 @@ internal object WearNotificationSystem {
       notification.at,
       alarmPending(context, notification.id, true)!!,
     )
+  }
+
+  /**
+   * Shows what is due and arms the rest. Alarms do not survive a restart or a
+   * forced stop, and the alarm of a repeat is set for one moment, which is
+   * another one in another time zone.
+   */
+  fun resume(context: Context) {
+    val store = load(context)
+    val due = store.resume(System.currentTimeMillis(), ZoneId.systemDefault())
+    for (notification in store.pending) arm(context, notification)
+    for (notification in due) post(context, notification)
+    store.save()
   }
 
   fun disarm(context: Context, id: String) {
@@ -326,11 +340,12 @@ class WearNotificationsSource(
       WearNotificationSystem.cancelShown(context, notification.id)
       WearNotificationSystem.disarm(context, notification.id)
     }
-    store.replace(incoming, now)
+    store.replace(incoming, now, ZoneId.systemDefault())
     store.save()
     for (notification in incoming) {
-      if (notification.at <= now) WearNotificationSystem.post(context, notification)
-      else WearNotificationSystem.arm(context, notification)
+      val later = store.get(notification.id)
+      if (later == null) WearNotificationSystem.post(context, notification)
+      else WearNotificationSystem.arm(context, later)
     }
     val ids = JSONArray()
     for (notification in incoming) ids.put(notification.id)
@@ -367,27 +382,23 @@ class WearNotificationsSource(
   }
 }
 
-/** Posts a notification when its alarm fires, if it is still pending. */
+/** Posts a notification when its alarm fires, if it is still pending, and arms the next time of one that repeats. */
 class WearNotificationReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.data?.authority ?: return
     val store = WearNotificationSystem.load(context)
-    val notification = store.take(id) ?: return
-    WearNotificationSystem.post(context, notification)
+    val notification = store.fire(id, System.currentTimeMillis(), ZoneId.systemDefault())
+    // Before the rest, so that no failure there ends the repeat.
+    store.get(id)?.let { WearNotificationSystem.arm(context, it) }
+    notification?.let { WearNotificationSystem.post(context, it) }
     store.save()
   }
 }
 
-/** Alarms do not survive a restart: arm the stored notifications again and show the ones that are due. */
+/** After a restart and when the time zone changes: arms the stored notifications again and shows the ones that are due. */
 class WearNotificationBootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-    val store = WearNotificationSystem.load(context)
-    val now = System.currentTimeMillis()
-    val due = store.due(now)
-    store.remove(due.map { it.id })
-    for (notification in due) WearNotificationSystem.post(context, notification)
-    store.save()
-    for (notification in store.pending) WearNotificationSystem.arm(context, notification)
+    if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_TIMEZONE_CHANGED) return
+    WearNotificationSystem.resume(context)
   }
 }

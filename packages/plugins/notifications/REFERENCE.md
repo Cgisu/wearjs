@@ -13,21 +13,24 @@ runs or when it opens for that action.
 
 ## Notifications
 
-| Field      | Type                         | Notes                                                                     |
-| ---------- | ---------------------------- | ------------------------------------------------------------------------- |
-| `id`       | string                       | 1 to 64 letters, digits, `.`, `_` or `-`; scheduling it again replaces it |
-| `title`    | string                       | required                                                                  |
-| `body`     | string                       | optional                                                                  |
-| `at`       | number                       | epoch milliseconds; omitted or in the past shows it now                   |
-| `priority` | `low` \| `default` \| `high` | default `default`                                                         |
-| `actions`  | `{ id, title, open? }[]`     | up to 3 buttons; an action id cannot be `tap`                             |
-| `data`     | JSON object                  | up to 4096 bytes as UTF-8 JSON; handed back with the chosen action        |
-| `open`     | `{ route, params? }`         | the screen a tap opens, and a button without its own `open`               |
+| Field      | Type                           | Notes                                                                      |
+| ---------- | ------------------------------ | -------------------------------------------------------------------------- |
+| `id`       | string                         | 1 to 64 letters, digits, `.`, `_` or `-`; scheduling it again replaces it  |
+| `title`    | string                         | required                                                                   |
+| `body`     | string                         | optional                                                                   |
+| `at`       | number                         | epoch milliseconds; omitted or in the past shows it now                    |
+| `repeat`   | `{ hour, minute?, weekdays? }` | shows it again and again ([Repeating](#repeating)); not together with `at` |
+| `priority` | `low` \| `default` \| `high`   | default `default`                                                          |
+| `actions`  | `{ id, title, open? }[]`       | up to 3 buttons; an action id cannot be `tap`                              |
+| `data`     | JSON object                    | up to 4096 bytes as UTF-8 JSON; handed back with the chosen action         |
+| `open`     | `{ route, params? }`           | the screen a tap opens, and a button without its own `open`                |
 
 At most 64 notifications can be pending at once; `schedule` rejects past
 that with `Notifications.schedule failed: at most 64 notifications can be
 pending`. Notifications are checked in JS, so an invalid one is rejected with
 the same message on every platform and nothing reaches the shell.
+
+A notification that repeats on some weekdays counts once for each of them.
 
 A scheduled notification never shows early. On Wear OS it uses an inexact
 alarm, the kind the platform recommends for a time the user picked, and the
@@ -42,6 +45,37 @@ shows on that watch only.
 
 A time-sensitive notification breaks through Focus on watchOS unless the
 user turned that off for the app.
+
+## Repeating
+
+`repeat` names a time of the day in the watch's own time zone, every day or on
+some weekdays (`sun`, `mon`, `tue`, `wed`, `thu`, `fri`, `sat`):
+
+```ts
+await Notifications.schedule({
+  notifications: [
+    { id: 'plan', title: 'Plan the day', repeat: { hour: 8 } },
+    { id: 'run', title: 'Run', repeat: { hour: 18, minute: 30, weekdays: ['mon', 'thu'] } },
+  ],
+})
+```
+
+| Field      | Type     | Notes                               |
+| ---------- | -------- | ----------------------------------- |
+| `hour`     | number   | 0 to 23                             |
+| `minute`   | number   | 0 to 59; default 0                  |
+| `weekdays` | string[] | at least one; without it, every day |
+
+It shows until `cancel` removes it or the id is scheduled again without
+`repeat`. `getPending` lists it once, with the next time it shows as `at`.
+
+On Wear OS the shell computes the next time each time one is shown, after a
+restart, when the time zone changes and when the app starts. A time that the
+change to summer time skips comes later by the length of the gap, and one that
+the clocks show twice is taken the first time. One that was due while the watch
+was off shows once after the start. On watchOS the system repeats it from the
+hour, the minute and the weekday; Apple does not document what a change of the
+time zone or of the clocks does to it.
 
 ## Permission
 
@@ -154,8 +188,9 @@ on a debug build read it with
 
 Each shell registers a `Notifications` handler for these methods. The
 arguments always carry the complete shape that `normalizeNotification`
-produces (`body` `""`, `at` `0` for now, `priority`, `actions` `[]`, `data`
-`{}` when not given). A call made while the capability is off fails with the
+produces (`body` `""`, `at` `0` for now and for a repeat, `priority`, `actions`
+`[]`, `data` `{}` when not given; `repeat` with its three fields, `weekdays` `[]`
+for every day, only when given). A call made while the capability is off fails with the
 "disabled" message (`code` `DISABLED`) that names `capabilities.notifications`.
 
 | Method               | Args                                     | Result                                                                       |
@@ -171,7 +206,8 @@ produces (`body` `""`, `at` `0` for now, `priority`, `actions` `[]`, `data`
 `schedule` replaces pending and shown notifications with the same id, and
 rejects with the pending-limit message when the pending count would pass 64
 (notifications shown now do not count). `getPending` returns the scheduled
-ones not yet shown, in the shape they were scheduled with. The shell holds
+ones not yet shown and the ones that repeat, in the shape they were scheduled
+with, a repeat with its next time as `at`. The shell holds
 chosen actions (at most 20, oldest dropped) and emits the event `actions`
 (`{}`) each time one arrives; the plugin then calls `takeActions`. A
 `takeActions` that fails is reported as `[wear] Notifications actions: ...`.
@@ -182,7 +218,10 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
   with `.alert` and `.sound`; `checkPermissions` maps `notDetermined` to
   `prompt`, `denied` to `denied`, everything else to `granted`.
 - `schedule` → a `UNNotificationRequest` per notification, with no trigger
-  for now and a `UNTimeIntervalNotificationTrigger` for a later `at`. The
+  for now and a `UNTimeIntervalNotificationTrigger` for a later `at`. A repeat
+  is a `UNCalendarNotificationTrigger` with `repeats`, which names one weekday
+  at most: on some weekdays it is one request for each, with the identifier
+  `<id>#<weekday>` (1 is Sunday). The
   notification JSON rides in `userInfo`, so `getPending` reads it back from
   `pendingNotificationRequests`. Actions become a `UNNotificationCategory`
   per action list, registered with the categories already set; every
@@ -205,8 +244,10 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
 - Three channels, created before the first notification: one per priority.
 - `schedule` → posts now, or keeps the notification in the app's files and
   arms `AlarmManager.setAndAllowWhileIdle` for `at`. A receiver posts it when
-  the alarm fires; a boot receiver arms the stored ones again after a restart
-  (`RECEIVE_BOOT_COMPLETED`), and shows those whose time passed.
+  the alarm fires, and arms the next time of a repeat; a second one arms the
+  stored ones again after a restart (`RECEIVE_BOOT_COMPLETED`) and when the time
+  zone changes (`TIMEZONE_CHANGED`), and shows those whose time passed. The
+  same happens when the app starts, since a forced stop clears the alarms.
 - A tap and each action open the app's activity through
   `PendingIntent.getActivity`; the activity hands the chosen action to the
   handler, which removes the notification it came from. The intent also
@@ -233,7 +274,7 @@ Setting `"capabilities": { "notifications": true }` in `wear.config.json`
 generates the native source, entitlement and manifest entries described
 above. Run `wear sync` after changing it. Off a watch, the JS API and its dev
 fallback work everywhere: `DevNotifications` records what was shown, keeps
-scheduled ones pending until `deliver()`, and `choose(id, actionId)`
+scheduled ones pending until `deliver()` (a repeat stays, with its next time), and `choose(id, actionId)`
 simulates the user: it hands the app the open request of the choice, as a
 shell does, then emits `action`.
 

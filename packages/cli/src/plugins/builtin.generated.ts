@@ -129,7 +129,7 @@ export const BUILTIN_DESCRIPTORS = {
         {
           key: 'notifications',
           description:
-            'Local notifications through @wearjs/plugin-notifications: permission, immediate and scheduled notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon.',
+            'Local notifications through @wearjs/plugin-notifications: permission, immediate, scheduled and repeating notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon.',
         },
         {
           key: 'push',

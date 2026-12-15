@@ -41,6 +41,19 @@ export interface NotificationAction {
   open?: NotificationOpen
 }
 
+/** A day of the week in a {@link NotificationRepeat}. */
+export type NotificationWeekday = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat'
+
+/** A time of the day, in the watch's own time zone, at which a notification shows again and again. */
+export interface NotificationRepeat {
+  /** 0 to 23. */
+  hour: number
+  /** 0 to 59; default 0. */
+  minute?: number
+  /** The days it shows on, at least one; without it, every day. */
+  weekdays?: NotificationWeekday[]
+}
+
 /** A notification as the app schedules it. */
 export interface LocalNotification {
   /**
@@ -56,6 +69,11 @@ export interface LocalNotification {
    * window it gives inexact alarms.
    */
   at?: number
+  /**
+   * Show it at a time of the day, every day or on some weekdays, until it is
+   * cancelled or scheduled again without `repeat`. Not together with `at`.
+   */
+  repeat?: NotificationRepeat
   /** Default `default`. */
   priority?: NotificationPriority
   /** Up to {@link MAX_ACTIONS} buttons. */
@@ -71,8 +89,13 @@ export interface ScheduledNotification {
   id: string
   title: string
   body: string
-  /** Epoch milliseconds; 0 for "now". */
+  /**
+   * Epoch milliseconds; 0 for "now". With `repeat`, `getPending` reports the
+   * next time it shows.
+   */
   at: number
+  /** Present when the notification repeats. `weekdays` is empty for every day, else in the order of the week from Sunday. */
+  repeat?: Required<NotificationRepeat>
   priority: NotificationPriority
   actions: NotificationAction[]
   data: Record<string, unknown>
@@ -112,7 +135,11 @@ export interface NotificationsEvents {
 /** The name of a {@link NotificationsEvents} event. */
 export type NotificationsEvent = keyof NotificationsEvents
 
-/** The most notifications an app may have pending at once, on every platform. */
+/**
+ * The most notifications an app may have pending at once, on every platform.
+ * One that repeats on some weekdays counts once for each of them, since
+ * the watchOS shell makes one request for each weekday.
+ */
 export const MAX_PENDING = 64
 /**
  * The most action buttons on one notification. `schedule` rejects a
@@ -124,6 +151,8 @@ export const MAX_DATA_BYTES = 4096
 
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
 const PRIORITIES: NotificationPriority[] = ['low', 'default', 'high']
+/** In the order of `Date.getDay()`. */
+const WEEKDAYS: NotificationWeekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -137,7 +166,8 @@ const fail = (detail: string): never => invalidArgument(`Notifications.schedule 
  */
 export const normalizeNotification = (value: unknown): ScheduledNotification => {
   if (!isObject(value)) return fail('each notification must be an object')
-  const { id, title, body, at, priority, actions, data, open } = value as Partial<LocalNotification>
+  const { id, title, body, at, repeat, priority, actions, data, open } =
+    value as Partial<LocalNotification>
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
     return fail(`the id ${JSON.stringify(id)} must be 1 to 64 letters, digits, '.', '_' or '-'`)
   }
@@ -149,6 +179,9 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
   }
   if (at !== undefined && (typeof at !== 'number' || !isFinite(at))) {
     return fail(`the time of notification ${id} must be epoch milliseconds`)
+  }
+  if (repeat !== undefined && at !== undefined) {
+    return fail(`notification ${id} has both at and repeat`)
   }
   if (priority !== undefined && PRIORITIES.indexOf(priority) < 0) {
     return fail(`the priority of notification ${id} must be low, default or high`)
@@ -204,8 +237,65 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
     actions: buttons,
     data: data ?? {},
   }
+  if (repeat !== undefined) shaped.repeat = checkRepeat(repeat, id)
   if (open !== undefined) shaped.open = checkOpen(open, `the open of notification ${id}`)
   return shaped
+}
+
+const isWhole = (value: unknown, max: number): value is number =>
+  typeof value === 'number' && value >= 0 && value <= max && Math.floor(value) === value
+
+/** Checks the `repeat` of a notification: a time of the day, and the weekdays sorted, each once, none for all seven. */
+const checkRepeat = (value: unknown, id: string): Required<NotificationRepeat> => {
+  const what = `the repeat of notification ${id}`
+  if (!isObject(value)) return fail(`${what} must be an object`)
+  const { hour, minute, weekdays } = value as Partial<NotificationRepeat>
+  if (!isWhole(hour, 23)) return fail(`${what} needs an hour from 0 to 23`)
+  if (minute !== undefined && !isWhole(minute, 59)) {
+    return fail(`the minute in ${what} must be from 0 to 59`)
+  }
+  let days: NotificationWeekday[] = []
+  if (weekdays !== undefined) {
+    if (
+      !Array.isArray(weekdays) ||
+      weekdays.length === 0 ||
+      weekdays.some(day => WEEKDAYS.indexOf(day) < 0)
+    ) {
+      return fail(`the weekdays in ${what} must be a non-empty list of ${WEEKDAYS.join(', ')}`)
+    }
+    days = WEEKDAYS.filter(day => weekdays.indexOf(day) >= 0)
+    if (days.length === WEEKDAYS.length) days = []
+  }
+  return { hour, minute: minute ?? 0, weekdays: days }
+}
+
+/** The places a notification takes of {@link MAX_PENDING}. */
+const slotsOf = (notification: ScheduledNotification): number =>
+  Math.max(1, notification.repeat?.weekdays.length ?? 0)
+
+const countSlots = (notifications: ScheduledNotification[]): number =>
+  notifications.reduce((sum, notification) => sum + slotsOf(notification), 0)
+
+/**
+ * The first time after `after` (epoch milliseconds) that `repeat` names, in
+ * the time zone of the machine; the Wear OS shell computes the same one. A
+ * time the clocks skip comes later by the length of the gap, and one they
+ * show twice is taken the first time.
+ */
+export const nextRepeat = (repeat: Required<NotificationRepeat>, after: number): number => {
+  const from = new Date(after)
+  for (let day = 0; ; day++) {
+    const date = new Date(
+      from.getFullYear(),
+      from.getMonth(),
+      from.getDate() + day,
+      repeat.hour,
+      repeat.minute,
+    )
+    const named =
+      repeat.weekdays.length === 0 || repeat.weekdays.indexOf(WEEKDAYS[date.getDay()]!) >= 0
+    if (named && date.getTime() > after) return date.getTime()
+  }
 }
 
 /** Checks the `open` of a notification or of a button: a route, and params within the limit. */
@@ -229,8 +319,8 @@ const normalizeSchedule = (options: unknown): ScheduledNotification[] => {
   if (!Array.isArray(list) || list.length === 0) {
     return fail('it needs a non-empty list of notifications')
   }
-  if (list.length > MAX_PENDING) throw NOTIFICATIONS_FAILURES.error('pendingLimit')
   const notifications = list.map(normalizeNotification)
+  if (countSlots(notifications) > MAX_PENDING) throw NOTIFICATIONS_FAILURES.error('pendingLimit')
   const seen: Record<string, true> = {}
   for (const notification of notifications) {
     if (seen[notification.id]) return fail(`the id ${notification.id} appears twice`)
@@ -276,7 +366,7 @@ export interface NotificationsPlugin {
   schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }>
   /** Remove pending notifications and ones on screen, by id. Unknown ids are ignored. */
   cancel(options: { ids: string[] }): Promise<void>
-  /** The notifications scheduled for later that have not been shown yet, earliest first. */
+  /** The notifications scheduled for later that have not been shown yet, and the ones that repeat, earliest first. */
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
   /**
    * Register for remote push and resolve with the device token. The first
@@ -399,11 +489,16 @@ export class DevNotifications implements NotificationsPlugin {
     const notifications = normalizeSchedule(options)
     const ids = notifications.map(notification => notification.id)
     const kept = this.pending.filter(entry => ids.indexOf(entry.id) < 0)
-    const later = notifications.filter(notification => notification.at > this.now())
-    if (kept.length + later.length > MAX_PENDING) throw NOTIFICATIONS_FAILURES.error('pendingLimit')
+    const now = this.now()
+    const later = notifications
+      .map(notification => DevNotifications.next(notification, now))
+      .filter(notification => notification.at > now)
+    if (countSlots(kept) + countSlots(later) > MAX_PENDING) {
+      throw NOTIFICATIONS_FAILURES.error('pendingLimit')
+    }
     this.pending = kept.concat(later).sort((a, b) => a.at - b.at)
     for (const notification of notifications) {
-      if (notification.at <= this.now()) this.shown.push(notification)
+      if (!notification.repeat && notification.at <= now) this.shown.push(notification)
     }
     return { ids }
   }
@@ -428,11 +523,20 @@ export class DevNotifications implements NotificationsPlugin {
     return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
   }
 
-  /** Shows the pending notifications that are due. */
+  /** Shows the pending notifications that are due; one that repeats stays pending for its next time. */
   deliver(): void {
-    const due = this.pending.filter(entry => entry.at <= this.now())
-    this.pending = this.pending.filter(entry => entry.at > this.now())
-    this.shown.push(...due)
+    const now = this.now()
+    this.shown.push(...this.pending.filter(entry => entry.at <= now))
+    this.pending = this.pending
+      .map(entry => (entry.at <= now ? DevNotifications.next(entry, now) : entry))
+      .filter(entry => entry.at > now)
+      .sort((a, b) => a.at - b.at)
+  }
+
+  /** The notification with the next time of its `repeat`; unchanged without one. */
+  private static next(notification: ScheduledNotification, now: number): ScheduledNotification {
+    const { repeat } = notification
+    return repeat ? { ...notification, at: nextRepeat(repeat, now) } : notification
   }
 
   /** Simulates an `action` event with the data the platform would deliver. */

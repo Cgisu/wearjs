@@ -462,6 +462,127 @@ export const PLUGIN_STEPS = [
     },
   },
   {
+    // Opening the app arms what is pending again, so everything a firing and
+    // a change of the time zone do is read from the store and the alarms
+    // while the process is ended.
+    name: '32 repeating notifications: shown with the app ended, armed for the next day, moved with the time zone',
+    needs,
+    debugOnly: true,
+    run: async context => {
+      const { device } = context
+      const id = app()
+      const stored = () =>
+        Object.fromEntries(
+          JSON.parse(runAs(device, id, 'cat files/wearjs/notifications.json')).notifications.map(
+            entry => [entry.id, entry],
+          ),
+        )
+      /** The moments the receiver's alarms are set for, earliest first. */
+      const alarms = () =>
+        [
+          ...device
+            .shell('dumpsys alarm')
+            .matchAll(
+              /origWhen (\d+) whenElapsed \S+ com\.example\.wearprobe\}\s+tag=\S*WearNotificationReceiver/g,
+            ),
+        ]
+          .map(match => Number(match[1]))
+          .sort((a, b) => a - b)
+      const moments = entries =>
+        Object.values(entries)
+          .map(entry => entry.at)
+          .sort((a, b) => a - b)
+      const expectArmed = (entries, when) => {
+        const [found, wanted] = [alarms().join(), moments(entries).join()]
+        if (found !== wanted) throw new Error(`alarms ${when}: ${found}, stored ${wanted}`)
+      }
+      const timeIn = (at, timeZone) =>
+        new Intl.DateTimeFormat('en-GB', {
+          timeZone,
+          weekday: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(at))
+      const zone = device.shell('getprop persist.sys.timezone').trim() || 'GMT'
+      const setZone = name => device.shell(`cmd alarm set-timezone ${name}`)
+      const end = async () => {
+        device.key('KEYCODE_HOME')
+        await sleep(1000)
+        runAs(device, id, `kill -9 ${device.pid(id)}`)
+        await context.waitFor(() => device.pid(id) === '', 'the probe process ended', {
+          timeout: 10_000,
+          interval: 500,
+        })
+      }
+      device.shell(`pm grant ${id} android.permission.POST_NOTIFICATIONS`)
+      try {
+        await openProbe(context, 'notify')
+        const set = await tapAndRead(device, 'Repeat', /repeats at \d+:\d+|[A-Z_]{4,}/)
+        const first = stored()
+        expectArmed(first, 'after schedule')
+        await end()
+        const shown = await context.waitFor(
+          () =>
+            /pkg=com\.example\.wearprobe[^\n]*tag=daily[^\n]*/.exec(
+              device.shell('dumpsys notification --noredact'),
+            ),
+          'the repeat in dumpsys notification',
+          { timeout: 180_000, interval: 3000 },
+        )
+        await sleep(1000)
+        const next = stored()
+        if (next.daily.at !== first.daily.at + 24 * 3_600_000)
+          throw new Error(`the next time is ${next.daily.at}, the first was ${first.daily.at}`)
+        if (next.days.at !== first.days.at) throw new Error('the other repeat moved')
+        expectArmed(next, 'after the firing')
+
+        // Another zone: the same time of the day is another moment.
+        const away = zone === 'Asia/Tokyo' ? 'America/New_York' : 'Asia/Tokyo'
+        await end().catch(() => undefined)
+        setZone(away)
+        const moved = await context.waitFor(
+          () => {
+            const entries = stored()
+            return entries.days.at !== next.days.at ? entries : undefined
+          },
+          'the repeats moved to the time zone',
+          { timeout: 30_000, interval: 1000 },
+        )
+        await sleep(1000)
+        expectArmed(moved, 'in the other zone')
+        const noon = timeIn(moved.days.at, away)
+        if (!/^(Mon|Wed|Fri),? 12:00$/.test(noon)) throw new Error(`in ${away}: ${noon}`)
+        if (timeIn(moved.daily.at, away).slice(-5) !== timeIn(next.daily.at, zone).slice(-5))
+          throw new Error(`the daily one is at ${timeIn(moved.daily.at, away)} in ${away}`)
+        setZone(zone)
+
+        // A forced stop clears the alarms; the next start sets them.
+        device.shell(`am force-stop ${id}`)
+        await sleep(1000)
+        const stopped = alarms().length
+        if (stopped !== 0) throw new Error(`${stopped} alarms after a forced stop`)
+        // The app opens on the screen it was left at.
+        launch(device, id)
+        await device.waitForText(/(^| \| )notify( \| |$)/, 'the notify screen restored')
+        const back = stored()
+        expectArmed(back, 'after the next start')
+        if (back.days.at !== next.days.at) throw new Error('not back at the time of the first zone')
+        const pending = await tapAndRead(device, 'Pending', /daily \d \S+|nothing pending/)
+        await tapAndRead(device, 'Cancel repeats', /cancelled/)
+        if (alarms().length !== 0) throw new Error('alarms left after cancel')
+        return [
+          set[0],
+          `shown with the process ended: ${/tag=\S+/.exec(shown[0])[0]}`,
+          'the next one a day later, armed before the app ran again',
+          `in ${away}: ${noon}`,
+          `after a forced stop and a start: ${moments(back).length} alarms; ${pending[0]}`,
+        ]
+      } finally {
+        setZone(zone)
+      }
+    },
+  },
+  {
     name: '6 storage and secure storage across a restart; clear keeps the shell keys',
     needs,
     run: async context => {

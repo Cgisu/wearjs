@@ -85,7 +85,7 @@ describe('notifications capability on, Wear OS', () => {
       /<receiver\s+android:name="wearjs\.shell\.WearNotificationReceiver"\s+android:exported="false" \/>/,
     )
     expect(manifest).toMatch(
-      /<receiver\s+android:name="wearjs\.shell\.WearNotificationBootReceiver"\s+android:exported="false">\s+<intent-filter>\s+<action android:name="android.intent.action.BOOT_COMPLETED" \/>/,
+      /<receiver\s+android:name="wearjs\.shell\.WearNotificationBootReceiver"\s+android:exported="false">\s+<intent-filter>\s+<action android:name="android.intent.action.BOOT_COMPLETED" \/>\s+<action android:name="android.intent.action.TIMEZONE_CHANGED" \/>\s+<\/intent-filter>/,
     )
   })
 
@@ -161,11 +161,26 @@ describe('notifications capability on, Wear OS', () => {
     expect(source).toContain('AlarmManager.RTC_WAKEUP')
     expect(source).not.toContain('setExact')
     expect(source).toContain(
-      'if (notification.at <= now) WearNotificationSystem.post(context, notification)',
+      'if (later == null) WearNotificationSystem.post(context, notification)',
     )
     expect(source).toContain('class WearNotificationReceiver : BroadcastReceiver()')
     expect(source).toContain('class WearNotificationBootReceiver : BroadcastReceiver()')
-    expect(source).toContain('intent.action != Intent.ACTION_BOOT_COMPLETED')
+    expect(source).toContain(
+      'if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_TIMEZONE_CHANGED) return',
+    )
+  })
+
+  it('arms the next time of a repeat before anything that can fail, and again when the app starts', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    const receiver = source.slice(source.indexOf('class WearNotificationReceiver'))
+    const arm = receiver.indexOf('store.get(id)?.let { WearNotificationSystem.arm(context, it) }')
+    expect(arm).toBeGreaterThan(0)
+    expect(arm).toBeLessThan(receiver.indexOf('WearNotificationSystem.post(context, it)'))
+    expect(arm).toBeLessThan(receiver.indexOf('store.save()'))
+    const plugin = text(files, `${SRC}WearNotificationsPlugin.kt`)
+    expect(plugin).toContain('WearNotificationSystem.resume(runtime.context)')
+    // No alarm of the system's repeating kind: its time of the day drifts and does not follow the zone.
+    expect(source).not.toMatch(/setRepeating|setInexactRepeating/)
   })
 
   it('creates the three channels with their importance and names', () => {
@@ -200,7 +215,7 @@ describe('notifications capability on, Wear OS', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
     const schedule = source.slice(source.indexOf('private fun schedule('))
     expect(schedule.indexOf('store.exceedsLimit(incoming, now)')).toBeLessThan(
-      schedule.indexOf('store.replace(incoming, now)'),
+      schedule.indexOf('store.replace(incoming, now, ZoneId.systemDefault())'),
     )
     expect(source).toContain(
       [

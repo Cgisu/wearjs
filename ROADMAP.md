@@ -358,16 +358,17 @@ keeps alive. In this order:
    Ongoing Activity, the end of a countdown and `end`. Remaining: a run on a
    Wear OS watch with the screen off, and a Live Update on Wear OS 7.
 2. **notifications** — in place behind `capabilities.notifications`:
-   permission, immediate and scheduled delivery, up to three actions, and
-   priority (UserNotifications on watchOS; `NotificationManager` with
-   inexact alarms on Wear OS, re-armed after a restart). The system draws the
+   permission, immediate, scheduled and repeating delivery (a time of the
+   day, every day or on some weekdays), up to three actions, and priority
+   (UserNotifications on watchOS; `NotificationManager` with inexact alarms
+   on Wear OS, re-armed after a restart and a change of the time zone). The system draws the
    notification; the script supplies its content and receives the chosen
    action when the app is running or opens for it, also when the action
    launched the app. On a Wear OS emulator, a scheduled notification's
    action has reached the script from the notification stream, and choices
    forged without the install's secret were ignored. Remaining: a run on a
-   Wear OS watch, repeating schedules, and handling an action without
-   opening the app.
+   Wear OS watch, what a change of the time zone does to a repeat on
+   watchOS, and handling an action without opening the app.
 3. **push notifications** — in place behind `capabilities.push`: token
    registration and delivery straight to the watch app through APNs on
    watchOS and Firebase Cloud Messaging on Wear OS, into the notifications

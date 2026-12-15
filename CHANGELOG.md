@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Notifications.schedule` takes `repeat: { hour, minute?, weekdays? }`: the
+  notification shows at that time of the day in the watch's time zone, every
+  day or on the given weekdays, until it is cancelled. `getPending` reports the
+  next time as `at`. A repeat on some weekdays counts once for each of them
+  toward the 64 that can be pending.
+- On Wear OS, the pending notifications are armed again when the app starts, and
+  the ones whose time has passed are shown. A forced stop clears their alarms,
+  and before only a restart of the watch set them again.
 - On Wear OS 7 and later, the one-handed gesture of a watch that has one (a
   double pinch on Pixel Watch 3 and later) presses the button marked with
   `primaryAction`, as Double Tap does on watchOS. While that button is off the

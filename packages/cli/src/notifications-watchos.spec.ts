@@ -138,6 +138,20 @@ describe('notifications capability on, watchOS', () => {
     expect(source).toContain('static let pendingLimit = 64')
   })
 
+  it('makes a calendar request for each weekday of a repeat and treats them as one notification', () => {
+    expect(find(files, 'Sources/WearNotificationRepeat.swift')).toBeDefined()
+    expect(source).toContain(
+      'trigger: UNCalendarNotificationTrigger(dateMatching: $0.date, repeats: true))',
+    )
+    // Replaced and cancelled under every identifier, pending and shown.
+    expect(source.match(/WearNotificationRepeat\.identifiers\(of:/g)).toHaveLength(2)
+    expect(source).toContain('center.removePendingNotificationRequests(withIdentifiers: earlier)')
+    expect(source).toContain('center.removeDeliveredNotifications(withIdentifiers: earlier)')
+    // The other requests of a notification that is replaced are not counted as kept.
+    expect(source).toContain('!ids.contains(WearNotificationRepeat.id(in: $0.identifier))')
+    expect(source).toContain('.nextTriggerDate()')
+  })
+
   it('sets the notification center delegate when the app has finished launching', () => {
     const app = text(files, 'WearApp.swift')
     expect(app).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')

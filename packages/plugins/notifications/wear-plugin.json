@@ -4,7 +4,7 @@
   "capabilities": [
     {
       "key": "notifications",
-      "description": "Local notifications through @wearjs/plugin-notifications: permission, immediate and scheduled notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon."
+      "description": "Local notifications through @wearjs/plugin-notifications: permission, immediate, scheduled and repeating notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon."
     },
     {
       "key": "push",
@@ -28,6 +28,7 @@
     "launch": true,
     "sources": [
       { "from": "native/watchos/WearNotificationsPlugin.swift" },
+      { "from": "native/watchos/WearNotificationRepeat.swift" },
       { "from": "native/watchos/WearNotifications.swift" }
     ],
     "entitlements": [
@@ -90,8 +91,15 @@
         "kind": "receiver",
         "name": "wearjs.shell.WearNotificationBootReceiver",
         "exported": false,
-        "intentFilters": [{ "actions": ["android.intent.action.BOOT_COMPLETED"] }],
-        "comment": "Alarms are cleared by a restart: arms the stored notifications again.\nThe system sends BOOT_COMPLETED, so the receiver is not exported."
+        "intentFilters": [
+          {
+            "actions": [
+              "android.intent.action.BOOT_COMPLETED",
+              "android.intent.action.TIMEZONE_CHANGED"
+            ]
+          }
+        ],
+        "comment": "Alarms are cleared by a restart, and a repeat moves with the time zone:\narms the stored notifications again. The system sends both, so the\nreceiver is not exported."
       },
       {
         "kind": "service",

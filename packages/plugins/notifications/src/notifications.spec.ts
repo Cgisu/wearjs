@@ -1,3 +1,5 @@
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import {
   BridgeGlobals,
   listenDevOpen,
@@ -17,7 +19,9 @@ import {
   Notifications,
   NOTIFICATIONS_FAILURES,
   normalizeNotification,
+  nextRepeat,
   type NotificationActionEvent,
+  type NotificationWeekday,
 } from './index'
 
 afterEach(() => {
@@ -147,6 +151,91 @@ describe('normalizeNotification', () => {
   })
 })
 
+describe('a repeat', () => {
+  const repeatOf = (repeat: unknown) =>
+    normalizeNotification({ id: 'a', title: 'A', repeat }).repeat
+
+  it('is a time of the day with every weekday once, in the order of the week', () => {
+    expect(repeatOf({ hour: 8 })).toEqual({ hour: 8, minute: 0, weekdays: [] })
+    expect(repeatOf({ hour: 18, minute: 30, weekdays: ['thu', 'mon', 'thu'] })).toEqual({
+      hour: 18,
+      minute: 30,
+      weekdays: ['mon', 'thu'],
+    })
+    // All seven are every day, which is one request on watchOS instead of seven.
+    const all = ['sat', 'fri', 'thu', 'wed', 'tue', 'mon', 'sun']
+    expect(repeatOf({ hour: 0, weekdays: all })).toEqual({ hour: 0, minute: 0, weekdays: [] })
+  })
+
+  it('refuses what is not one', () => {
+    const refused: [unknown, string][] = [
+      ['08:00', 'the repeat of notification a must be an object'],
+      [{}, 'the repeat of notification a needs an hour from 0 to 23'],
+      [{ hour: 24 }, 'the repeat of notification a needs an hour from 0 to 23'],
+      [{ hour: 7.5 }, 'the repeat of notification a needs an hour from 0 to 23'],
+      [{ hour: 8, minute: 60 }, 'the minute in the repeat of notification a must be from 0 to 59'],
+      [
+        { hour: 8, weekdays: [] },
+        'the weekdays in the repeat of notification a must be a non-empty list of sun, mon, tue, wed, thu, fri, sat',
+      ],
+      [
+        { hour: 8, weekdays: ['monday'] },
+        'the weekdays in the repeat of notification a must be a non-empty list of sun, mon, tue, wed, thu, fri, sat',
+      ],
+    ]
+    for (const [repeat, detail] of refused) {
+      expect(() => repeatOf(repeat)).toThrow(`Notifications.schedule failed: ${detail}`)
+    }
+    expect(() =>
+      normalizeNotification({ id: 'a', title: 'A', at: 5, repeat: { hour: 8 } }),
+    ).toThrow('Notifications.schedule failed: notification a has both at and repeat')
+  })
+
+  /** The cases the Wear OS shell is tested with. */
+  const table = fs
+    .readFileSync(
+      path.resolve(__dirname, '../native/wearos/tests/WearNotificationsStoreTest.kt'),
+      'utf8',
+    )
+    .split('private val repeatCases = """')[1]!
+    .split('"""')[0]!
+    .trim()
+    .split('\n')
+    .map(line => line.split('|').map(cell => cell.trim()))
+
+  it('is due at the time the Wear OS shell computes, in each time zone', () => {
+    const zone = process.env.TZ
+    try {
+      expect(table).toHaveLength(12)
+      for (const [name, after, time, days, next] of table as [
+        string,
+        string,
+        string,
+        string,
+        string,
+      ][]) {
+        process.env.TZ = name
+        expect(
+          Intl.DateTimeFormat().resolvedOptions().timeZone.replace('Calcutta', 'Kolkata'),
+        ).toBe(name)
+        const [hour, minute] = time.split(':').map(Number) as [number, number]
+        const weekdays = days === '*' ? [] : (days.split(',') as NotificationWeekday[])
+        const due = nextRepeat({ hour, minute, weekdays }, Date.parse(after))
+        expect([name, after, time, days, new Date(due).toISOString().replace('.000', '')]).toEqual([
+          name,
+          after,
+          time,
+          days,
+          next,
+        ])
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+})
+
 describe('DevNotifications', () => {
   it('asks for permission once', async () => {
     const dev = new DevNotifications()
@@ -183,6 +272,62 @@ describe('DevNotifications', () => {
     dev.deliver()
     expect(dev.shown.map(entry => entry.id)).toEqual(['now', 'soon'])
     expect((await dev.getPending()).notifications).toEqual([])
+  })
+
+  it('keeps a repeat pending with its next time until it is cancelled', async () => {
+    const day = (date: number, hour: number) => new Date(2026, 11, date, hour).getTime()
+    let now = day(15, 7)
+    const dev = new DevNotifications(() => now)
+    await dev.schedule({
+      notifications: [
+        { id: 'daily', title: 'Daily', repeat: { hour: 8 } },
+        { id: 'once', title: 'Once', at: day(15, 9) },
+      ],
+    })
+    const pending = async () =>
+      (await dev.getPending()).notifications.map(entry => [entry.id, entry.at])
+    expect(dev.shown).toEqual([])
+    expect(await pending()).toEqual([
+      ['daily', day(15, 8)],
+      ['once', day(15, 9)],
+    ])
+
+    now = day(15, 10)
+    dev.deliver()
+    expect(dev.shown.map(entry => entry.id)).toEqual(['daily', 'once'])
+    expect(await pending()).toEqual([['daily', day(16, 8)]])
+
+    // Scheduled again without a repeat, it ends.
+    await dev.schedule({ notifications: [{ id: 'daily', title: 'Once more', at: day(15, 11) }] })
+    now = day(15, 12)
+    dev.deliver()
+    expect(await pending()).toEqual([])
+  })
+
+  it('counts a repeat once for each of its weekdays', async () => {
+    const dev = new DevNotifications(() => 0)
+    const limit = NOTIFICATIONS_FAILURES.error('pendingLimit').message
+    const others = Array.from({ length: MAX_PENDING - 3 }, (_, i) => ({
+      id: `n${i}`,
+      title: 't',
+      at: 10,
+    }))
+    await dev.schedule({ notifications: others })
+    const on = (id: string, weekdays: NotificationWeekday[]) =>
+      dev.schedule({ notifications: [{ id, title: 't', repeat: { hour: 8, weekdays } }] })
+    await expect(on('four', ['mon', 'tue', 'wed', 'thu'])).rejects.toThrow(limit)
+    await expect(on('three', ['mon', 'tue', 'wed'])).resolves.toEqual({ ids: ['three'] })
+    await expect(on('one', ['mon'])).rejects.toThrow(limit)
+    // In one call too, before anything reaches a shell.
+    const weekly = Array.from({ length: 11 }, (_, i) => ({
+      id: `w${i}`,
+      title: 't',
+      repeat: {
+        hour: 8,
+        weekdays: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri'] as NotificationWeekday[],
+      },
+    }))
+    await expect(new DevNotifications().schedule({ notifications: weekly })).rejects.toThrow(limit)
   })
 
   it('rejects past the pending limit and on an id repeated in one call', async () => {

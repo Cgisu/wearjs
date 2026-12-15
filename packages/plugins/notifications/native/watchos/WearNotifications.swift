@@ -128,7 +128,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     case "requestPermissions": permission(request: true, complete)
     case "schedule": schedule(args["notifications"] as? [[String: Any]] ?? [], complete)
     case "cancel":
-      let ids = args["ids"] as? [String] ?? []
+      let ids = (args["ids"] as? [String] ?? []).flatMap { WearNotificationRepeat.identifiers(of: $0) }
       center.removePendingNotificationRequests(withIdentifiers: ids)
       center.removeDeliveredNotifications(withIdentifiers: ids)
       complete(.ok)
@@ -176,8 +176,12 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
       self.queue.async {
         let nowMs = Date().timeIntervalSince1970 * 1000
         let ids = Set(notifications.compactMap { $0["id"] as? String })
-        let kept = pending.filter { !ids.contains($0.identifier) }.count
-        let later = notifications.filter { Self.at($0) > nowMs }.count
+        // A repeat on some weekdays is a request, and a place, for each of them.
+        let kept = pending.filter { !ids.contains(WearNotificationRepeat.id(in: $0.identifier)) }.count
+        let later = notifications.reduce(0) { count, notification in
+          let repeats = WearNotificationRepeat.triggers(of: notification, id: "")?.count
+          return count + (repeats ?? (Self.at(notification) > nowMs ? 1 : 0))
+        }
         if kept + later > Self.pendingLimit {
           complete(.fail(.invalidArgument, "Notifications.schedule failed: at most 64 notifications can be pending"))
           return
@@ -194,16 +198,18 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     var failure: WearResult?
     for notification in notifications {
       guard let id = notification["id"] as? String else { continue }
-      center.removePendingNotificationRequests(withIdentifiers: [id])
-      center.removeDeliveredNotifications(withIdentifiers: [id])
-      let request = Self.request(for: notification, id: id, nowMs: nowMs)
-      group.enter()
-      center.add(request) { error in
-        self.queue.async {
-          if let error = error, failure == nil {
-            failure = .fail(Self.code(of: error), "Notifications.schedule failed: \(error.localizedDescription)")
+      let earlier = WearNotificationRepeat.identifiers(of: id)
+      center.removePendingNotificationRequests(withIdentifiers: earlier)
+      center.removeDeliveredNotifications(withIdentifiers: earlier)
+      for request in Self.requests(for: notification, id: id, nowMs: nowMs) {
+        group.enter()
+        center.add(request) { error in
+          self.queue.async {
+            if let error = error, failure == nil {
+              failure = .fail(Self.code(of: error), "Notifications.schedule failed: \(error.localizedDescription)")
+            }
+            group.leave()
           }
-          group.leave()
         }
       }
     }
@@ -216,11 +222,21 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// One entry for each notification; `at` of one that repeats is the next time any of its requests is due.
   private func getPending(_ complete: @escaping WearCompletion) {
     center.getPendingNotificationRequests { pending in
-      let notifications = pending.compactMap { Self.payload(of: $0.content.userInfo) }
-        .sorted { Self.at($0) < Self.at($1) }
-      complete(.json(Self.json(["notifications": notifications])))
+      var notifications: [String: [String: Any]] = [:]
+      for request in pending {
+        guard var notification = Self.payload(of: request.content.userInfo) else { continue }
+        let id = WearNotificationRepeat.id(in: request.identifier)
+        if let next = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() {
+          let at = (next.timeIntervalSince1970 * 1000).rounded()
+          notification["at"] = notifications[id].map { min(Self.at($0), at) } ?? at
+        }
+        notifications[id] = notification
+      }
+      let sorted = notifications.values.sorted { Self.at($0) < Self.at($1) }
+      complete(.json(Self.json(["notifications": sorted])))
     }
   }
 
@@ -305,7 +321,8 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   // MARK: - notifications
 
-  private static func request(for notification: [String: Any], id: String, nowMs: Double) -> UNNotificationRequest {
+  /// One request, or one for each weekday of a repeat.
+  private static func requests(for notification: [String: Any], id: String, nowMs: Double) -> [UNNotificationRequest] {
     let priority = notification["priority"] as? String ?? "default"
     let content = UNMutableNotificationContent()
     content.title = notification["title"] as? String ?? ""
@@ -319,10 +336,17 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     content.userInfo = ["wearjs": json(notification)]
     let actions = actionList(notification)
     if !actions.isEmpty { content.categoryIdentifier = categoryId(for: actions) }
+    if let triggers = WearNotificationRepeat.triggers(of: notification, id: id) {
+      return triggers.map {
+        UNNotificationRequest(
+          identifier: $0.identifier, content: content,
+          trigger: UNCalendarNotificationTrigger(dateMatching: $0.date, repeats: true))
+      }
+    }
     let at = Self.at(notification)
     let trigger: UNNotificationTrigger? =
       at <= nowMs ? nil : UNTimeIntervalNotificationTrigger(timeInterval: max(1, (at - nowMs) / 1000), repeats: false)
-    return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+    return [UNNotificationRequest(identifier: id, content: content, trigger: trigger)]
   }
 
   private static func at(_ notification: [String: Any]) -> Double {

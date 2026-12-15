@@ -28,6 +28,52 @@ const show = call => {
   )
 }
 
+const repeats = async () => {
+  const soon = new Date(Date.now() + 120_000)
+  const time = { hour: soon.getHours(), minute: soon.getMinutes() }
+  await Notifications.schedule({
+    notifications: [
+      { id: 'daily', title: 'Daily', repeat: time },
+      { id: 'days', title: 'Days', repeat: { hour: 12, weekdays: ['mon', 'wed', 'fri'] } },
+    ],
+  })
+  return `repeats at ${time.hour}:${time.minute}`
+}
+
+const pending = async () => {
+  const { notifications } = await Notifications.getPending()
+  const when = at => {
+    const date = new Date(at)
+    return `${date.getDay()} ${date.getHours()}:${date.getMinutes()}`
+  }
+  return notifications.map(entry => `${entry.id} ${when(entry.at)}`).join(', ') || 'nothing pending'
+}
+
+/** With 61 pending, a repeat on three weekdays fits, the same one again fits, and one on four does not. */
+const places = async () => {
+  const others = Array.from({ length: 61 }, (_, i) => ({
+    id: `other${i}`,
+    title: 'Other',
+    at: Date.now() + 3_600_000,
+  }))
+  const on = weekdays =>
+    Notifications.schedule({
+      notifications: [{ id: 'days', title: 'Days', repeat: { hour: 12, weekdays } }],
+    }).then(
+      () => 'taken',
+      error => error.code,
+    )
+  await Notifications.cancel({ ids: ['daily', 'days'] })
+  await Notifications.schedule({ notifications: others })
+  const answers = [
+    await on(['mon', 'wed', 'fri']),
+    await on(['mon', 'wed', 'sun']),
+    await on(['mon', 'wed', 'fri', 'sun']),
+  ]
+  await Notifications.cancel({ ids: others.map(entry => entry.id).concat('days') })
+  return `places ${answers.join(' ')}`
+}
+
 const app = defineApp({
   restore: true,
   state: {
@@ -221,6 +267,17 @@ const app = defineApp({
                 ({ ids }) => set({ out: `scheduled ${ids.length}` }),
                 error => set({ out: String(error.code || error) }),
               ),
+          }),
+          // Step 32: a repeat due in one to two minutes, with one
+          // on three weekdays; what is pending; the places a repeat takes.
+          // Buttons, since chips side by side run past the edge of the screen.
+          WButton({ label: 'Repeat', onTap: () => show(repeats()) }),
+          WButton({ label: 'Pending', onTap: () => show(pending()) }),
+          WButton({ label: 'Places', onTap: () => show(places()) }),
+          WButton({
+            label: 'Cancel repeats',
+            onTap: () =>
+              show(Notifications.cancel({ ids: ['daily', 'days'] }).then(() => 'cancelled')),
           }),
         ],
       }),

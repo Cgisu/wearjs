@@ -665,6 +665,50 @@ const app = defineApp({
                   return `scheduled ${ids.length}`
                 }),
             }),
+            // Step 32: a repeat due within 90 seconds, with one on three
+            // weekdays, and what is pending.
+            WChip({
+              label: 'Repeat',
+              onTap: () =>
+                run('notify', async () => {
+                  const soon = new Date(Date.now() + 90_000)
+                  const time = { hour: soon.getHours(), minute: soon.getMinutes() }
+                  await Notifications.schedule({
+                    notifications: [
+                      { id: 'daily', title: 'Daily', repeat: time },
+                      {
+                        id: 'days',
+                        title: 'Days',
+                        repeat: { hour: 12, weekdays: ['mon', 'wed', 'fri'] },
+                      },
+                    ],
+                  })
+                  return `repeats at ${time.hour}:${time.minute}`
+                }),
+            }),
+            WChip({
+              label: 'Pending',
+              onTap: () =>
+                run('notify', async () => {
+                  const { notifications } = await Notifications.getPending()
+                  const when = at => {
+                    const date = new Date(at)
+                    return `${date.getDay()} ${date.getHours()}:${date.getMinutes()}`
+                  }
+                  return (
+                    notifications.map(entry => `${entry.id} ${when(entry.at)}`).join(', ') ||
+                    'nothing pending'
+                  )
+                }),
+            }),
+            WChip({
+              label: 'Cancel repeats',
+              onTap: () =>
+                run('notify', async () => {
+                  await Notifications.cancel({ ids: ['daily', 'days'] })
+                  return 'cancelled'
+                }),
+            }),
             // Step 27: a notification that opens a screen, with a button
             // that opens another and one that opens the notification's.
             WChip({

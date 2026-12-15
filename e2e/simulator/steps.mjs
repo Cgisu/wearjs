@@ -368,6 +368,55 @@ OPEN_STEPS.push({
   },
 })
 
+OPEN_STEPS.push({
+  name: '32 repeating notifications: one entry each with the next time, and a place for each weekday',
+  // The permission is asked for and answered there.
+  needs: [PROBE, OPEN_STEPS[OPEN_STEPS.length - 1].name],
+  run: async context => {
+    const { agent } = context
+    await startApp(context, projects.probe)
+    await openProbe(context, 'notify', /Schedule open/)
+    const tapped = Date.now()
+    await agent.tapText('Repeat')
+    const set = await agent.readAtTop(/repeats at (\d+:\d+)/, 'the repeats scheduled')
+    const read = async () => {
+      await agent.tapText('Pending')
+      const text = await agent.readAtTop(
+        /daily \d \d+:\d+, days \d 12:0|days \d 12:0, daily \d \d+:\d+|nothing pending/,
+        'the two repeats',
+      )
+      return /daily (\d) (\d+:\d+)/.exec(text[0]) ?? []
+    }
+    const [, day, time] = await read()
+    if (time !== set[1]) throw new Error(`daily is at ${time}, scheduled ${set[1]}`)
+    // The simulator runs on the host's clock: wait until the time has passed, then the next one is a day later.
+    // The app schedules it one to two minutes after the tap, which can be after midnight.
+    const [hour, minute] = time.split(':').map(Number)
+    const due = new Date(tapped)
+    due.setHours(hour, minute, 5, 0)
+    if (due.getTime() < tapped) due.setDate(due.getDate() + 1)
+    await sleep(Math.max(0, due.getTime() - Date.now()))
+    const [, nextDay, nextTime] = await read()
+    if (nextTime !== time || Number(nextDay) !== (Number(day) + 1) % 7)
+      throw new Error(`after it was due: ${nextDay} ${nextTime}, before ${day} ${time}`)
+    await agent.tapText('Places')
+    const places = await agent.readAtTop(/places \S+ \S+ \S+/, 'the places taken', 20_000)
+    if (places[0] !== 'places taken taken INVALID_ARGUMENT') throw new Error(places[0])
+    await agent.tapText('Repeat')
+    await agent.readAtTop(/repeats at/, 'the repeats scheduled again')
+    await agent.tapText('Cancel repeats')
+    await agent.readAtTop(/cancelled/, 'the repeats cancelled')
+    await agent.tapText('Pending')
+    await agent.readAtTop(/nothing pending/, 'nothing pending after cancel')
+    return [
+      set[0],
+      `one entry each; daily ${day} ${time}, then ${nextDay} ${nextTime}`,
+      places[0],
+      'nothing pending after cancel',
+    ]
+  },
+})
+
 export const STEPS = [...CORE_STEPS, ...OPEN_STEPS, ...LATE_STEPS]
 
 export const NOT_COVERED = [

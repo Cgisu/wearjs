@@ -19,6 +19,12 @@
     fromDate: new Date(new Date(at)).getTime() === at,
     fields: new Date(2026, 11, 4, 9, 5, 7, 11).getHours() === 9,
     fieldsTwo: new Date(2026, 11).getMonth() === 11,
+    // A day past the end of the month is in the next one (nextRepeat of the notifications plugin).
+    dayAfter:
+      new Date(2026, 11, 32).getFullYear() === 2027 &&
+      new Date(2026, 11, 32).getMonth() === 0 &&
+      new Date(2026, 11, 32).getDate() === 1,
+    weekday: new Date(2026, 11, 15).getDay() === 2,
     iso: new Date(0).toISOString() === '1970-01-01T00:00:00.000Z',
     json: JSON.stringify({ at: new Date(0) }) === '{"at":"1970-01-01T00:00:00.000Z"}',
     call: typeof Date() === 'string',

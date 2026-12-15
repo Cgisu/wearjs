@@ -12,8 +12,9 @@ import { workspacePlugins } from '../test/workspace-plugins'
  * stand-in for the runtime), the snapshot file and the scroll tracker, and the
  * golden render trees of @wearjs/ui. This spec writes the shell sources and
  * the shell's own unit tests (UnitTests/, XCTest) of a default project next to
- * them, as `wear sync` generates them (directives and tokens applied), and
- * runs `swift test`. `swift test` builds with DEBUG, so the development
+ * them, as `wear sync` generates them (directives and tokens applied), with the
+ * Foundation-only sources of plugins that a default project does not have
+ * (PLUGIN_SOURCES), and runs `swift test`. `swift test` builds with DEBUG, so the development
  * build's branches are the ones tested.
  *
  * Each generated Swift source is either compiled here or listed with the
@@ -52,6 +53,11 @@ const LEFT_OUT: Record<string, string> = {
   'WearStoragePlugin.swift': 'registers with the runtime and writes the standard user defaults',
 }
 
+/** Foundation-only sources of opt-in plugins, tested in HOST_TESTS_DIR too. */
+const PLUGIN_SOURCES = ['notifications/native/watchos/WearNotificationRepeat.swift'].map(file =>
+  path.resolve(__dirname, '..', '..', 'plugins', file),
+)
+
 /** The frameworks the compiled sources may import. */
 const HOST_IMPORTS = new Set(['Foundation', 'os', 'Darwin'])
 
@@ -85,6 +91,11 @@ describe('the watchOS shell sources on the host', () => {
           imports: [],
         },
       )
+    }
+    for (const file of PLUGIN_SOURCES) {
+      const text = fs.readFileSync(file, 'utf8')
+      expect([...text.matchAll(/^import (\w+)/gm)].map(match => match[1])).toEqual(['Foundation'])
+      expect(text).not.toMatch(/#wear|__WEAR_TOKEN_/)
     }
   })
 
@@ -133,6 +144,9 @@ describe('swift test of the watchOS shell sources', () => {
         }
         for (const file of sources.filter(file => COMPILED.includes(path.basename(file.path)))) {
           fs.writeFileSync(path.join(target, 'Shell', path.basename(file.path)), textOf(file))
+        }
+        for (const file of PLUGIN_SOURCES) {
+          fs.copyFileSync(file, path.join(target, 'Shell', path.basename(file)))
         }
         for (const file of unitTests) {
           fs.writeFileSync(path.join(target, 'ShellTests', path.basename(file.path)), textOf(file))

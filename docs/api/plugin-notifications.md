@@ -6,13 +6,24 @@ This page lists what `packages/plugins/notifications/src/index.ts` exports, with
 
 ## Contents
 
-- Functions: [`normalizeNotification`](#normalizenotification)
+- Functions: [`nextRepeat`](#nextrepeat), [`normalizeNotification`](#normalizenotification)
 - Classes: [`BridgeNotifications`](#bridgenotifications), [`DevNotifications`](#devnotifications)
 - Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`NOTIFICATIONS_FAILURES`](#notifications_failures)
-- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationOpen`](#notificationopen), [`NotificationPermission`](#notificationpermission), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
-- Types: [`NotificationPriority`](#notificationpriority), [`NotificationsEvent`](#notificationsevent), [`PermissionState`](#permissionstate)
+- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationOpen`](#notificationopen), [`NotificationPermission`](#notificationpermission), [`NotificationRepeat`](#notificationrepeat), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
+- Types: [`NotificationPriority`](#notificationpriority), [`NotificationsEvent`](#notificationsevent), [`NotificationWeekday`](#notificationweekday), [`PermissionState`](#permissionstate)
 
 ## Functions
+
+### `nextRepeat`
+
+```ts
+function nextRepeat(repeat: Required<NotificationRepeat>, after: number): number
+```
+
+The first time after `after` (epoch milliseconds) that `repeat` names, in
+the time zone of the machine; the Wear OS shell computes the same one. A
+time the clocks skip comes later by the length of the gap, and one they
+show twice is taken the first time.
 
 ### `normalizeNotification`
 
@@ -78,7 +89,7 @@ becomes `granted` on request.
 
 - `shown`: Everything shown, in order.
 - `pushRegistration`: What `registerForPush` resolves with; set it to simulate another token.
-- `deliver`: Shows the pending notifications that are due.
+- `deliver`: Shows the pending notifications that are due; one that repeats stays pending for its next time.
 - `emit`: Simulates an `action` event with the data the platform would deliver.
 - `choose`: Simulates the user tapping notification `id` (`actionId` `tap`) or
   choosing an action. As a shell does, it submits the open request of the
@@ -111,6 +122,8 @@ const MAX_PENDING = 64
 ```
 
 The most notifications an app may have pending at once, on every platform.
+One that repeats on some weekdays counts once for each of them, since
+the watchOS shell makes one request for each weekday.
 
 ### `Notifications`
 
@@ -149,6 +162,7 @@ interface LocalNotification {
   title: string
   body?: string
   at?: number
+  repeat?: NotificationRepeat
   priority?: NotificationPriority
   actions?: NotificationAction[]
   data?: Record<string, unknown>
@@ -163,6 +177,8 @@ A notification as the app schedules it.
 - `at`: When to show it, in epoch milliseconds. Omitted or in the past: now.
   Never earlier; on Wear OS the system may deliver it later, within the
   window it gives inexact alarms.
+- `repeat`: Show it at a time of the day, every day or on some weekdays, until it is
+  cancelled or scheduled again without `repeat`. Not together with `at`.
 - `priority`: Default `default`.
 - `actions`: Up to [`MAX_ACTIONS`](#max_actions) buttons.
 - `data`: Handed back with the chosen action: a JSON object of at most [`MAX_DATA_BYTES`](#max_data_bytes).
@@ -221,6 +237,22 @@ interface NotificationPermission {
 
 `display`: whether the app may show notifications.
 
+### `NotificationRepeat`
+
+```ts
+interface NotificationRepeat {
+  hour: number
+  minute?: number
+  weekdays?: NotificationWeekday[]
+}
+```
+
+A time of the day, in the watch's own time zone, at which a notification shows again and again.
+
+- `hour`: 0 to 23.
+- `minute`: 0 to 59; default 0.
+- `weekdays`: The days it shows on, at least one; without it, every day.
+
 ### `NotificationsEvents`
 
 ```ts
@@ -259,7 +291,7 @@ user chose, while the app runs or when it opens for that action.
   system has them. Rejects on an invalid notification and when more than
   [`MAX_PENDING`](#max_pending) would be pending.
 - `cancel`: Remove pending notifications and ones on screen, by id. Unknown ids are ignored.
-- `getPending`: The notifications scheduled for later that have not been shown yet, earliest first.
+- `getPending`: The notifications scheduled for later that have not been shown yet, and the ones that repeat, earliest first.
 - `registerForPush`: Register for remote push and resolve with the device token. The first
   registration after an install can take minutes, so register at each
   start and send the token to whoever sends pushes. Without notification
@@ -291,6 +323,7 @@ interface ScheduledNotification {
   title: string
   body: string
   at: number
+  repeat?: Required<NotificationRepeat>
   priority: NotificationPriority
   actions: NotificationAction[]
   data: Record<string, unknown>
@@ -300,7 +333,9 @@ interface ScheduledNotification {
 
 A notification as the shell keeps it: every field present.
 
-- `at`: Epoch milliseconds; 0 for "now".
+- `at`: Epoch milliseconds; 0 for "now". With `repeat`, `getPending` reports the
+  next time it shows.
+- `repeat`: Present when the notification repeats. `weekdays` is empty for every day, else in the order of the week from Sunday.
 - `open`: Present when the notification names a screen to open.
 
 ## Types
@@ -323,6 +358,14 @@ type NotificationsEvent = keyof NotificationsEvents
 ```
 
 The name of a [`NotificationsEvents`](#notificationsevents) event.
+
+### `NotificationWeekday`
+
+```ts
+type NotificationWeekday = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat'
+```
+
+A day of the week in a [`NotificationRepeat`](#notificationrepeat).
 
 ### `PermissionState`
 
