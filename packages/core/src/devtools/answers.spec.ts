@@ -39,10 +39,11 @@ const SENSOR_FAILURES = defineFailures('Sensor', {
     message: 'Sensor.read failed: this watch has no sensor',
     sites: ['wearos'],
   },
+  // The phone side's site is not reported to the tools.
   readFailed: {
     code: 'NATIVE_ERROR',
     message: 'Sensor.read failed: {reason}',
-    sites: ['watchos', 'wearos'],
+    sites: ['watchos', 'wearos', 'ios', 'android'],
   },
   notGranted: {
     code: 'PERMISSION_DENIED',

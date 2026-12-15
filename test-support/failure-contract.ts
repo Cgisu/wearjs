@@ -19,6 +19,12 @@ import { fail, installFakeHost, removeFakeHosts, answer, type HostRequest } from
 
 export type NativeLanguage = 'swift' | 'kotlin'
 export type WatchPlatform = 'watchos' | 'wearos'
+/** The phone side of a plugin: the iPhone app (`ios`) or the Android phone app (`android`). */
+export type PhonePlatform = 'ios' | 'android'
+/** Where a native source runs. */
+export type NativePlatform = WatchPlatform | PhonePlatform
+
+const NATIVE_PLATFORMS: readonly NativePlatform[] = ['watchos', 'wearos', 'ios', 'android']
 
 /** A failure written in a native source: its code and its message literal. */
 export interface NativeSite {
@@ -317,7 +323,7 @@ export function nativeFiles(dir: string): string[] {
 
 /** A source the contract reads, with the platform it belongs to. */
 export interface ContractSource {
-  platform: WatchPlatform
+  platform: NativePlatform
   file: string
   /**
    * `plugin`: a file of the plugin itself, every site in it must be in the
@@ -347,16 +353,17 @@ export function runtimeSources(root = NATIVE_ROOT): ContractSource[] {
 }
 
 /**
- * The sources of plugin `dir` (`packages/plugins/<dir>/native`), and the
- * runtime files, which hold the handlers of the plugins built into the
- * runtime.
+ * The sources of plugin `dir` (`packages/plugins/<dir>/native`): the watch
+ * handlers (`native/watchos`, `native/wearos`) and the phone side when the
+ * plugin has one (`native/ios`, `native/android`); and the runtime files,
+ * which hold the handlers of the plugins built into the runtime.
  */
 export function pluginSources(
   dir: string,
   root = NATIVE_ROOT,
   plugins = PLUGINS_ROOT,
 ): ContractSource[] {
-  const own = (['watchos', 'wearos'] as const).flatMap(platform =>
+  const own = NATIVE_PLATFORMS.flatMap(platform =>
     nativeFiles(path.join(plugins, dir, 'native', platform)).map(file => ({
       platform,
       file,
@@ -447,7 +454,7 @@ export function checkNativeSites(
     }
   }
   for (const [id, spec] of Object.entries(table.specs)) {
-    for (const platform of ['watchos', 'wearos'] as const) {
+    for (const platform of NATIVE_PLATFORMS) {
       if (spec.sites.includes(platform) && !found.has(`${platform}:${id}`)) {
         problems.push(
           `${table.plugin}.${id} names ${platform} and has no site there: ${spec.message}`,

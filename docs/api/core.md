@@ -798,7 +798,8 @@ One failure of a plugin: its code, its message and where it is raised.
 
 - `message`: The message, with `{name}` placeholders. `{method}` is the bridge method.
 - `sites`: Where the failure is raised: the Swift handler, the Kotlin handler, the
-  development fallback, or JavaScript before the call crosses the bridge.
+  development fallback, JavaScript before the call crosses the bridge, or
+  the phone side of the plugin on an iPhone or an Android phone.
 
 ### `FailureTable`
 
@@ -1045,12 +1046,13 @@ type EventListener<T = unknown> = (data: T) => void
 ### `FailureSite`
 
 ```ts
-type FailureSite = 'watchos' | 'wearos' | 'dev' | 'js'
+type FailureSite = 'watchos' | 'wearos' | 'ios' | 'android' | 'dev' | 'js'
 ```
 
 Where a failure is raised: the Swift handler (`watchos`), the Kotlin
-handler (`wearos`), the development fallback (`dev`), or JavaScript before
-the call crosses the bridge (`js`).
+handler (`wearos`), the development fallback (`dev`), JavaScript before
+the call crosses the bridge (`js`), or the phone side of a plugin that
+has one, in the iPhone app (`ios`) or the Android phone app (`android`).
 
 ### `NativeResponseHandler`
 

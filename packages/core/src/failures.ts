@@ -6,10 +6,11 @@ declare const __WEAR_DEV__: unknown
 
 /**
  * Where a failure is raised: the Swift handler (`watchos`), the Kotlin
- * handler (`wearos`), the development fallback (`dev`), or JavaScript before
- * the call crosses the bridge (`js`).
+ * handler (`wearos`), the development fallback (`dev`), JavaScript before
+ * the call crosses the bridge (`js`), or the phone side of a plugin that
+ * has one, in the iPhone app (`ios`) or the Android phone app (`android`).
  */
-export type FailureSite = 'watchos' | 'wearos' | 'dev' | 'js'
+export type FailureSite = 'watchos' | 'wearos' | 'ios' | 'android' | 'dev' | 'js'
 
 /** One failure of a plugin: its code, its message and where it is raised. */
 export interface FailureSpec {
@@ -18,7 +19,8 @@ export interface FailureSpec {
   readonly message: string
   /**
    * Where the failure is raised: the Swift handler, the Kotlin handler, the
-   * development fallback, or JavaScript before the call crosses the bridge.
+   * development fallback, JavaScript before the call crosses the bridge, or
+   * the phone side of the plugin on an iPhone or an Android phone.
    */
   readonly sites: readonly FailureSite[]
 }
@@ -155,6 +157,11 @@ export function failureAnswer(
   }
   const spec = table.specs[id]
   const shells = spec.sites.filter(site => site === 'watchos' || site === 'wearos')
+  if (shells.length === 0 && spec.sites.some(site => site === 'ios' || site === 'android')) {
+    return {
+      refused: `${plugin}.${id} is raised by the phone side of ${plugin}, not by a watch's shell, so it cannot answer a call.`,
+    }
+  }
   if (shells.length === 0) {
     return {
       refused: `${plugin}.${id} is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.`,

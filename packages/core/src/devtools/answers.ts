@@ -3,6 +3,7 @@ import { BRIDGE_FAILURES, failureAnswer, type FailureTable } from '../failures'
 import { getPlatform } from '../platform'
 import { emitDevtools, onDevtoolsCommand } from './hook'
 import type {
+  FailureSiteName,
   FailureTableEntry,
   PluginAnswer,
   PluginAnswerRule,
@@ -199,7 +200,10 @@ const entriesOf = (table: FailureTable<string>, ids: readonly string[]): Failure
     id,
     code: table.specs[id].code,
     message: table.specs[id].message,
-    sites: table.specs[id].sites.slice(),
+    // The phone side's sites are not the watch app's.
+    sites: table.specs[id].sites.filter(
+      (site): site is FailureSiteName => site !== 'ios' && site !== 'android',
+    ),
   }))
 
 function publishTables(): void {

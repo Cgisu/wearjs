@@ -1,9 +1,12 @@
+import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import {
   checkNativeSites,
   checkTable,
   extractSites,
   normalizeTemplate,
+  pluginSources,
   runtimeSources,
   type ContractSource,
 } from '../../../test-support/failure-contract'
@@ -193,6 +196,79 @@ describe('the failure contract helper', () => {
     ])
   })
 
+  it('reads the phone side of a plugin as platforms of its own', () => {
+    const LINK = defineFailures('Link', {
+      watchUnreachable: {
+        code: 'UNAVAILABLE',
+        message: 'Link.send failed: the watch is not reachable',
+        sites: ['ios', 'android'],
+      },
+      phoneUnreachable: {
+        code: 'UNAVAILABLE',
+        message: 'Link.send failed: the phone is not reachable',
+        sites: ['watchos'],
+      },
+    })
+    const files: Record<string, string> = {
+      'Phone.swift': `finish(LinkError.fail(.unavailable, "Link.send failed: the watch is not reachable"))`,
+      'Phone.kt': `done(LinkError.fail(WearErrorCode.UNAVAILABLE, "Link.send failed: the watch is not reachable"))`,
+      'Watch.swift': `complete(.fail(.unavailable, "Link.send failed: the phone is not reachable"))`,
+    }
+    const read = (file: string) => files[file]
+    const sources: ContractSource[] = [
+      { platform: 'ios', file: 'Phone.swift', scope: 'plugin' },
+      { platform: 'android', file: 'Phone.kt', scope: 'plugin' },
+      { platform: 'watchos', file: 'Watch.swift', scope: 'plugin' },
+    ]
+    expect(checkNativeSites(LINK, sources, { read })).toEqual([])
+
+    files['Phone.kt'] =
+      `done(LinkError.fail(WearErrorCode.NATIVE_ERROR, "Link.send failed: the watch is not reachable"))`
+    files['Watch.swift'] = `
+      complete(.fail(.unavailable, "Link.send failed: the phone is not reachable"))
+      complete(.fail(.unavailable, "Link.send failed: the watch is not reachable"))
+    `
+    expect(checkNativeSites(LINK, sources.slice(1), { read })).toEqual([
+      'Phone.kt:1: "Link.send failed: the watch is not reachable" has NATIVE_ERROR; Link.watchUnreachable says UNAVAILABLE',
+      'Watch.swift:3: "Link.send failed: the watch is not reachable" matches 0 entries of Link for watchos',
+      'Link.watchUnreachable names ios and has no site there: Link.send failed: the watch is not reachable',
+    ])
+  })
+
+  it('reads a plugin from its watch and phone folders, tests left out', () => {
+    const plugins = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-failure-sites-'))
+    try {
+      const files = [
+        'link/native/watchos/WearLink.swift',
+        'link/native/wearos/WearLink.kt',
+        'link/native/wearos/tests/WearLinkTest.kt',
+        'link/native/ios/WearLink.swift',
+        'link/native/android/WearLink.kt',
+        'link/native/android/tests/WearLinkTest.kt',
+        'link/native/android/res/values/wear.xml',
+      ]
+      for (const file of files) {
+        fs.mkdirSync(path.dirname(path.join(plugins, file)), { recursive: true })
+        fs.writeFileSync(path.join(plugins, file), '')
+      }
+      const root = path.join(plugins, 'no-shell')
+      expect(
+        pluginSources('link', root, plugins).map(source => [
+          source.platform,
+          path.relative(plugins, source.file),
+          source.scope,
+        ]),
+      ).toEqual([
+        ['watchos', 'link/native/watchos/WearLink.swift', 'plugin'],
+        ['wearos', 'link/native/wearos/WearLink.kt', 'plugin'],
+        ['ios', 'link/native/ios/WearLink.swift', 'plugin'],
+        ['android', 'link/native/android/WearLink.kt', 'plugin'],
+      ])
+    } finally {
+      fs.rmSync(plugins, { recursive: true, force: true })
+    }
+  })
+
   it('finds two entries that read the same', () => {
     const twins = defineFailures('X', {
       one: { code: 'NATIVE_ERROR', message: 'X.{method} failed: {reason}', sites: ['wearos'] },
@@ -253,6 +329,11 @@ describe('failureAnswer', () => {
       message: 'Sensor.read failed: no sensor in the preview',
       sites: ['dev'],
     },
+    phone: {
+      code: 'UNAVAILABLE',
+      message: 'Sensor.read failed: the watch is not reachable',
+      sites: ['ios', 'android'],
+    },
   })
   const call = (method: string, platform: 'watchos' | 'wearos' | 'dev', params = {}) => ({
     plugin: 'Sensor',
@@ -284,6 +365,10 @@ describe('failureAnswer', () => {
     expect(failureAnswer(SENSOR, 'preview', call('read', 'dev'))).toEqual({
       refused:
         "Sensor.preview is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.",
+    })
+    expect(failureAnswer(SENSOR, 'phone', call('read', 'dev'))).toEqual({
+      refused:
+        "Sensor.phone is raised by the phone side of Sensor, not by a watch's shell, so it cannot answer a call.",
     })
   })
 
