@@ -322,10 +322,14 @@ around it. In order:
 - **JSX as a second syntax** — a screen written in JSX produces the same
   tree as the `W*` builders, with the same types and the same explicit
   state. Nothing else changes: there is no second component model.
-- **App testing kit** — scenarios that start an app, tap, answer plugin
-  calls with data or with one of the plugin's failures, advance time and
-  relaunch, and assert on what is rendered. They run on Node without a
-  watch, and the same file runs on each engine and on a device session.
+- **App testing kit** — in place: `@wearjs/testing` and `wear test`, with
+  scenarios that start an app, tap, answer plugin calls with data or with
+  one of the plugin's failures, advance time and relaunch, and assert on
+  what is rendered. They run on Node without a watch, and the same file runs
+  in a watch engine (`--engine quickjs|rhino`) and inside the app on a
+  simulator or an emulator (`--target watchos|wearos`), where a scenario
+  passes when its transcript equals the one on Node. A scenario that
+  relaunches the app is listed as not run on a device.
 - **Per-node animation hints** — in place: `animate: 'value'` on a keyed
   text or metric draws a change of its value with the platform's motion,
   never while dimmed, under reduced motion, on navigation or after a
