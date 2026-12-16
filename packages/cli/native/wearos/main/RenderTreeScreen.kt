@@ -77,6 +77,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -143,6 +144,9 @@ import androidx.wear.compose.material3.Typography
 import androidx.wear.compose.material3.drawCircularProgressIndicator
 import androidx.wear.compose.material3.onehandedgesture.LocalOneHandedGestureEnabled
 import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureAction
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicator
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicatorState
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureConfiguration
 import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureDefaults
 import androidx.wear.compose.material3.onehandedgesture.OneHandedGesturePriority
 import androidx.wear.compose.material3.onehandedgesture.oneHandedGesture
@@ -942,12 +946,56 @@ private fun scrollWindowOf(state: ScalingLazyListState): ScrollWindow? {
 }
 
 /**
+ * The one-handed gesture of a button marked as the screen's primary action:
+ * its configuration, which the gesture and the hint share, and the hint's
+ * state. Null for any other button.
+ */
+private class PrimaryGesture(
+  val configuration: OneHandedGestureConfiguration,
+  val hint: OneHandedGestureClickIndicatorState,
+)
+
+@Composable
+private fun rememberPrimaryGesture(node: BodyNode.Button): PrimaryGesture? {
+  if (!node.primaryAction) return null
+  val configuration = rememberOneHandedGestureConfiguration(
+    action = OneHandedGestureAction.Primary,
+    priority = OneHandedGesturePriority.Clickable,
+  )
+  val hint = remember { OneHandedGestureClickIndicatorState() }
+  return remember(configuration, hint) { PrimaryGesture(configuration, hint) }
+}
+
+/**
+ * The content of a primary-action button, which the gesture's hint replaces
+ * for a moment with an animation of the gesture: the in-context hint that
+ * shows which control the gesture acts on. The library draws the hint, and the
+ * system decides how often it may appear, from the user's settings
+ * (developer.android.com/training/wearables/compose/one-handed-gestures,
+ * developer.android.com/design/ui/wear/guides/patterns/gestures).
+ */
+@Composable
+private fun GestureHint(
+  gesture: PrimaryGesture?,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  if (gesture == null) {
+    content()
+  } else {
+    OneHandedGestureClickIndicator(gesture.configuration, gesture.hint, modifier) { content() }
+  }
+}
+
+/**
  * Runs [onPress] on the system's one-handed gesture for the main action of a
  * screen (a double pinch on a Pixel Watch), for the button marked as the
  * screen's primary action. The library registers it on Wear OS 7 and later
  * and does nothing on a watch without the gesture; [source] is the button's
  * own, so the gesture draws a press
  * (developer.android.com/training/wearables/compose/one-handed-gestures).
+ * When the system reports the gesture available, the button shows its hint
+ * ([GestureHint]).
  *
  * Registered only while the middle of the button is on the screen: the list
  * composes rows beyond its edges, and the modifier "does not track whether
@@ -958,24 +1006,23 @@ private fun scrollWindowOf(state: ScalingLazyListState): ScrollWindow? {
 @Composable
 private fun Modifier.pressedByGesture(
   node: BodyNode.Button,
+  gesture: PrimaryGesture?,
   source: MutableInteractionSource?,
   onPress: () -> Unit,
 ): Modifier {
-  if (!node.primaryAction) return this
+  if (gesture == null) return this
+  val scope = rememberCoroutineScope()
   val onScreen = remember { mutableStateOf(false) }
   val placed = onGloballyPositioned {
     val middle = it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f)).y
     onScreen.value = middle > 0f && middle < it.findRootCoordinates().size.height
   }
   if (!onScreen.value) return placed
-  val gesture = rememberOneHandedGestureConfiguration(
-    action = OneHandedGestureAction.Primary,
-    priority = OneHandedGesturePriority.Clickable,
-  )
   return placed.oneHandedGesture(
-    gestureConfiguration = gesture,
+    gestureConfiguration = gesture.configuration,
     onGestureLabel = node.label,
     interactionSource = source,
+    onGestureAvailable = { scope.launch { gesture.hint.showIndicator() } },
     onGesture = { onPress() },
   )
 }
@@ -2235,6 +2282,7 @@ private fun ButtonNode(
   val vector = iconVector(node.icon)
   val press = { model.send(node.onTap, null, renderId) }
   val source = if (node.primaryAction) remember { MutableInteractionSource() } else null
+  val gesture = rememberPrimaryGesture(node)
   when {
     node.iconOnly && vector != null -> IconButton(
       onClick = press,
@@ -2243,34 +2291,36 @@ private fun ButtonNode(
       border = buttonBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier
         .size(if (place.crowded) IconButtonDefaults.SmallButtonSize else IconButtonDefaults.DefaultButtonSize)
-        .pressedByGesture(node, source, press)
+        .pressedByGesture(node, gesture, source, press)
         .semantics { contentDescription = node.label }
         .testTag("wear-button:" + node.label),
-    ) { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
+    ) { GestureHint(gesture) { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) } }
     place.inRow -> CompactButton(
       onClick = press,
       interactionSource = source,
       colors = chipColors(node.role, theme),
       border = buttonBorderFor(roleOutline(node.role, theme)),
-      modifier = Modifier.pressedByGesture(node, source, press).testTag("wear-button:" + node.label),
+      modifier = Modifier.pressedByGesture(node, gesture, source, press).testTag("wear-button:" + node.label),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
-      label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      label = { GestureHint(gesture) { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     )
     else -> Button(
       onClick = press,
       interactionSource = source,
       colors = chipColors(node.role, theme),
       border = buttonBorderFor(roleOutline(node.role, theme)),
-      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressedByGesture(node, source, press),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).pressedByGesture(node, gesture, source, press),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = {
-        Text(
-          node.label,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth(),
-        )
+        GestureHint(gesture, Modifier.fillMaxWidth()) {
+          Text(
+            node.label,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
       },
     )
   }

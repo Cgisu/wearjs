@@ -604,6 +604,18 @@ class RenderTreeScreenshotGestureTest {
     assertEquals(listOf("h7" to 2), sent)
   }
 
+  /** The primary-action button asks for its hint when the gesture is available; no other control has one. */
+  @Test
+  fun thePrimaryActionShowsTheGestureHintWhenTheGestureIsAvailable() {
+    show(page(1, go("h1") + """, {"type": "button", "label": "Other", "onTap": "h0"}"""))
+    assertEquals(listOf(gestures.configurationOf("Go")), gestures.indicators.distinct())
+    assertTrue(gestures.hintsAsked.isEmpty())
+    compose.runOnIdle { gestures.available() }
+    compose.waitForIdle()
+    assertEquals(listOf(gestures.configurationOf("Go")), gestures.hintsAsked.distinct())
+    assertTrue("the hint presses nothing", sent.isEmpty())
+  }
+
   @Test
   fun aScreenThatFitsWithoutAPrimaryActionLeavesTheGestureAlone() {
     show(page(1, """{"type": "button", "label": "Other", "onTap": "h1"}"""))
@@ -619,6 +631,7 @@ class RenderTreeScreenshotGestureTest {
     repeat(2) { pinch() }
     assertFalse(isOnScreen("Line 1"))
     assertTrue(sent.isEmpty())
+    assertTrue("the list has no hint of its own", gestures.indicators.isEmpty())
   }
 
   /** Whether the middle of the node with [text] is on the screen. */
@@ -695,12 +708,17 @@ private class GestureRecorder {
   private class Registered(
     val configuration: OneHandedGestureConfiguration,
     val label: String?,
+    val available: () -> Unit,
     val run: suspend (Offset) -> Unit,
     val isActive: () -> Boolean,
   )
 
   private val registered = mutableListOf<Registered>()
   var scope: CoroutineScope? = null
+
+  /** The configurations that a gesture hint was registered for, and those whose hint was asked to show. */
+  val indicators = mutableListOf<OneHandedGestureConfiguration>()
+  val hintsAsked = mutableListOf<OneHandedGestureConfiguration>()
 
   @Suppress("UNCHECKED_CAST")
   val provided: ProvidedValue<*> = run {
@@ -713,6 +731,7 @@ private class GestureRecorder {
         "registerGesture" -> registered += Registered(
           args[2] as OneHandedGestureConfiguration,
           args[4] as String?,
+          args[5] as () -> Unit,
           args[6] as suspend (Offset) -> Unit,
           args[7] as () -> Boolean,
         )
@@ -721,10 +740,14 @@ private class GestureRecorder {
           registered[at] = Registered(
             args[2] as OneHandedGestureConfiguration,
             args[4] as String?,
+            args[5] as () -> Unit,
             args[6] as suspend (Offset) -> Unit,
             registered[at].isActive,
           )
         }
+        // The name carries the suffix that Kotlin adds for an inline class parameter.
+        "registerGestureIndicator-SxA4cEA" -> indicators += args[0] as OneHandedGestureConfiguration
+        "getRegisteredGestureIndicator" -> hintsAsked += args[0] as OneHandedGestureConfiguration
         "unregisterGesture" -> registered.removeAll { it.configuration == args[1] }
         "hashCode" -> return@newProxyInstance System.identityHashCode(self)
         "equals" -> return@newProxyInstance self === args[0]
@@ -738,6 +761,13 @@ private class GestureRecorder {
     val clickable = active.filter { it.configuration.priority == OneHandedGesturePriority.Clickable }
     return clickable.ifEmpty { active }
   }
+
+  /** The configuration that the gesture with [label] was registered with. */
+  fun configurationOf(label: String): OneHandedGestureConfiguration =
+    registered.single { it.label == label }.configuration
+
+  /** Tells what the next gesture runs that the gesture is available, as the system does. */
+  fun available() = next().forEach { it.available() }
 
   /** The labels of everything registered, also on a screen that is not active. */
   fun labels(): List<String?> = registered.map { it.label }

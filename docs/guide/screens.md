@@ -165,7 +165,9 @@ A screen has at most one; a second one fails the render. Choose the action
 people use most on that screen. While the button is off the screen, Double Tap
 and the one-handed gesture scroll until it is in view. Without a primary action they
 scroll the screen, so leave it off screens whose content people scroll
-through.
+through. On Wear OS 7 and later the button shows the gesture's hint, an
+animation of the gesture in place of its label, when the system offers it; the
+system decides how often, from the user's settings.
 
 `iconOnly: true` draws the glyph of `icon` without the label; the label
 stays the name VoiceOver and TalkBack read. It needs `icon`, and a renderer

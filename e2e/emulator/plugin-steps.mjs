@@ -114,6 +114,13 @@ export const PLUGIN_STEPS = [
     needs,
     run: async context => {
       const { device } = context
+      const sdk = Number(device.shell('getprop ro.build.version.sdk').trim())
+      // From API 37 the primary-action button shows the gesture's hint. The
+      // system decides how often (it keeps a hint history per app), so the
+      // history is cleared first; the command exists on an emulator
+      // (developer.android.com/training/wearables/compose/one-handed-gestures).
+      if (sdk >= 37) device.shell(`cmd IWearGestureService hint clear ${app()}`)
+      const since = device.now()
       await openProbe(context, 'buttons')
       const listed = await tapAndRead(device, 'Listen', /listening \d+|[A-Z_]{4,}/)
       device.key('KEYCODE_STEM_1')
@@ -125,7 +132,7 @@ export const PLUGIN_STEPS = [
       // Wear OS 7 (API 37) has the one-handed gesture. The system's gesture
       // service injects it as the double pinch, for the app in front that
       // subscribed to the primary action; it fails when no app did.
-      if (Number(device.shell('getprop ro.build.version.sdk').trim()) < 37) {
+      if (sdk < 37) {
         return [...shown, 'no one-handed gesture below API 37']
       }
       // The button takes the gesture while its middle is on the screen; the
@@ -134,21 +141,38 @@ export const PLUGIN_STEPS = [
         const button = (await device.nodes()).find(n => n.text === 'Primary')
         return button ? (button.bounds[1] + button.bounds[3]) / 2 : undefined
       }
+      const onScreen = y => y !== undefined && y > 0 && y < device.height()
+      // Once the button is there, the system may show the gesture's hint
+      // (the gesture service logs each one), which takes the place of the
+      // button's label while it plays.
+      const hinted = () =>
+        new RegExp(
+          `notifyHintShown: action=PrimaryAction [^\\n]*package=${app().replace(/\./g, '\\.')}`,
+        ).test(device.logcat(since, 'WearGestureService:D *:S'))
       for (let swipe = 0; swipe < 4; swipe++) {
-        const y = await middle()
-        if (y !== undefined && y > 0 && y < device.height()) break
+        if (onScreen(await middle()) || hinted()) break
         device.swipeUp()
         await sleep(800)
       }
+      await context.waitFor(
+        hinted,
+        'the gesture hint of the primary action (notifyHintShown in logcat)',
+        {
+          timeout: 30_000,
+          interval: 1000,
+        },
+      )
+      await device.waitForText(
+        /(^| \| )Primary( \| |$)/,
+        'the label of Primary back after the hint',
+      )
       const y = await middle()
-      if (y === undefined || y <= 0 || y >= device.height()) {
-        throw new Error(`the middle of Primary is not on the screen: ${y}`)
-      }
+      if (!onScreen(y)) throw new Error(`the middle of Primary is not on the screen: ${y}`)
       // The shell registers the button for the gesture after it is laid out there.
       await sleep(1000)
       device.shell('cmd IWearGestureService gesture DoublePinch')
       await device.waitForText(/presses 1 primary 2/, 'the primary action run by the gesture')
-      return [...shown, 'one-handed gesture: primary 2']
+      return [...shown, 'gesture hint shown', 'one-handed gesture: primary 2']
     },
   },
   {

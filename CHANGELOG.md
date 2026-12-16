@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer than the screen. A dimmed
   screen, an open picker and the screen below a back swipe do not answer it.
   Other watches are unchanged.
+- On Wear OS 7 and later, the button marked with `primaryAction` shows the
+  one-handed gesture's hint when the system offers it: Compose for Wear OS
+  draws an animation of the gesture in place of the button's label for a
+  moment (`OneHandedGestureClickIndicator`); the system decides how often,
+  from the user's settings.
 
 ### Changed
 

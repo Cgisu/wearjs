@@ -421,11 +421,11 @@ push` sends one from the developer's machine, with the signing key kept
    primary action through Compose for Wear OS, and JVM tests run what the
    library would. On a Wear OS 7.1 emulator, the double pinch that the
    system's gesture service injects ran the primary action of a button on
-   the screen. Remaining: the gesture's on-screen hint, the gesture on a
-   Wear OS 7 watch, and a run of the buttons on a Wear OS watch. A first
-   multifunction button press, injected on a
-   Wear OS emulator, reached a listener and otherwise ran the primary
-   action; the emulator lists no buttons, so `getButtons` is unchecked.
+   the screen, and that button showed the gesture's hint. Remaining: the
+   gesture and its hint on a Wear OS 7 watch, and a run of the buttons on a
+   Wear OS watch. A first multifunction button press, injected on a Wear OS
+   emulator, reached a listener and otherwise ran the primary action; the
+   emulator lists no buttons, so `getButtons` is unchecked.
 8. **speech and cues** — in place behind `capabilities.speech`: spoken
    text with a rate and a language, interrupted by the next speech or by
    `stop`, and five short cue sounds synthesized as tones; while they

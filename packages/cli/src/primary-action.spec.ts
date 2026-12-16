@@ -58,8 +58,17 @@ describe('Wear OS primary action', () => {
   it('gives the one-handed gesture to each form of the button, before the list', () => {
     const screen = renderTreeScreenKt('com.example.app')
     const button = screen.slice(screen.indexOf('private fun ButtonNode('))
-    expect(button.match(/\.pressedByGesture\(node, source, press\)/g)).toHaveLength(3)
+    expect(button.match(/\.pressedByGesture\(node, gesture, source, press\)/g)).toHaveLength(3)
     expect(button.match(/interactionSource = source,/g)).toHaveLength(3)
+    // Each form shows the gesture's hint in place of its content, asked for when
+    // the system reports the gesture available.
+    expect(button.match(/GestureHint\(gesture[,)]/g)).toHaveLength(3)
+    expect(screen).toContain(
+      'OneHandedGestureClickIndicator(gesture.configuration, gesture.hint, modifier)',
+    )
+    expect(screen).toContain(
+      'onGestureAvailable = { scope.launch { gesture.hint.showIndicator() } },',
+    )
     expect(screen).toContain('priority = OneHandedGesturePriority.Clickable,')
     expect(screen).toContain('priority = OneHandedGesturePriority.Scrollable,')
     expect(screen).toContain(
