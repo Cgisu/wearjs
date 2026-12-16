@@ -1,5 +1,6 @@
 // Steps that exercise the plugins through the probe app.
 import { sleep } from '../lib/env.mjs'
+import { describeRound, promptRound, shortName } from './lib/permissions.mjs'
 import {
   ACTIVITY,
   launch,
@@ -375,6 +376,46 @@ export const PLUGIN_STEPS = [
         `dailyTotals after ${waited} s: ${event[0]}`,
         `after a restart: ${kept[0]}`,
       ]
+    },
+  },
+  {
+    name: '34 heart-rate prompt: the system dialog refused, then allowed',
+    needs,
+    run: async context => {
+      const { device } = context
+      // READ_HEART_RATE from API 36, BODY_SENSORS on an earlier image: the
+      // permission the plugin asks for on this watch (HealthPermissionSet.heartRate).
+      const permission = heartRatePermission(device)
+      const rounds = []
+      try {
+        for (const [choice, expected] of [
+          ['deny', 'denied'],
+          ['allow', 'granted'],
+        ]) {
+          const round = await promptRound(context, {
+            choice,
+            // Revoking a granted permission ends the probe's process.
+            open: () => openProbe(context, 'health'),
+            applicationId: app(),
+            permissions: [permission],
+            name: `heart-rate-${choice}`,
+          })
+          rounds.push(round)
+          // requestPermissions resolves what the dialog's answer left held;
+          // checkPermissions reads denied for a permission the plugin asked for.
+          if (round.asked !== expected || round.after !== expected)
+            throw new Error(`${describeRound(round)}; expected ${expected}`)
+          if (round.states[permission]?.granted !== (expected === 'granted'))
+            throw new Error(`dumpsys package after ${choice}: ${describeRound(round)}`)
+        }
+      } finally {
+        // The later steps read heart rate with the permission granted.
+        device.shell(`pm clear-permission-flags ${app()} ${permission} user-set user-fixed`, {
+          allowFail: true,
+        })
+        grantHealth(device)
+      }
+      return [`API ${device.apiLevel()}, ${shortName(permission)}`, ...rounds.map(describeRound)]
     },
   },
   {

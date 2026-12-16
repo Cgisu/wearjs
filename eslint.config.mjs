@@ -209,6 +209,7 @@ export default [
       'e2e/simulator/probe-app/**/*.js',
       'e2e/emulator/mismatch-app/**/*.js',
       'e2e/emulator/dim-app/**/*.js',
+      'e2e/emulator/heart-rate-app/**/*.js',
     ],
     languageOptions: {
       sourceType: 'module',

@@ -95,6 +95,12 @@ export class Device {
     return this.adb(['emu', ...command.split(' ')])
   }
 
+  /** The API level of the system image (`ro.build.version.sdk`). */
+  apiLevel() {
+    this.sdk ??= Number(this.shell('getprop ro.build.version.sdk').trim())
+    return this.sdk
+  }
+
   pid(applicationId) {
     return this.shell(`pidof ${applicationId}`, { allowFail: true }).trim()
   }
@@ -167,10 +173,12 @@ export class Device {
   }
 
   /**
-   * The nodes on screen: text, content description, bounds, clickable. A dump
-   * can fail while the screen keeps changing; it is retried.
+   * The nodes on screen: text, content description, resource id, package,
+   * class, bounds, clickable. A dump can fail while the screen keeps
+   * changing; it is retried, after waking the screen unless `wake` is false
+   * (a read of the dimmed screen). `onXml` receives the dump as it was read.
    */
-  async nodes() {
+  async nodes({ onXml, wake = true } = {}) {
     let last
     const file = '/sdcard/wear-e2e-ui.xml'
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -185,17 +193,20 @@ export class Device {
         // A dump waits for the screen to settle and can time out; the next one may not.
         out = error instanceof Error ? error.message : String(error)
       }
-      if (out.includes('<hierarchy')) return parseNodes(out)
+      if (out.includes('<hierarchy')) {
+        onXml?.(out)
+        return parseNodes(out)
+      }
       last = out.trim().slice(0, 200)
-      this.wake()
+      if (wake) this.wake()
       await sleep(500)
     }
     throw new Error(`uiautomator dump failed: ${last}`)
   }
 
-  /** The texts on screen, in document order, joined with " | ". */
-  async screenText() {
-    const nodes = await this.nodes()
+  /** The texts on screen, in document order, joined with " | "; `wake` as for `nodes`. */
+  async screenText({ wake } = {}) {
+    const nodes = await this.nodes({ wake })
     return nodes
       .map(n => n.text || n.desc)
       .filter(Boolean)
@@ -332,6 +343,9 @@ export function parseNodes(xml) {
       text: attrs.text ?? '',
       desc: attrs['content-desc'] ?? '',
       clickable: attrs.clickable === 'true',
+      id: attrs['resource-id'] ?? '',
+      pkg: attrs.package ?? '',
+      className: attrs.class ?? '',
       bounds: bounds ? bounds.slice(1).map(Number) : [0, 0, 0, 0],
     })
   }

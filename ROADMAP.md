@@ -721,12 +721,12 @@ engine sandbox in release hardening.
   observes ambient mode, because the system keeps the app resumed while
   dimmed. The JVM tests cover the permission and ambient decisions, and on a
   Wear OS 6.0 emulator image the emulator check passes: a workout and the
-  heart-rate readings with the permission granted, the dimmed screen with
-  the always-on display on, and Back and the swipe. What remains is the
-  heart-rate prompt itself, the dimmed screen with the always-on display
-  off, and a target-35 app's `BODY_SENSORS` request on Wear OS 6. Target
-  37 adds a local-network permission and stricter rules for audio in the
-  background.
+  heart-rate readings with the permission granted, the heart-rate prompt
+  refused and allowed, the dimmed screen with the always-on display on and
+  off, a target-35 app's `BODY_SENSORS` request, which the system grants
+  together with `READ_HEART_RATE`, and Back and the swipe. What remains is
+  the same on a physical Wear OS 6 watch. Target 37 adds a local-network
+  permission and stricter rules for audio in the background.
 - **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
   the watchOS shell and in the Wear OS shell's library; re-check it against
   upstream before each release, and rebuild the Wear OS libraries with it.

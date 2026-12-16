@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { openDeviceSession } from '../lib/device-tools.mjs'
 import { repoRoot, sleep } from '../lib/env.mjs'
+import { describeRound, promptRound, targetSdkOf } from './lib/permissions.mjs'
 import { startDevTarget, wear } from './lib/project.mjs'
 import {
   ACTIVITY,
@@ -79,6 +80,266 @@ async function lineHeight(device) {
   const node = (await device.nodes()).find(n => n.text.startsWith('level 1 '))
   if (!node) throw new Error('no "level 1" line on screen')
   return node.bounds[3] - node.bounds[1]
+}
+
+const BODY_SENSORS = 'android.permission.BODY_SENSORS'
+const READ_HEART_RATE = 'android.permission.health.READ_HEART_RATE'
+
+/** Health Services' synthetic providers with a walk, for a heart-rate reading; returns the undo. */
+function syntheticProviders(device) {
+  const broadcast = action =>
+    device.shell(`am broadcast -a "${action}" com.google.android.wearable.healthservices`, {
+      allowFail: true,
+    })
+  broadcast('whs.USE_SYNTHETIC_PROVIDERS')
+  broadcast('whs.synthetic.user.START_WALKING')
+  return () => {
+    broadcast('whs.synthetic.user.STOP_EXERCISE')
+    broadcast('whs.USE_SENSOR_PROVIDERS')
+  }
+}
+
+/**
+ * The state of the app's activity in `dumpsys activity activities` (the
+ * `state=` line of its ActivityRecord: RESUMED, PAUSED, STOPPED, …). The
+ * top resumed activity is not read: it still names the app while the
+ * screen sleeps and the activity is stopped.
+ */
+function activityState(device, applicationId) {
+  const lines = device.shell('dumpsys activity activities').split('\n')
+  const at = lines.findIndex(
+    line => /\bHist\b/.test(line) && line.includes(`${applicationId}/${ACTIVITY}`),
+  )
+  if (at < 0) throw new Error(`no activity record of ${applicationId} in dumpsys activity`)
+  for (const line of lines.slice(at + 1, at + 60)) {
+    if (/\bHist\b/.test(line)) break
+    const state = /^\s*(?:m)?[sS]tate=(\w+)/.exec(line)
+    if (state) return state[1]
+  }
+  throw new Error(
+    `no state in the activity record of ${applicationId}: ${lines
+      .slice(at, at + 30)
+      .map(line => line.trim())
+      .join(' / ')
+      .slice(0, 1500)}`,
+  )
+}
+
+/**
+ * Steps 25 and 35: the dim app (e2e/emulator/dim-app) in a project of its own,
+ * with `display.alwaysOn` true (25) or left out (35), put into the system's
+ * ambient mode with KEYCODE_SLEEP and woken with KEYCODE_WAKEUP. The activity
+ * observes ambient mode when wearObservesAmbient (WearPolicy.kt) says so: with
+ * the always-on display, or on API 36 or higher for an app that targets 36 or
+ * higher, which Wear OS 6 keeps visible and resumed while the screen is dimmed
+ * (developer.android.com/training/wearables/always-on). Then the script hears
+ * onDim, the phase `inactive` and onWake, the nodes follow their `dimmed`
+ * hints, and renders after onDim's wait for the system's update of the dimmed
+ * screen. Otherwise Wear OS 5 and lower show a blurred screenshot of the
+ * paused app (same page), and the script hears onPause and onResume only.
+ */
+async function dimmedScreen(context, { name, applicationId, alwaysOn, shots }) {
+  const { device, createProject, wear, launch, runner } = context
+  device.adb(['uninstall', applicationId], { allowFail: true })
+  const project = createProject(name, { appName: 'Dim Watch', appId: applicationId })
+  fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/dim-app/app.js'), project.appFile)
+  const configFile = path.join(project.dir, 'wear.config.json')
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+  if (alwaysOn) config.display = { alwaysOn: true }
+  else delete config.display
+  fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n')
+  if (!project.reused) wear(project.dir, ['add', 'wearos'])
+  const restore = allowAmbient(device)
+  runner.cleanup(restore)
+  const since = device.now()
+  launch(project)
+  try {
+    const manifest = fs.readFileSync(
+      path.join(project.shellDir, 'app/src/main/AndroidManifest.xml'),
+      'utf8',
+    )
+    if (!manifest.includes('android.permission.WAKE_LOCK'))
+      throw new Error('the manifest does not declare WAKE_LOCK')
+    await device.waitForText(/Screen on/, 'the app on screen', 40_000)
+    const before = await device.screenText()
+    if (!/5:12/.test(before) || !/Balance 1200/.test(before))
+      throw new Error(`the values before dimming: ${before}`)
+    const sdk = device.apiLevel()
+    const target = targetSdkOf(device, applicationId)
+    const observes = alwaysOn || (sdk >= 36 && target >= 36)
+    const setting = `API ${sdk}, targetSdk ${target}, display.alwaysOn ${alwaysOn}`
+    screenshot(context, `${shots}-on.png`)
+    device.key('KEYCODE_SLEEP')
+    if (!observes) return [setting, ...(await withoutObserver(context, applicationId, since))]
+    const dim = await context.waitFor(
+      () => /\[dim\] onDim (\w+) burnIn=(\w+) lowBit=(\w+) phase=(\w+)/.exec(device.logcat(since)),
+      'onDim in logcat',
+      { timeout: 20_000, interval: 500 },
+    )
+    const paused = await context.waitFor(
+      () => /\[dim\] onPause phase=(\w+)/.exec(device.logcat(since)),
+      'onPause in logcat after onDim',
+      { timeout: 20_000, interval: 500 },
+    )
+    if (paused[1] !== 'inactive') throw new Error(`the phase while dimmed: ${paused[1]}`)
+    // The hints apply in the frame the screen dims in, before the script's
+    // render. The dimmed screen is read without waking it.
+    const hinted = await context.waitFor(
+      async () => {
+        const text = await device.screenText({ wake: false })
+        return /--/.test(text) && !/5:12/.test(text) && !/Balance 1200/.test(text) ? text : null
+      },
+      'the placeholder and the hidden text',
+      { timeout: 10_000, interval: 500 },
+    )
+    const heldFirst = /Screen on/.test(hinted)
+    // The render made in onDim is drawn at once, not at the next ambient update.
+    const started = Date.now()
+    const dimmedText = await readDimmed(
+      context,
+      /Screen dimmed/,
+      'the render of onDim, drawn while dimmed',
+    )
+    const drawnAfter = Math.round((Date.now() - started) / 1000)
+    screenshot(context, `${shots}-dimmed.png`)
+    if (!device.pid(applicationId)) throw new Error('the app is not running while dimmed')
+    const resumed = activityState(device, applicationId)
+    if (resumed !== 'RESUMED') throw new Error(`the activity while dimmed: ${resumed}`)
+    const held = await heldUntilUpdate(context, dimmedText, since)
+    device.key('KEYCODE_WAKEUP')
+    const wake = await context.waitFor(
+      () => /\[dim\] onWake phase=(\w+) ticks=(\d+)/.exec(device.logcat(since)),
+      'onWake in logcat',
+      { timeout: 20_000, interval: 500 },
+    )
+    const resumedLine = await context.waitFor(
+      () => /\[dim\] onResume phase=(\w+)/.exec(device.logcat(since)),
+      'onResume in logcat after onWake',
+      { timeout: 20_000, interval: 500 },
+    )
+    await device.waitForText(/Screen on/, 'the screen on again', 20_000)
+    const after = await device.screenText()
+    if (!/5:12/.test(after) || !/Balance 1200/.test(after))
+      throw new Error(`the values after waking: ${after}`)
+    return [
+      setting,
+      'manifest: WAKE_LOCK',
+      `onDim: updates=${dim[1]} burnIn=${dim[2]} lowBit=${dim[3]} phase=${dim[4]}, then onPause phase=${paused[1]}`,
+      `dimmed frame: "--" drawn, the hidden text gone${heldFirst ? ', the earlier render held' : ''}`,
+      `the render of onDim drawn about ${drawnAfter} s after the hints`,
+      `the activity while dimmed: ${resumed}`,
+      held,
+      `onWake: phase=${wake[1]} after ${wake[2]} ticks, onResume phase=${resumedLine[1]}, the values back`,
+    ]
+  } finally {
+    restore()
+    device.adb(['uninstall', applicationId], { allowFail: true })
+  }
+}
+
+/**
+ * Reads the dimmed screen until it matches `pattern`, without waitForText,
+ * which wakes the screen before each read, and without waking it after a
+ * failed dump. Returns the text.
+ */
+async function readDimmed(context, pattern, description, timeout = 20_000) {
+  let seen = ''
+  await context
+    .waitFor(
+      async () => {
+        seen = await context.device.screenText({ wake: false })
+        return pattern.test(seen) ? seen : null
+      },
+      description,
+      { timeout, interval: 500 },
+    )
+    .catch(error => {
+      throw new Error(`${error.message.split('; last value')[0]}; screen: ${seen.slice(0, 300)}`)
+    })
+  return seen
+}
+
+/**
+ * While dimmed, the dim app's timer writes a tick into the state every
+ * second. The shell holds those renders and draws the latest one at the
+ * system's update of the dimmed screen (onUpdateAmbient, as rarely as once a
+ * minute: developer.android.com/training/wearables/always-on): the count on
+ * the screen stays, then moves once, then stays again. A wake draws the held
+ * render too, so the screen is read without waking it and a change that
+ * comes with onWake does not count.
+ */
+async function heldUntilUpdate(context, dimmedText, since) {
+  const ticks = text => Number(/Screen dimmed \w+ ticks (\d+)/.exec(text)?.[1])
+  const read = async () => {
+    const text = await context.device.screenText({ wake: false })
+    const value = ticks(text)
+    if (Number.isNaN(value)) {
+      const woke = /\[dim\] onWake/.test(context.device.logcat(since))
+      throw new Error(
+        `the dimmed screen is gone (${woke ? 'onWake ran' : 'no onWake'}): ${text.slice(0, 200)}`,
+      )
+    }
+    return value
+  }
+  const first = ticks(dimmedText)
+  const started = Date.now()
+  let drawn
+  while (Date.now() - started < 75_000) {
+    await sleep(1500)
+    const value = await read()
+    if (value !== first) {
+      // A wake draws the held render as well; this one must come while dimmed.
+      if (/\[dim\] onWake/.test(context.device.logcat(since)))
+        throw new Error(`ticks ${first}, then ${value} as the screen woke`)
+      drawn = { value, after: Math.round((Date.now() - started) / 1000) }
+      break
+    }
+  }
+  if (!drawn)
+    throw new Error(`ticks ${first} on the dimmed screen for 75 s: no update drew a later render`)
+  const steady = Date.now()
+  while (Date.now() - steady < 4500) {
+    await sleep(1500)
+    const value = await read()
+    if (value !== drawn.value)
+      throw new Error(`ticks ${first}, then ${drawn.value}, then ${value}: renders are not held`)
+  }
+  return `ticks ${first} held for ${drawn.after} s, then ticks ${drawn.value} drawn at the system's update and held again`
+}
+
+/**
+ * Below API 36 an app without the always-on display does not observe ambient
+ * mode (wearObservesAmbient): the system pauses it and shows its blurred
+ * screenshot. The screen is not read while asleep, because a failed dump
+ * wakes it.
+ */
+async function withoutObserver(context, applicationId, since) {
+  const { device } = context
+  const paused = await context.waitFor(
+    () => /\[dim\] onPause phase=(\w+)/.exec(device.logcat(since)),
+    'onPause in logcat',
+    { timeout: 20_000, interval: 500 },
+  )
+  await sleep(5000)
+  if (/\[dim\] onDim/.test(device.logcat(since))) throw new Error('onDim ran without the observer')
+  const resumed = activityState(device, applicationId)
+  if (resumed === 'RESUMED') throw new Error('the activity stayed resumed while asleep')
+  device.key('KEYCODE_WAKEUP')
+  const resumedLine = await context.waitFor(
+    () => /\[dim\] onResume phase=(\w+)/.exec(device.logcat(since)),
+    'onResume in logcat',
+    { timeout: 20_000, interval: 500 },
+  )
+  await device.waitForText(/Screen on/, 'the screen on again', 20_000)
+  const after = await device.screenText()
+  if (!/5:12/.test(after) || !/Balance 1200/.test(after))
+    throw new Error(`the values after waking: ${after}`)
+  if (/\[dim\] onWake/.test(device.logcat(since))) throw new Error('onWake ran without onDim')
+  return [
+    'no ambient observer below API 36 without the always-on display',
+    `asleep: onPause phase=${paused[1]}, no onDim, the activity ${resumed}`,
+    `awake: onResume phase=${resumedLine[1]}, no onWake, the values back`,
+  ]
 }
 
 export const LATE_STEPS = [
@@ -762,90 +1023,108 @@ export const LATE_STEPS = [
   },
   {
     name: '25 always-on: the screen dims in ambient mode with the hints applied, and wakes',
+    run: context =>
+      dimmedScreen(context, {
+        name: 'dim',
+        applicationId: 'com.example.weardim',
+        alwaysOn: true,
+        shots: 'always-on',
+      }),
+  },
+  {
+    name: '35 dimmed without always-on: ambient mode observed from Wear OS 6 for an app that targets 36',
+    run: context =>
+      dimmedScreen(context, {
+        name: 'dim-off',
+        applicationId: 'com.example.weardimoff',
+        alwaysOn: false,
+        shots: 'dimmed',
+      }),
+  },
+  {
+    name: '36 target 35 heart rate: BODY_SENSORS through the dialog, then a reading',
     run: async context => {
-      const { device, createProject, wear, launch, runner } = context
-      const applicationId = 'com.example.weardim'
+      const { device, createProject, wear, runner } = context
+      const applicationId = 'com.example.wearpulse35'
       device.adb(['uninstall', applicationId], { allowFail: true })
-      const project = createProject('dim', { appName: 'Dim Watch', appId: applicationId })
-      fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/dim-app/app.js'), project.appFile)
+      const project = createProject('pulse35', {
+        appName: 'Pulse Watch',
+        appId: applicationId,
+        source: path.join(repoRoot, 'e2e/emulator/heart-rate-app/app.js'),
+      })
       const configFile = path.join(project.dir, 'wear.config.json')
       const config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
-      config.display = { alwaysOn: true }
+      config.capabilities = { ...config.capabilities, health: true }
+      config.wearos = { ...config.wearos, targetSdkVersion: 35 }
       fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n')
       if (!project.reused) wear(project.dir, ['add', 'wearos'])
-      const restore = allowAmbient(device)
-      runner.cleanup(restore)
-      const since = device.now()
-      launch(project)
+      // Below target 36 the manifest declares BODY_SENSORS for every API level
+      // and no READ_HEART_RATE (packages/plugins/health/wear-plugin.json).
+      const manifest = fs.readFileSync(
+        path.join(project.shellDir, 'app/src/main/AndroidManifest.xml'),
+        'utf8',
+      )
+      const bodySensors = /<uses-permission[^>]*android\.permission\.BODY_SENSORS"[^>]*>/.exec(
+        manifest,
+      )
+      if (!bodySensors || /maxSdkVersion/.test(bodySensors[0]))
+        throw new Error(`BODY_SENSORS in the manifest: ${bodySensors?.[0] ?? 'missing'}`)
+      if (manifest.includes(READ_HEART_RATE))
+        throw new Error('the manifest of a target-35 app declares READ_HEART_RATE')
+      const restoreProviders = syntheticProviders(device)
+      runner.cleanup(restoreProviders)
+      context.launch(project)
       try {
-        const manifest = fs.readFileSync(
-          path.join(project.dir, 'platforms/wearos/app/src/main/AndroidManifest.xml'),
-          'utf8',
-        )
-        if (!manifest.includes('android.permission.WAKE_LOCK'))
-          throw new Error('the manifest does not declare WAKE_LOCK')
-        await device.waitForText(/Screen on/, 'the app on screen', 40_000)
-        const before = await device.screenText()
-        if (!/5:12/.test(before) || !/Balance 1200/.test(before))
-          throw new Error(`the values before dimming: ${before}`)
-        screenshot(context, 'always-on-on.png')
-        device.key('KEYCODE_SLEEP')
-        const dim = await context.waitFor(
-          () =>
-            /\[dim\] onDim (\w+) burnIn=(\w+) lowBit=(\w+) phase=(\w+)/.exec(device.logcat(since)),
-          'onDim in logcat',
-          { timeout: 20_000, interval: 500 },
-        )
-        // The hints apply in the frame the screen dims in, before the script's render.
-        const hinted = await context.waitFor(
-          async () => {
-            const text = await device.screenText()
-            return /--/.test(text) && !/5:12/.test(text) && !/Balance 1200/.test(text) ? text : null
-          },
-          'the placeholder and the hidden text',
-          { timeout: 10_000, interval: 500 },
-        )
-        const heldFirst = /Screen on/.test(hinted)
-        // The render made in onDim is drawn at once, not at the next ambient update.
-        const started = Date.now()
-        // Read without waitForText, which wakes the screen before each read.
-        let seen = ''
-        await context
-          .waitFor(
-            async () => {
-              seen = await device.screenText()
-              return /Screen dimmed/.test(seen) ? seen : null
-            },
-            'the render of onDim, drawn while dimmed',
-            { timeout: 20_000, interval: 500 },
-          )
-          .catch(error => {
-            throw new Error(
-              `${error.message.split('; last value')[0]}; screen: ${seen.slice(0, 300)}`,
-            )
+        const open = async () => {
+          device.shell(`am start -n ${applicationId}/${ACTIVITY}`)
+          await device.waitForText(/Perms/, 'the heart-rate app on screen', 40_000)
+        }
+        await open()
+        const target = targetSdkOf(device, applicationId)
+        if (target !== 35) throw new Error(`targetSdk ${target}, not 35`)
+        // A target-35 app asks for BODY_SENSORS on every API level
+        // (HealthPermissionSet.heartRate). On Wear OS 6 or higher the system
+        // requests READ_HEART_RATE on the app's behalf, as a compatibility for
+        // apps that target API 35 or lower
+        // (developer.android.com/training/wearables/versions/6/changes, "More
+        // granular health permissions"), so both are read.
+        const sdk = device.apiLevel()
+        const permissions = [BODY_SENSORS, ...(sdk >= 36 ? [READ_HEART_RATE] : [])]
+        const rounds = []
+        for (const [choice, expected] of [
+          ['deny', 'denied'],
+          ['allow', 'granted'],
+        ]) {
+          const round = await promptRound(context, {
+            choice,
+            open,
+            applicationId,
+            permissions,
+            name: `pulse35-${choice}`,
           })
-        const drawnAfter = Math.round((Date.now() - started) / 1000)
-        screenshot(context, 'always-on-dimmed.png')
-        if (!device.pid(applicationId)) throw new Error('the app is not running while dimmed')
-        device.key('KEYCODE_WAKEUP')
-        const wake = await context.waitFor(
-          () => /\[dim\] onWake phase=(\w+)/.exec(device.logcat(since)),
-          'onWake in logcat',
-          { timeout: 20_000, interval: 500 },
+          rounds.push(round)
+          if (round.asked !== expected || round.after !== expected)
+            throw new Error(`${describeRound(round)}; expected ${expected}`)
+          for (const permission of permissions) {
+            if (round.states[permission]?.granted !== (expected === 'granted'))
+              throw new Error(`dumpsys package after ${choice}: ${describeRound(round)}`)
+          }
+        }
+        // The heart rate itself, from Health Services' synthetic providers.
+        const rate = await tapAndRead(
+          device,
+          'Rate',
+          /rate (\d+(?:\.\d+)?) (\w+)|rate none|[A-Z_]{4,}/,
+          'the heart-rate reading',
+          45_000,
         )
-        await device.waitForText(/Screen on/, 'the screen on again', 20_000)
-        const after = await device.screenText()
-        if (!/5:12/.test(after) || !/Balance 1200/.test(after))
-          throw new Error(`the values after waking: ${after}`)
+        if (!(Number(rate[1]) > 0)) throw new Error(`readHeartRate: ${rate[0]}`)
         return [
-          'manifest: WAKE_LOCK',
-          `onDim: updates=${dim[1]} burnIn=${dim[2]} lowBit=${dim[3]} phase=${dim[4]}`,
-          `dimmed frame: "--" drawn, the hidden text gone${heldFirst ? ', the earlier render held' : ''}`,
-          `the render of onDim drawn about ${drawnAfter} s after the hints`,
-          `onWake: phase=${wake[1]}, the values back`,
+          `API ${sdk}, targetSdk ${target}, manifest: BODY_SENSORS without maxSdkVersion`,
+          ...rounds.map(describeRound),
+          `readHeartRate: ${rate[0]}`,
         ]
       } finally {
-        restore()
         device.adb(['uninstall', applicationId], { allowFail: true })
       }
     },
