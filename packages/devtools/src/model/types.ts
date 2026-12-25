@@ -199,7 +199,7 @@ export interface ResolvedFrame {
   /** Project-relative path, or package name and path for a library. */
   readonly file: string
   readonly line: number
-  /** Absent when the engine printed a line only (Rhino, on Wear OS). */
+  /** Absent when the stack gave a line only. */
   readonly column?: number
   readonly name?: string
   /** False for a package or the runtime. */

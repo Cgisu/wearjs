@@ -252,8 +252,7 @@ describe('the console entry after its frames are resolved', () => {
   })
 })
 
-// The text two engines printed for one script, exactly as the probes measured it:
-// QuickJS (watchOS) gives lines and columns, Rhino (Wear OS) lines only.
+// The text QuickJS prints for a script, exactly as the probes measured it.
 const QUICKJS = [
   '    at f (app.js:10:20)',
   '    at helper (app.js:12:3)',
@@ -270,17 +269,10 @@ const QUICKJS_NATIVE = [
   '    at <eval> (app.js:2:10)',
   '',
 ].join('\n')
-const RHINO = [
-  '\tat app.js:10',
-  '\tat app.js:12 (helper)',
-  '\tat app.js:4 (inner)',
-  '\tat app.js:3',
-  '\tat app.js:16 (trap)',
-  '\tat app.js:22',
-  '',
-].join('\n')
+// A stack that names lines only.
+const LINES_ONLY = ['at app.js:10', 'at app.js:12', ''].join('\n')
 
-describe('the stacks of the watch engines', () => {
+describe('the stacks of the watch engine', () => {
   it('reads QuickJS frames with a column, dropping the names it gives to anonymous and top-level code', () => {
     expect(parseStack(QUICKJS)).toEqual([
       { text: 'at f (app.js:10:20)', file: 'app.js', line: 10, column: 20, fn: 'f' },
@@ -301,17 +293,10 @@ describe('the stacks of the watch engines', () => {
     ])
   })
 
-  it('reads Rhino frames: a line without a column and the name after the place', () => {
-    expect(parseStack(RHINO)).toEqual([
+  it('reads a frame that has a line without a column', () => {
+    expect(parseStack(LINES_ONLY)).toEqual([
       { text: 'at app.js:10', file: 'app.js', line: 10 },
-      { text: 'at app.js:12 (helper)', file: 'app.js', line: 12, fn: 'helper' },
-      { text: 'at app.js:4 (inner)', file: 'app.js', line: 4, fn: 'inner' },
-      { text: 'at app.js:3', file: 'app.js', line: 3 },
-      { text: 'at app.js:16 (trap)', file: 'app.js', line: 16, fn: 'trap' },
-      { text: 'at app.js:22', file: 'app.js', line: 22 },
-    ])
-    expect(parseStack('\tat app/app.js:7 (go)')).toEqual([
-      { text: 'at app/app.js:7 (go)', file: 'app/app.js', line: 7, fn: 'go' },
+      { text: 'at app.js:12', file: 'app.js', line: 12 },
     ])
   })
 
@@ -322,8 +307,8 @@ describe('the stacks of the watch engines', () => {
       null,
       { file: 'app.js', line: 2, column: 10 },
     ])
-    expect(framePositions(parseStack(RHINO))[1]).toEqual({ file: 'app.js', line: 12 })
-    expect(pendingFrames(parseStack(RHINO))).toBe(true)
+    expect(framePositions(parseStack(LINES_ONLY))[1]).toEqual({ file: 'app.js', line: 12 })
+    expect(pendingFrames(parseStack(LINES_ONLY))).toBe(true)
     // Another script of the device is not the bundle.
     expect(pendingFrames(parseStack('at poll (devchannel.js:3:4)'))).toBe(false)
   })
@@ -340,7 +325,7 @@ describe('the stacks of the watch engines', () => {
   })
 
   it('shows a mapped frame without a column as file and line', () => {
-    const [frame] = parseStack(RHINO)
+    const [frame] = parseStack(LINES_ONLY)
     const mapped: StackFrame = {
       ...frame,
       fn: 'helper',
@@ -358,7 +343,7 @@ describe('the stacks of the watch engines', () => {
       context: 'handler',
       name: 'Error',
       message: 'boom',
-      stack: RHINO,
+      stack: QUICKJS,
     })
     const [entry] = session.snapshot.console.entries
     expect(entry.text).toBe('Error: boom')

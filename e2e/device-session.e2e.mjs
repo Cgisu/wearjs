@@ -254,7 +254,6 @@ await runSuite('device sessions', async suite => {
       const column = rows[row].indexOf('e2e-device-marker') + 1
       await clickTab(page, 'Console')
 
-      // QuickJS (watchOS): lines and columns.
       await device.reportError({
         name: 'TypeError',
         message: 'e2e-device-quickjs',
@@ -274,21 +273,21 @@ await runSuite('device sessions', async suite => {
         'the terminal line for the QuickJS error',
       )
 
-      // Rhino (Wear OS): lines only, the name after the position.
+      // A stack that gives lines only.
       await device.reportError({
-        message: 'e2e-device-rhino',
-        stack: `\tat app/app.js:${row + 1} (onTap)\n\tat app/app.js:1`,
+        message: 'e2e-device-line-only',
+        stack: `    at app/app.js:${row + 1}\n    at app/app.js:1`,
       })
       await page.waitFor(async () => {
         const text = await panelText(page)
         return (
-          text.includes('e2e-device-rhino') &&
+          text.includes('e2e-device-line-only') &&
           new RegExp(`app/app\\.js:${sourceLine}(?!:)`).test(text)
         )
-      }, `the Console panel to show the Rhino error with app/app.js:${sourceLine} and no column`)
+      }, `the Console panel to show the error with app/app.js:${sourceLine} and no column`)
       await dev.waitForOutput(
-        `\\[Scripted watch:error\\] Error: e2e-device-rhino \\(app/app\\.js:${sourceLine}\\)`,
-        'the terminal line for the Rhino error',
+        `\\[Scripted watch:error\\] Error: e2e-device-line-only \\(app/app\\.js:${sourceLine}\\)`,
+        'the terminal line for the error without a column',
       )
       const shown = (await panelText(page)).replace(/app\/app\.js/g, '')
       if (/\bapp\.js:\d/.test(shown))

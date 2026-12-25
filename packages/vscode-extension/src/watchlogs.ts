@@ -142,10 +142,10 @@ export interface ResolvedPosition {
   name?: string
 }
 
-// QuickJS: `at fn (app.js:12:5)`, `at app.js:12:5`; Rhino: `at app.js:12`, `at app.js:12 (fn)`.
+// QuickJS: `at fn (app.js:12:5)`, `at app.js:12:5`.
 // The same expressions as `parseDeviceStackPositions` in the CLI; a spec keeps them equal.
 const NAMED_LOCATION = /^at\s+(?:\S.*?\s+)?\(([^\s()]+?):(\d+)(?::(\d+))?\)$/
-const PLAIN_LOCATION = /^at\s+([^\s()]+?):(\d+)(?::(\d+))?(?:\s+\(.*\))?$/
+const PLAIN_LOCATION = /^at\s+([^\s()]+?):(\d+)(?::(\d+))?$/
 export const DEVICE_STACK_PATTERNS = { NAMED_LOCATION, PLAIN_LOCATION }
 
 /** The position a stack line names, when it names one. */
@@ -172,9 +172,8 @@ export const stackLines = (stack: string | undefined): string[] =>
 const describeResolved = (frame: ResolvedPosition): string =>
   `${frame.file}:${frame.line}${frame.column === undefined ? '' : `:${frame.column}`}`
 
-/** The name a QuickJS or Rhino frame gives its function, when it gives one. */
-const frameName = (line: string): string | undefined =>
-  /^at\s+(\S.*?)\s+\(/.exec(line)?.[1] ?? /^at\s+\S+?:\d+(?::\d+)?\s+\((.+)\)$/.exec(line)?.[1]
+/** The name a frame gives its function, when it gives one. */
+const frameName = (line: string): string | undefined => /^at\s+(\S.*?)\s+\(/.exec(line)?.[1]
 
 /**
  * The output lines of one event of a session: `log` and `error` events only,

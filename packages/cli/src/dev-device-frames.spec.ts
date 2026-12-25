@@ -31,9 +31,8 @@ import { installWorkspacePlugins } from '../test/workspace-plugins'
 const PREVIEW_ENTRY = stagePreviewEntry()
 const WAIT = 30000
 
-// What the two engines print for the same script (see the probes recorded in
-// the developer-tools guide): QuickJS, with columns, as the watchOS shell
-// runs it, and Rhino, lines only, as the Wear OS shell runs it.
+// What QuickJS prints for a script (see the probes recorded in the
+// developer-tools guide).
 const QUICKJS_STACK = [
   '    at f (app.js:10:20)',
   '    at helper (app.js:12:3)',
@@ -50,16 +49,6 @@ const QUICKJS_NATIVE_STACK = [
   '    at <eval> (app.js:2:10)',
   '',
 ].join('\n')
-const RHINO_STACK = [
-  '\tat app.js:10',
-  '\tat app.js:12 (helper)',
-  '\tat app.js:4 (inner)',
-  '\tat app.js:3',
-  '\tat app.js:16 (trap)',
-  '\tat app.js:22',
-  '',
-].join('\n')
-
 const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 
 const until = async (condition: () => boolean, what: string, ms = 15000): Promise<void> => {
@@ -328,7 +317,7 @@ describe('the device bundle with its maps', () => {
   })
 })
 
-describe('the stacks of the two engines', () => {
+describe('the stacks of the engine', () => {
   it('reads the positions of a QuickJS stack, with columns', () => {
     expect(parseDeviceStackPositions(QUICKJS_STACK)).toEqual([
       { file: 'app.js', line: 10, column: 20 },
@@ -348,23 +337,21 @@ describe('the stacks of the two engines', () => {
     ])
   })
 
-  it('reads the positions of a Rhino stack, with lines only and the name after the position', () => {
-    expect(parseDeviceStackPositions(RHINO_STACK)).toEqual([
+  it('reads a position that has a line without a column', () => {
+    expect(parseDeviceStackPositions('at app.js:10\nat app.js:12')).toEqual([
       { file: 'app.js', line: 10 },
       { file: 'app.js', line: 12 },
-      { file: 'app.js', line: 4 },
-      { file: 'app.js', line: 3 },
-      { file: 'app.js', line: 16 },
-      { file: 'app.js', line: 22 },
     ])
   })
 
   it('reads the asset path Wear OS uses for the built-in script and ignores text without a position', () => {
     expect(
-      parseDeviceStackPositions('Error: x\n\tat app/app.js:7\n\tat devchannel.js:3 (poll)\nnoise'),
+      parseDeviceStackPositions(
+        'Error: x\n    at app/app.js:7:2\n    at poll (devchannel.js:3:4)\nnoise',
+      ),
     ).toEqual([
-      { file: 'app/app.js', line: 7 },
-      { file: 'devchannel.js', line: 3 },
+      { file: 'app/app.js', line: 7, column: 2 },
+      { file: 'devchannel.js', line: 3, column: 4 },
     ])
   })
 })
@@ -831,7 +818,7 @@ describe('device frames on the dev server', () => {
     })
 
     it(
-      'names the first frame in the developer source, with a column when the engine gave one',
+      'names the first frame in the developer source, with a column when the stack gave one',
       async () => {
         const running = await start()
         const build = currentBuild(running)
@@ -842,11 +829,11 @@ describe('device frames on the dev server', () => {
           '    at <eval> (app.js:9999:1)',
         ].join('\n')
         await report(running, session, [error('quick', quick)])
-        const rhino = `\tat app/app.js:${build.marker.line} (explode)\n\tat app/app.js:1`
-        await report(running, session, [error('rhino', rhino)])
-        await until(() => lines.some(line => line.includes('rhino')), 'both lines')
+        const lineOnly = `    at app/app.js:${build.marker.line}\n    at app/app.js:1`
+        await report(running, session, [error('line only', lineOnly)])
+        await until(() => lines.some(line => line.includes('line only')), 'both lines')
         expect(lines).toContain('[Scripted watch:error] TypeError: quick (app/app.js:2:9)')
-        expect(lines).toContain('[Scripted watch:error] TypeError: rhino (app/app.js:2)')
+        expect(lines).toContain('[Scripted watch:error] TypeError: line only (app/app.js:2)')
       },
       WAIT,
     )

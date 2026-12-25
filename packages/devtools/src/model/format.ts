@@ -28,9 +28,6 @@ const CHROMIUM_NAMED = /^at\s+(?:async\s+)?(.+?)\s+\(.+\)$/
 // WebKit and Gecko: `fn@location`, `@location`, `fn/<@location`.
 const WEBKIT_NAMED = /^(.*?)@\S+:\d+(?::\d+)?$/
 
-// Rhino (Wear OS): `at app.js:12`, `at app.js:12 (fn)`; lines only, the name after the position.
-const RHINO = /^at\s+((?:[A-Za-z]:[\\/])?[^\s():]+):(\d+)(?:\s+\((.*)\))?$/
-
 const functionName = (line: string): string | undefined => {
   const name = (CHROMIUM_NAMED.exec(line) ?? WEBKIT_NAMED.exec(line))?.[1].trim()
   return name === undefined || name === '' || name === '<anonymous>' || name === '<eval>'
@@ -41,10 +38,8 @@ const functionName = (line: string): string | undefined => {
 /**
  * Split a stack into lines and pick the file, line, column and function name
  * out of each frame. Reads the Chromium form (`at fn (url:L:C)`, `at url:L:C`),
- * the WebKit and Gecko form (`fn@url:L:C`), the form of QuickJS, which is
- * Chromium's (`at fn (app/app.js:L:C)`) on watchOS and on a Wear OS shell that
- * runs it (`wearos.engine`), and Rhino's on Wear OS (`at app.js:L`,
- * `at app.js:L (fn)`, lines only).
+ * the WebKit and Gecko form (`fn@url:L:C`), and the form of QuickJS on a
+ * watch, which is Chromium's (`at fn (app/app.js:L:C)`).
  */
 export function parseStack(stack: string | undefined, headline?: string): StackFrame[] {
   if (!stack) {
@@ -58,16 +53,6 @@ export function parseStack(stack: string | undefined, headline?: string): StackF
     lines.shift()
   }
   return lines.map(line => {
-    const rhino = RHINO.exec(line)
-    if (rhino) {
-      const name = rhino[3]?.trim()
-      return {
-        text: line,
-        file: rhino[1],
-        line: Number(rhino[2]),
-        ...(name === undefined || name === '' ? {} : { fn: name }),
-      }
-    }
     const match = LOCATION.exec(line)
     if (!match) {
       return { text: line }

@@ -13,7 +13,7 @@ import type { DeviceBundleMaps } from './sync'
 export interface ResolvedFrame {
   file: string
   line: number
-  /** Absent when the engine gave a line only (Rhino, on Wear OS). */
+  /** Absent when the position had a line only. */
   column?: number
   name?: string
   inProject: boolean
@@ -353,12 +353,12 @@ export function createDeviceFrameResolver(
   }
 }
 
-// QuickJS: `at fn (app.js:12:5)`, `at <anonymous> (app.js:12:5)`, `at app.js:12:5`;
-// Rhino: `at app.js:12`, `at app.js:12 (fn)`. Frames such as `at map (native)` have no position.
+// QuickJS: `at fn (app.js:12:5)`, `at <anonymous> (app.js:12:5)`, `at app.js:12:5`.
+// Frames such as `at map (native)` have no position.
 const NAMED_LOCATION = /^at\s+(?:\S.*?\s+)?\(([^\s()]+?):(\d+)(?::(\d+))?\)$/
-const PLAIN_LOCATION = /^at\s+([^\s()]+?):(\d+)(?::(\d+))?(?:\s+\(.*\))?$/
+const PLAIN_LOCATION = /^at\s+([^\s()]+?):(\d+)(?::(\d+))?$/
 
-/** The script positions of a stack that QuickJS or Rhino printed, in order. */
+/** The script positions of a stack that QuickJS printed, in order. */
 export function parseDeviceStackPositions(
   stack: string,
   limit = MAX_RESOLVE_FRAMES,

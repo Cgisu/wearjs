@@ -93,7 +93,7 @@ describe('formatting', () => {
     expect(formatEvent('d', { type: 'log', at: AT })).toBeUndefined()
   })
 
-  it('reads QuickJS and Rhino frames with the expressions of the CLI', () => {
+  it('reads QuickJS frames with the expressions of the CLI', () => {
     const source = fs.readFileSync(
       path.resolve(__dirname, '..', '..', 'cli', 'src', 'commands', 'dev-frames.ts'),
       'utf8',
@@ -106,7 +106,7 @@ describe('formatting', () => {
       line: 12,
       column: 5,
     })
-    expect(stackLinePosition('at app/app.js:12 (onTap)')).toEqual({ file: 'app/app.js', line: 12 })
+    expect(stackLinePosition('at app/app.js:12')).toEqual({ file: 'app/app.js', line: 12 })
     expect(stackLinePosition('at map (native)')).toBeUndefined()
   })
 })
