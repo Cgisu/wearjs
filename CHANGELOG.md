@@ -78,6 +78,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publishes without one, as before, since npm records provenance for a public
   source repository only.
 
+### Removed
+
+- Rhino as an engine of the Wear OS shell, and the setting `wearos.engine`
+  with it: the shell runs QuickJS, whose 32-bit library (`armeabi-v7a`) has
+  passed on a watch. A `wear.config.json` that names another engine stops
+  every command that reads it, with the change to make; one that still says
+  `"quickjs"` loads and gets the warning for an unknown key. The next
+  `wear sync` removes the Rhino files of the shell. Migration: remove
+  `engine` under `wearos` in `wear.config.json` and run `wear sync`.
+- The ES5 lowering of the bundle, which served Rhino alone: each platform
+  gets the script as esbuild wrote it. The options that belonged to it are
+  removed: `wear test --engine` takes `quickjs` only, and `wear replay` has no
+  `--unlowered`. A recording has no `app.stage1.js`; one made by an earlier
+  version still replays from its `app.js`.
+- The findings of `wear sync` about statics, prototype methods and regular
+  expressions, all of which QuickJS has. The check reports the globals it
+  lacks, as warnings, so it no longer stops a sync.
+
 ### Fixed
 
 - The on-device Compose tests of a generated Wear OS project

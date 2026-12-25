@@ -297,15 +297,16 @@ around it. In order:
 
 ## Later in 0.x — remaining framework surface
 
-- **One engine** — the Wear OS shell runs QuickJS, the engine of the
-  watchOS shell, through JNI, from native libraries that the CLI ships with
-  a record of how they were built, so an app build needs no NDK. The
-  QuickJS shells load the script without the ES5 lowering. Rhino stays
-  selectable with `wearos.engine` until QuickJS passes the device checks.
-  CI holds the engine's heap to a limit for the starter and each example
-  app, and to no growth over 400 renders. Remaining: remove Rhino, the
-  lowering stage and the CLI's TypeScript 5–6 pin; run the 32-bit library
-  on a watch.
+- **One engine** — in place: the Wear OS shell runs QuickJS, the engine of
+  the watchOS shell, through JNI, from native libraries that the CLI ships
+  with a record of how they were built, so an app build needs no NDK. The
+  32-bit library has passed on a watch, and Rhino, which was the
+  alternative until then, is removed with the ES5 lowering it needed. Each
+  shell loads the same script. CI holds the engine's heap to a limit for the
+  starter and each example app, and to no growth over 400 renders.
+  Remaining: the engine check of `wear sync` without the TypeScript
+  compiler's programmatic API, which TypeScript 7 does not have, so that
+  the CLI's range for TypeScript can open.
 - **Wear OS renderer on Material 3** — in place: the shell builds with
   Android Gradle Plugin 9.5, which compiles Kotlin itself, Kotlin 2.5 and
   Gradle 9.8, and renders with
@@ -326,7 +327,7 @@ around it. In order:
   scenarios that start an app, tap, answer plugin calls with data or with
   one of the plugin's failures, advance time and relaunch, and assert on
   what is rendered. They run on Node without a watch, and the same file runs
-  in a watch engine (`--engine quickjs|rhino`) and inside the app on a
+  in a watch engine (`--engine quickjs`) and inside the app on a
   simulator or an emulator (`--target watchos|wearos`), where a scenario
   passes when its transcript equals the one on Node. A scenario that
   relaunches the app is listed as not run on a device.
@@ -561,9 +562,8 @@ of the following hold.
     planned. In place: `wear dev --record` (with `--include-app-data` and
     `--redact`), `wear replay` with its report and `--inspect`/`--break`,
     and Record, Stop and Replay in the page; `--until` ends a replay after
-    an entry, `--unlowered` replays the script before the lowering, and
-    the VS Code extension records, lists and replays recordings and
-    replays one under the editor's debugger. The conformance lanes and
+    an entry, and the VS Code extension records, lists and replays
+    recordings and replays one under the editor's debugger. The conformance lanes and
     the browser checks cover the command line and the page, and the
     extension's tests cover its commands; one step of the Wear OS emulator
     check and one of the watchOS simulator check replay a recording made
@@ -734,19 +734,14 @@ engine sandbox in release hardening.
 - **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
   the watchOS shell and in the Wear OS shell's library; re-check it against
   upstream before each release, and rebuild the Wear OS libraries with it.
-  The ES5 lowering, done with the TypeScript compiler's ES5 target, which
-  TypeScript 6 deprecated and TypeScript 7 removed, serves only a Rhino
-  shell, and it goes with Rhino.
 
 Paid since first written: watchOS JS now runs on a dedicated serial queue
 (main thread only for UI/haptics) and tolerates that queue changing threads,
-bridge calls support an opt-in timeout with a typed error, the app
-bundle of a Rhino shell is lowered to ES5 (esbuild, then tsc) with iteration
-over Sets, Maps, and generators preserved, because Rhino 1.7.15 rejects
-ES2015 parameter syntax at parse time, and a release bundle holds neither
-the developer-tools code (the hook, the protocol, the development event
-routes) nor the plugins' development fallbacks (`DevHealth`, `DevStorage`,
-…), which each plugin writes under a `__WEAR_DEV__` condition.
+bridge calls support an opt-in timeout with a typed error, and a release
+bundle holds neither the developer-tools code (the hook, the protocol, the
+development event routes) nor the plugins' development fallbacks
+(`DevHealth`, `DevStorage`, …), which each plugin writes under a
+`__WEAR_DEV__` condition.
 
 ## Non-goals
 
