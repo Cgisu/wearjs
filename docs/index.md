@@ -13,7 +13,7 @@ titleTemplate: A JavaScript runtime for smartwatch apps
 An app's logic and screens are JavaScript or TypeScript. wear.js draws the screens with SwiftUI on Apple Watch and with Compose on Wear OS.
 
 ```sh
-npm create wear@next my-app
+npm create wear my-app
 ```
 
 <div class="actions">
@@ -120,4 +120,4 @@ A run tracker in TypeScript with a coach, a breathing exercise and a weekly goal
 | Apple Watch     | watchOS 9 or later | SwiftUI             |
 | Wear OS watches | Wear OS 3 or later | Compose for Wear OS |
 
-The packages are on npm as an alpha, under the tag `next`, and some parts are unfinished. Each page of the guide says what exists, and the [roadmap](../ROADMAP.md) lists what has to be true before 1.0.
+The packages are on npm. Each page of the guide says what exists, and the [roadmap](../ROADMAP.md) lists what is planned.

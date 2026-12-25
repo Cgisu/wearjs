@@ -5,7 +5,7 @@
 ## Install
 
 ```sh
-npm install @wearjs/plugin-notifications@next
+npm install @wearjs/plugin-notifications
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

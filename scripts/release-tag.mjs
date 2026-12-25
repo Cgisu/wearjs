@@ -12,7 +12,7 @@
 // label is one of PRERELEASE_TAGS, optionally followed by a number (`-alpha`,
 // `-alpha.1`). Anything else fails, so a dist-tag is never a number or a
 // version. `latest-tag.mjs` decides after the publish whether `latest`
-// moves to a prerelease.
+// moves to a prerelease, and `next` to a version without a prerelease part.
 //
 // Prints the dist-tag. Under GitHub Actions it also writes `dist-tag=<tag>`,
 // `stage-tag=<label>` (empty for a release and for `-next`), `version=` and

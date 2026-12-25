@@ -6,7 +6,7 @@ and SharedPreferences on Wear OS.
 ## Install
 
 ```sh
-npm install @wearjs/plugin-storage@next
+npm install @wearjs/plugin-storage
 ```
 
 The capability is on by default. Run `npx wear sync` after installing.

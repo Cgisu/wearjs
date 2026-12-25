@@ -6,7 +6,7 @@ typed errors and the bridge to the native app.
 ## Install
 
 ```sh
-npm install @wearjs/core@next
+npm install @wearjs/core
 ```
 
 ## Usage

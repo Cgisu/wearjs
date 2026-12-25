@@ -6,7 +6,7 @@ actions. A screen re-renders when a value it read changes.
 ## Install
 
 ```sh
-npm install @wearjs/wearx@next
+npm install @wearjs/wearx
 ```
 
 ## Usage

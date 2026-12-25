@@ -25,15 +25,12 @@ Apps are written in JavaScript or TypeScript with a declarative UI. wear.js runs
 them in an embedded engine and draws the UI with SwiftUI on watchOS and Compose
 on Wear OS. Plugins give access to device APIs.
 
-> **Pre-release.** The packages are published under the npm tag `next`. The API
-> can change before 1.0.
-
 ## Getting started
 
 Requires Node.js 22 or later.
 
 ```sh
-npm create wear@next my-app
+npm create wear my-app
 cd my-app
 npm run dev
 ```

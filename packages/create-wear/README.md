@@ -3,7 +3,7 @@
 Creates a [wear.js](https://github.com/Cgisu/wearjs) app.
 
 ```sh
-npm create wear@next my-app
+npm create wear my-app
 cd my-app
 npm run dev
 ```
@@ -12,7 +12,7 @@ Requires Node.js 22 or later. The command asks for the app name, the id, the lan
 and the plugins. Flags answer the questions in advance:
 
 ```sh
-npm create wear@next my-app -- --platforms wearos --plugins haptics,health
+npm create wear my-app -- --platforms wearos --plugins haptics,health
 ```
 
 | Flag                 | Description                                                                          |

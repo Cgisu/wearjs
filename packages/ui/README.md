@@ -6,7 +6,7 @@ Screens are drawn with SwiftUI on watchOS and Compose on Wear OS.
 ## Install
 
 ```sh
-npm install @wearjs/ui@next
+npm install @wearjs/ui
 ```
 
 ## Usage

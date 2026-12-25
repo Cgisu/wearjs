@@ -101,10 +101,10 @@ export const installCliCommand = (
   }
 }
 
-/** `npm create wear@next <name>`: the create-wear package, run in the parent folder. */
+/** `npm create wear <name>`: the create-wear package, run in the parent folder. */
 export const createAppCommand = (name: string): CommandLine => ({
   command: 'npm',
-  args: ['create', 'wear@next', name],
+  args: ['create', 'wear', name],
 })
 
 /**

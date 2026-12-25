@@ -6,7 +6,7 @@ app, over WatchConnectivity on watchOS and the Data Layer on Wear OS.
 ## Install
 
 ```sh
-npm install @wearjs/plugin-phone-link@next
+npm install @wearjs/plugin-phone-link
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

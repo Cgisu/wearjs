@@ -78,7 +78,7 @@ Where data and requests from outside the script reach an app or the tools:
 | 6   | Bundled engines on patched upstream releases; the workflows compare them with the upstream releases weekly and before a release; dependency audit (npm) in the CI workflow                    | patched releases vendored; comparison and audit configured in the workflows                                               |
 | 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor`                                                                                                | guide and `wear doctor` check in place; the release workflow turns provenance on and checks it on every published package |
 
-All seven are required before 1.0.
+All seven were required for 1.0.
 
 Notes for researchers:
 

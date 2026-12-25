@@ -1,6 +1,6 @@
 # wear.js guide
 
-This guide takes a reader who has not seen the project to a working watch app, and then covers what the current code offers. The packages are on npm as an alpha, under the tag `next`, and some parts are unfinished; each page says plainly what exists. [ROADMAP.md](../ROADMAP.md) lists what is planned.
+This guide takes a reader who has not seen the project to a working watch app, and then covers what the current code offers. The packages are on npm. Each page says plainly what exists. [ROADMAP.md](../ROADMAP.md) lists what is planned.
 
 ## Start
 

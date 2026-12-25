@@ -7,7 +7,7 @@ down, such as a breathing exercise: an extended runtime session on watchOS and, 
 ## Install
 
 ```sh
-npm install @wearjs/plugin-sessions@next
+npm install @wearjs/plugin-sessions
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

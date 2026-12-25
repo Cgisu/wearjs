@@ -306,7 +306,7 @@ around it. In order:
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`
    with scripts, `tsconfig.json`, the starter app). It is on npm, and
-   `npm create wear@next` runs it. Remaining: go public.
+   `npm create wear` runs it. Remaining: go public.
 
 ## Later in 0.x — remaining framework surface
 

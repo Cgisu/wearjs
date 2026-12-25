@@ -142,10 +142,12 @@ jobs:
           STAGE_TAG: ${{ steps.release.outputs.stage-tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Move latest while no release exists
+      - name: Move latest and next
         # npm pointed `latest` at the first version of each package, a
         # prerelease. `latest` follows the newest prerelease until it names a
-        # version without a prerelease part, and then stays.
+        # version without a prerelease part, and then stays. A version without
+        # a prerelease part also moves `next`, unless a newer prerelease has
+        # it, so that `@next` never stays behind `latest`.
         run: node scripts/latest-tag.mjs "$VERSION" $PACKAGES
         env:
           PACKAGES: ${{ steps.release.outputs.packages }}

@@ -2,7 +2,7 @@
 
 wear.js is a JavaScript runtime for smartwatch apps. An app's logic and a declarative screen description (the Glance UI) are written in JavaScript; a shell for each platform runs that code in an embedded engine and draws the screens with the platform's native toolkit, SwiftUI on Apple watchOS and Compose on Google Wear OS. These platforms provide no web view or general-purpose JavaScript engine to apps, so the shells bundle QuickJS.
 
-The packages are on npm as an alpha, under the tag `next`, and the commands below install them with `@next`. Inside this repository, build the workspace (`pnpm install`, then `pnpm build`) and run the CLI from `packages/cli/bin/wear.js`. See [ROADMAP.md](../../ROADMAP.md) for what has to be true before 1.0.
+The packages are on npm. Inside this repository, build the workspace (`pnpm install`, then `pnpm build`) and run the CLI from `packages/cli/bin/wear.js`. See [ROADMAP.md](../../ROADMAP.md) for what is planned.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ The generated projects target watchOS 9 or later and Wear OS 3 or later (API lev
 ## Create a project
 
 ```sh
-npm create wear@next my-app
+npm create wear my-app
 cd my-app
 npm run dev
 ```
@@ -33,9 +33,9 @@ npm run dev
 Every question has a flag, and a question its flag answers is not asked. npm passes flags to the initializer after `--`:
 
 ```sh
-npm create wear@next my-app -- --name "My Watch App" --id com.example.mywatchapp
-npm create wear@next my-app -- --javascript --platforms wearos --plugins haptics,health
-npm create wear@next my-app -- --yes --no-install
+npm create wear my-app -- --name "My Watch App" --id com.example.mywatchapp
+npm create wear my-app -- --javascript --platforms wearos --plugins haptics,health
+npm create wear my-app -- --yes --no-install
 ```
 
 | Flag                 | Answers                                                                                                                         |
@@ -51,7 +51,7 @@ npm create wear@next my-app -- --yes --no-install
 When the output is not a terminal, or `CI` is set, `create-wear` asks nothing and takes the default of every answer a flag does not give: it installs the dependencies and generates the projects of `watchos` and `wearos`. The directory argument is then required. `--no-install` leaves the install out, and `--platforms` names the watches, or `none`:
 
 ```sh
-npm create wear@next my-app -- --no-install --platforms none
+npm create wear my-app -- --no-install --platforms none
 ```
 
 The project of a watch needs the installed plugin packages: the CLI reads their native code from `node_modules`. Without the install and with at least one plugin, as with `--yes --no-install`, `create-wear` generates no watch project, and its closing lines name `npm install` and then `npx wear add watchos` and `npx wear add wearos` for the chosen watches.
@@ -75,11 +75,11 @@ A project made with `--javascript` has `app/app.js` and `app/app.scenario.js`, a
 To add wear.js to a folder that already exists, install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/wearx`, the state management, is a package of its own that `@wearjs/ui` does not need; install it for the stores of [State with wearx](state.md), as a new project does. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
 
 ```sh
-npm install --save-dev @wearjs/cli@next
-npm install @wearjs/core@next @wearjs/ui@next @wearjs/wearx@next
+npm install --save-dev @wearjs/cli
+npm install @wearjs/core @wearjs/ui @wearjs/wearx
 ```
 
-Each plugin is a separate package, `@wearjs/plugin-<name>`, installed when the app uses it, for example `npm install @wearjs/plugin-haptics@next`. [Plugins](plugins.md) describes them.
+Each plugin is a separate package, `@wearjs/plugin-<name>`, installed when the app uses it, for example `npm install @wearjs/plugin-haptics`. [Plugins](plugins.md) describes them.
 
 ## Initialize a project in the current folder
 
@@ -157,9 +157,9 @@ npx wear run wearos
 
 ## What the commands print
 
-`npm create wear@next` and `wear init` start with a banner: the logo, the name, the version, and the one-line description. The other commands start with one line that names the command and the version. In a terminal each result line starts with a symbol: ✔ for done, ▲ for something that needs attention, ✖ for a failure. A command that stops says which command stopped, the message, and the fix when there is one.
+`npm create wear` and `wear init` start with a banner: the logo, the name, the version, and the one-line description. The other commands start with one line that names the command and the version. In a terminal each result line starts with a symbol: ✔ for done, ▲ for something that needs attention, ✖ for a failure. A command that stops says which command stopped, the message, and the fix when there is one.
 
-When the output is not a terminal, or the `CI` environment variable is set, nothing is coloured, the banner is one line, `npm create wear@next` asks nothing, and each result line starts with a word instead: `ok`, `warn`, `error`, or `step`. `--no-banner`, or `WEAR_NO_BANNER=1`, prints the name as text instead of the banner and the name line, which a screen reader reads as words. `--no-color`, or `NO_COLOR` set to any value, turns colour off. A terminal whose locale is not UTF-8 gets ASCII symbols. `wear --version` prints the version alone, and the `--json` options print JSON alone.
+When the output is not a terminal, or the `CI` environment variable is set, nothing is coloured, the banner is one line, `npm create wear` asks nothing, and each result line starts with a word instead: `ok`, `warn`, `error`, or `step`. `--no-banner`, or `WEAR_NO_BANNER=1`, prints the name as text instead of the banner and the name line, which a screen reader reads as words. `--no-color`, or `NO_COLOR` set to any value, turns colour off. A terminal whose locale is not UTF-8 gets ASCII symbols. `wear --version` prints the version alone, and the `--json` options print JSON alone.
 
 ## Running on an Apple Watch
 
@@ -182,24 +182,24 @@ npx wear run watchos --device
 
 `wear run wearos --device` does the same on a physical Wear OS watch that `adb` lists, after the watch is paired with `adb pair` over wireless debugging ([Android: debugging a Wear OS app](https://developer.android.com/training/wearables/get-started/debugging)). It never picks an emulator.
 
-What has and has not been verified on physical hardware is tracked in [ROADMAP.md](../../ROADMAP.md): taps, scrolling with the crown, haptics, storage, `fetch` over the watch's own network, timers with the wrist down and a session of five minutes have run on an Apple Watch and on a Wear OS watch. With the wrist down, timers go on while the app is on the always-on display, and during the first hour of a [session](../plugins/sessions.md). The checks that remain are listed there.
+[ROADMAP.md](../../ROADMAP.md) tracks what has run on physical watches.
 
 ## Update to a new release
 
-Read the [changelog](../../CHANGELOG.md) first: before 1.0 a release can contain breaking changes, listed under "Breaking" with what to change in an app. Then update the packages and the native projects:
+Read the [changelog](../../CHANGELOG.md) first: a major release can contain breaking changes, listed under "Breaking" with what to change in an app. Then update the packages and the native projects:
 
 ```sh
 npm update
 npx wear sync
 ```
 
-`npm update` moves each dependency of the project to a newer version that its range in `package.json` allows. A new project has ranges such as `^0.2.0-alpha.1`, which allow the later versions of 0.2, pre-releases of `0.2.0` included, and not 0.3. A package whose version is written without a range stays where it is. For a version outside the range, install each `@wearjs` package of the project again with `@next`, as in [Install](#install).
+`npm update` moves each dependency of the project to a newer version that its range in `package.json` allows. A new project has ranges such as `^1.0.0`, which allow the later versions of 1.x and not 2.0. A package whose version is written without a range stays where it is. For a version outside the range, install each `@wearjs` package of the project again with `@latest`, for example `npm install @wearjs/core@latest`; the commands are in [Install](#install).
 
-`wear sync` then generates the files of the native projects that the new version changes, and bundles the app. Every `@wearjs` package of a project has to be the same version; when they differ, `wear sync` stops and prints the install command that makes them equal ([Troubleshooting](troubleshooting.md#the-wearjs-packages-have-different-versions)).
+`wear sync` then generates the files of the native projects that the new version changes, and bundles the app. The `@wearjs` packages of a project have to be of one version, where only the patch may differ; otherwise `wear sync` stops and prints the install command that makes them equal ([Troubleshooting](troubleshooting.md#the-wearjs-packages-have-different-versions)).
 
 ## What the version numbers cover
 
-From 1.0 the packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html), and all `@wearjs` packages and `create-wear` are released with one number: a patch release fixes, a minor release adds, and a major release may break what this section lists as covered. Before 1.0 any release can break it.
+The packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html), and all `@wearjs` packages and `create-wear` are released with one number: a patch release fixes, a minor release adds, and a major release may break what this section lists as covered.
 
 Covered:
 
@@ -218,7 +218,7 @@ Not covered:
 
 The protocols between the parts of an app have version numbers of their own, `WEAR_VERSIONS` in `@wearjs/core`: the bridge between the script and the native shell (`bridge`), the render payload (`schema`), and the developer-tools stream (`devtools`). They count changes and do not follow Semantic Versioning. Two sides work together only when their numbers are equal: a shell of another bridge or schema version shows the [mismatch screen](troubleshooting.md#the-shell-and-the-engine) instead of the app, and the tools do not read a session of another developer-tools version. An addition that the other side can ignore leaves the number as it is.
 
-A patch release never changes one of these numbers, so from 1.0 packages that differ in the patch version work together, and `wear doctor` reports them with a note only. A minor release can change them. It then needs the same steps as every update: one version of every `@wearjs` package, `wear sync`, and a new build of the app. An app that is installed already keeps working, because its script and its shell were built together.
+A patch release never changes one of these numbers, so packages that differ in the patch version work together, and `wear doctor` reports them with a note only. A minor release can change them. It then needs the same steps as every update: one version of every `@wearjs` package, `wear sync`, and a new build of the app. An app that is installed already keeps working, because its script and its shell were built together.
 
 ## Next
 

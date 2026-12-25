@@ -2,7 +2,7 @@
 
 This tutorial builds one small app from an empty folder: a home screen that lists workouts, a detail screen that receives the chosen workout as a route parameter, a wearx store that counts finished workouts, storage that keeps the count between launches, a haptic when a workout is finished, a theme, and a scenario that drives it without a watch. The finished app is [`examples/workouts`](../../examples/workouts/README.md). Each step shows the complete content of every file it changes, and the next step replaces those files. A test runs every step and checks that the last one is identical to the example.
 
-The packages are on npm as an alpha, under the tag `next` (see [Getting started](getting-started.md#install)). Inside this repository, run the finished example instead.
+The packages are on npm (see [Getting started](getting-started.md#install)). Inside this repository, run the finished example instead.
 
 ## Step 1: create the project
 

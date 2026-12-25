@@ -9,7 +9,7 @@ to add the inspector to a tool of your own.
 ## Install
 
 ```sh
-npm install @wearjs/devtools@next
+npm install @wearjs/devtools
 ```
 
 ## Usage

@@ -9,7 +9,7 @@ emulator or a watch.
 ## Install
 
 ```sh
-npm install @wearjs/preview@next
+npm install @wearjs/preview
 ```
 
 ## Usage

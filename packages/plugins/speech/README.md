@@ -6,7 +6,7 @@ Spoken text and short cue sounds for [wear.js](https://github.com/Cgisu/wearjs),
 ## Install
 
 ```sh
-npm install @wearjs/plugin-speech@next
+npm install @wearjs/plugin-speech
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

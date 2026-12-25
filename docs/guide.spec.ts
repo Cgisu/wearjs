@@ -1329,7 +1329,8 @@ function invocations(): { calls: Invocation[]; loneFlags: { where: string; flag:
     }
     for (const part of text.split(/&&|\|\||;|\|/)) {
       const tokens = part.replace(/#.*$/, '').trim().split(/\s+/)
-      const at = tokens.indexOf('wear')
+      // `npm create wear` runs create-wear, whose flags are checked above.
+      const at = tokens.findIndex((token, i) => token === 'wear' && tokens[i - 1] !== 'create')
       if (at === -1) continue
       const rest = tokens.slice(at + 1)
       const first = rest[0]
@@ -1342,10 +1343,10 @@ function invocations(): { calls: Invocation[]; loneFlags: { where: string; flag:
   return { calls, loneFlags }
 }
 
-/** The flags of `npm create wear@next <dir> -- <flags>` lines, which the `wear` program does not own. */
+/** The flags of `npm create wear <dir> -- <flags>` lines, which the `wear` program does not own. */
 function createWearFlags(): { where: string; flags: string[] }[] {
   return commandSegments()
-    .filter(({ text }) => /\bcreate wear@|\bcreate-wear\b/.test(text))
+    .filter(({ text }) => /\bcreate wear\b|\bcreate-wear\b/.test(text))
     .map(({ where, text }) => ({
       where,
       flags: text
@@ -1380,7 +1381,7 @@ describe('npm create wear', () => {
 
   it('puts the flags after "--", where npm hands them to the initializer', () => {
     const lines = commandSegments().filter(
-      ({ text }) => /create wear@/.test(text) && /--[a-z]/.test(text),
+      ({ text }) => /\bcreate wear\b/.test(text) && /--[a-z]/.test(text),
     )
     expect(lines.length).toBeGreaterThan(0)
     lines.forEach(({ text }) => expect(text).toMatch(/ -- .*--[a-z]/))

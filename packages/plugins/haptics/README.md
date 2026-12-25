@@ -6,7 +6,7 @@ Haptic feedback for [wear.js](https://github.com/Cgisu/wearjs), from `WKHapticTy
 ## Install
 
 ```sh
-npm install @wearjs/plugin-haptics@next
+npm install @wearjs/plugin-haptics
 ```
 
 The capability is on by default. Run `npx wear sync` after installing.

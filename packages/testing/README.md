@@ -6,7 +6,7 @@ bundle on Node, answers its plugin calls, taps its controls and reads its screen
 ## Install
 
 ```sh
-npm install --save-dev @wearjs/testing@next
+npm install --save-dev @wearjs/testing
 ```
 
 Requires `@wearjs/cli` and `@wearjs/core` of the same version.

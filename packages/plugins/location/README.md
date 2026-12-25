@@ -6,7 +6,7 @@ and the fused location provider on Wear OS.
 ## Install
 
 ```sh
-npm install @wearjs/plugin-location@next
+npm install @wearjs/plugin-location
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

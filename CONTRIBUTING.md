@@ -70,7 +70,8 @@ publishes under `next` and is tagged `alpha`). Any other tag fails the
 release, and so does a prerelease that the VS Code extension has no version for:
 its package script takes `alpha.N`, `beta.N` and `rc.N` of a version that ends
 in `.0`. While no version without a prerelease part exists, `latest` follows
-the newest prerelease (`scripts/latest-tag.mjs`). Update CHANGELOG.md (Keep a
+the newest prerelease; a version without one moves `next` as well, unless a
+newer prerelease has it (`scripts/latest-tag.mjs`). Update CHANGELOG.md (Keep a
 Changelog) with every release: its section for the version becomes the text of
 the release's page on GitHub (`scripts/release-notes.mjs`), which also carries
 the packaged VS Code extension. A tag whose version has no section publishes

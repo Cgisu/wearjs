@@ -176,7 +176,7 @@ await runSuite('documentation site', async suite => {
   await suite.step('the package manager is chosen once for every page', async () => {
     await click(one('.hero [data-choose="pm:pnpm"]'))
     await click(one('.hero .copy'))
-    await page.waitFor(async () => (await clipboard()) === 'pnpm create wear@next my-app', 'copied')
+    await page.waitFor(async () => (await clipboard()) === 'pnpm create wear my-app', 'copied')
     await open('/guide/getting-started')
     const shown = `[...document.querySelectorAll('.box [data-for]')].filter(e => e.offsetParent).map(e => e.dataset.for)`
     equal([...new Set(await page.evaluate(shown))], ['pnpm'], 'the commands on show')

@@ -5,7 +5,7 @@
 ## Install
 
 ```sh
-npm install @wearjs/plugin-secure-storage@next
+npm install @wearjs/plugin-secure-storage
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

@@ -6,7 +6,7 @@ Manager on Wear OS, and OAuth on each.
 ## Install
 
 ```sh
-npm install @wearjs/plugin-sign-in@next
+npm install @wearjs/plugin-sign-in
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

@@ -5,7 +5,7 @@
 ## Install
 
 ```sh
-npm install @wearjs/plugin-health@next
+npm install @wearjs/plugin-health
 ```
 
 Turn the capability on in `wear.config.json`, then run `npx wear sync`:

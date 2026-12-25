@@ -5,11 +5,11 @@ run watch apps.
 
 ## Install
 
-A new project from `npm create wear@next my-app` includes the CLI. To add it to an existing
+A new project from `npm create wear my-app` includes the CLI. To add it to an existing
 project:
 
 ```sh
-npm install --save-dev @wearjs/cli@next
+npm install --save-dev @wearjs/cli
 ```
 
 Requires Node.js 22 or later. Install the package before running `npx wear`: the npm package named

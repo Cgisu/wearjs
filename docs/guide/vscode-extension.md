@@ -37,7 +37,7 @@ All commands are in the category `wear.js`.
 | Replay with Debugger            | `wear replay <recording> --inspect=0 --break <error or start>`, then attaches the editor's JavaScript debugger |
 | Write as Scenario               | `wear replay <recording> --to-scenario`, the recording asked                                                   |
 | Open Session File               | a saved session file in the inspector, read-only                                                               |
-| Create App                      | `npm create wear@next <name>` in a folder you pick                                                             |
+| Create App                      | `npm create wear <name>` in a folder you pick                                                                  |
 | Install @wearjs/cli             | the project's package manager adds the CLI (see below)                                                         |
 | Turn Capability On or Off       | edits `capabilities` in `wear.config.json`, then `wear sync`                                                   |
 
@@ -72,7 +72,7 @@ The states of a platform:
 | `synced`     | a sync the extension ran saw the current `wear.config.json`, or a generated file is newer than it                                       |
 | `added`      | none of these can be told, for example after a sync in a terminal that changed no file                                                  |
 
-When a view has nothing to show it says why. Without a `wear.config.json` it links to `wear.js: Create App`, which runs `npm create wear@next <name>` in a folder you pick, and to [Getting started](getting-started.md). When the CLI command does not start in the project (the extension runs `wear --version` to find out), it links to `wear.js: Install @wearjs/cli`, which adds the CLI with the package manager the project uses, read from the `packageManager` field or the lockfile.
+When a view has nothing to show it says why. Without a `wear.config.json` it links to `wear.js: Create App`, which runs `npm create wear <name>` in a folder you pick, and to [Getting started](getting-started.md). When the CLI command does not start in the project (the extension runs `wear --version` to find out), it links to `wear.js: Install @wearjs/cli`, which adds the CLI with the package manager the project uses, read from the `packageManager` field or the lockfile.
 
 The walkthrough `Get Started with wear.js` on the editor's Welcome page has five steps: create an app, open the preview, inspect a screen, run on a watch, and turn on a capability.
 

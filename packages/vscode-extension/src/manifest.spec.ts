@@ -395,7 +395,7 @@ describe('shell tasks', () => {
   it('runs a program in a folder, quoting anything that is not a plain word', () => {
     const task = createShellTask(stub.TaskScope.Global as never, '/ws', 'create my app', {
       command: 'npm',
-      args: ['create', 'wear@next', 'my app'],
+      args: ['create', 'wear', 'my app'],
     })
     const execution = task.execution as unknown as stub.ShellExecution
     expect(task.name).toBe('wear: create my app')
@@ -403,7 +403,7 @@ describe('shell tasks', () => {
     expect(execution.command).toBe('npm')
     expect(execution.args).toEqual([
       'create',
-      'wear@next',
+      'wear',
       { value: 'my app', quoting: stub.ShellQuoting.Strong },
     ])
     expect(execution.options).toEqual({ cwd: '/ws' })
@@ -708,7 +708,7 @@ describe('commands', () => {
       expect(task.name).toBe('wear: create my-watch-app')
       expect((task.execution as unknown as stub.ShellExecution).args).toEqual([
         'create',
-        'wear@next',
+        'wear',
         'my-watch-app',
       ])
       expect(task.execution.options).toEqual({ cwd: parent })
@@ -739,7 +739,7 @@ describe('commands', () => {
       expect(stub.calls.terminals).toEqual([
         {
           options: { name: 'wear: create watch-app', cwd: parent },
-          sent: ['npm create wear@next watch-app'],
+          sent: ['npm create wear watch-app'],
           shown: true,
         },
       ])

@@ -134,6 +134,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Account section, no route to a sign-in, and no request to a server. Settings
   opens a Privacy screen, and the last line of Settings is the app's name and
   version.
+- The install commands name no npm tag: `npm create wear my-app`,
+  `npm install @wearjs/core`, and Create App in the Visual Studio Code
+  extension. A release without a prerelease part moves the npm tag `next` as
+  well, unless `next` names a newer prerelease.
 
 ### Removed
 
