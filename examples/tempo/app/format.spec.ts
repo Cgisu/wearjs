@@ -79,9 +79,9 @@ describe('distances', () => {
 
 describe('the week goal', () => {
   it('writes the kilometers done with one decimal, rounded down', () => {
-    expect(formatWeekGoal(3100, 5000)).toBe('Week goal · 3.1 of 5 km')
-    expect(formatWeekGoal(3199, 5000)).toBe('Week goal · 3.1 of 5 km')
-    expect(formatWeekGoal(0, 5000)).toBe('Week goal · 0.0 of 5 km')
+    expect(formatWeekGoal(3100, 5000)).toBe('Week goal · 3.1\u00a0of\u00a05\u00a0km')
+    expect(formatWeekGoal(3199, 5000)).toBe('Week goal · 3.1\u00a0of\u00a05\u00a0km')
+    expect(formatWeekGoal(0, 5000)).toBe('Week goal · 0.0\u00a0of\u00a05\u00a0km')
   })
 
   it('writes a share as a whole percentage, between 0 and 100', () => {

@@ -39,7 +39,7 @@
     ]
   },
   { "heartRate": "--" },
-  { "texts": ["Week goal · 0.0 of 5 km", "Heart rate shows after your first run."] },
+  { "texts": ["Week goal · 0.0 of 5 km", "Heart rate shows after your first run."] },
   {
     "render": 3,
     "depth": 1,

@@ -43,10 +43,14 @@ export const formatStep = (step: PlanStep): string =>
 export const formatLapPace = (lap: Lap): string =>
   `${formatPace(paceSecondsPerKm(lap.meters, lap.durationMs))} /km`
 
-/** The caption under the week ring: `Week goal · 3.1 of 5 km`. */
+/**
+ * The caption under the week ring: `Week goal · 3.1 of 5 km`. The numbers,
+ * "of" and "km" are joined with no-break spaces, so on a narrow screen the line
+ * does not break between a number and its unit.
+ */
 export function formatWeekGoal(meters: number, goalMeters: number): string {
   const done = Math.floor(Math.max(0, meters) / 100) / 10
-  return `Week goal · ${done.toFixed(1)} of ${goalMeters / 1000} km`
+  return `Week goal · ${done.toFixed(1)}\u00a0of\u00a0${goalMeters / 1000}\u00a0km`
 }
 
 /** A share as a whole percentage: `62%`. */

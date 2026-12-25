@@ -39,7 +39,7 @@
     ]
   },
   { "heartRate": "--" },
-  { "texts": ["Week goal · 0.0 of 5 km", "Heart rate shows after your first run."] },
+  { "texts": ["Week goal · 0.0 of 5 km", "Heart rate shows after your first run."] },
   {
     "render": 3,
     "depth": 1,
@@ -260,10 +260,10 @@
   {
     "recording": [
       "{\"format\":1,\"platform\":\"watchos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
-      "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"98f09587\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.2\",\"61ba80d5\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.3\",\"3e90166c\"],[\"bridge\",\"SecureStorage\",\"get\",\"SecureStorage.get.4\",\"ed8e47da\"],[\"bridge\",\"Speech\",\"getAvailability\",\"Speech.getAvailability.5\",\"5465b825\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.6\",\"5465b825\"],[\"bridge\",\"Sessions\",\"getState\",\"Sessions.getState.7\",\"5465b825\"]]}",
+      "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"fc8f5807\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.2\",\"61ba80d5\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.3\",\"3e90166c\"],[\"bridge\",\"SecureStorage\",\"get\",\"SecureStorage.get.4\",\"ed8e47da\"],[\"bridge\",\"Speech\",\"getAvailability\",\"Speech.getAvailability.5\",\"5465b825\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.6\",\"5465b825\"],[\"bridge\",\"Sessions\",\"getState\",\"Sessions.getState.7\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.2\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":3,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.3\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.8\",\"ed8677aa\"]]}",
+      "{\"n\":3,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.3\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.8\",\"7a53fd2a\"]]}",
       "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:SecureStorage.get.4\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[],\"flags\":[\"redacted\"]}",
       "{\"n\":5,\"enter\":[\"__wearNativeResponse\",\"s:Speech.getAvailability.5\",\"s:{\\\"speech\\\":true,\\\"sound\\\":true}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[]}",
       "{\"n\":6,\"enter\":[\"__wearNativeResponse\",\"s:Ui.takeOpen.6\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
@@ -301,7 +301,7 @@
       "{\"n\":38,\"enter\":[\"__wearNativeResponse\",\"s:Speech.speak.31\",\"s:{\\\"completed\\\":true}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":39,\"enter\":[\"__wearNativeResponse\",\"s:Health.stopUpdates.32\",\"s:{}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Health\",\"endWorkout\",\"Health.endWorkout.33\",\"ac3d2207\"]]}",
       "{\"n\":40,\"enter\":[\"__wearNativeResponse\",\"s:Health.endWorkout.33\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":41,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"__back\\\",\\\"renderId\\\":7}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",7,0,false],[\"timer.clear\",7],[\"bridge\",\"Ui\",\"render\",\"Ui.render.34\",\"6869b86a\"]]}",
+      "{\"n\":41,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"__back\\\",\\\"renderId\\\":7}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",7,0,false],[\"timer.clear\",7],[\"bridge\",\"Ui\",\"render\",\"Ui.render.34\",\"4cc675ea\"]]}",
       "{\"n\":42,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.34\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":43,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"active\\\"}\"],\"clock\":[1767323045000],\"random\":0,\"ops\":[]}",
       "{\"n\":44,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"background\\\"}\"],\"clock\":[1767323045000],\"random\":0,\"ops\":[]}",

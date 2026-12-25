@@ -913,7 +913,7 @@ describe('examples/tempo through "wear sync"', () => {
       expect(t.screen().title).toBe('Tempo')
       expect(t.render().theme?.accent).toBe('#4ddc8c')
       expect(node('progressRing').label).toBe('0%')
-      expect(t.text()).toContain('Week goal · 0.0 of 5 km')
+      expect(t.text()).toContain('Week goal · 0.0\u00a0of\u00a05\u00a0km')
       // watchOS answers no permission check before a run asked for one.
       expect(node('metric', 'Heart rate').value).toBe(platform === 'wearos' ? '64' : '--')
 
@@ -961,7 +961,7 @@ describe('examples/tempo through "wear sync"', () => {
       await t.back()
       expect(t.screen().title).toBe('Tempo')
       expect(node('progressRing').label).toBe('30%')
-      expect(t.text()).toContain('Week goal · 1.5 of 5 km')
+      expect(t.text()).toContain('Week goal · 1.5\u00a0of\u00a05\u00a0km')
       expect(node('metric', 'Heart rate').value).toBe('64')
       valid()
     },
