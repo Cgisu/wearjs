@@ -43,6 +43,8 @@ const parse = require('../scripts/measure-parse.cjs') as {
     >
     summary: { graphicsKb?: number; privateOtherKb?: number }
   }
+  parseProfileBroadcast(text: string): { ok: boolean; code?: number; reason?: string }
+  parseDexopt(text: string, applicationId: string): { filter: string; reason?: string } | undefined
   parseSamplePoints(text: string): number[]
   parseProcStat(text: string, ticks?: number): number | undefined
   findTapTarget(
@@ -298,6 +300,45 @@ describe('what the platform reports', () => {
     ]
     expect(parse.findTapTarget(nodes, 'Done')).toEqual({ x: 70, y: 220 })
     expect(parse.findTapTarget(nodes, 'Missing')).toBeUndefined()
+  })
+
+  it('tells whether the baseline profile was installed', () => {
+    const answer = (code: number) =>
+      parse.parseProfileBroadcast(
+        `Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\nBroadcast completed: result=${code}\n`,
+      )
+    expect(answer(1)).toEqual({ ok: true, code: 1 })
+    expect(answer(2)).toEqual({ ok: true, code: 2 })
+    expect(answer(6)).toEqual({ ok: false, code: 6, reason: 'the app carries no baseline profile' })
+    expect(answer(42)).toEqual({ ok: false, code: 42, reason: 'result 42' })
+    expect(parse.parseProfileBroadcast('')).toEqual({
+      ok: false,
+      reason: 'the broadcast gave no result',
+    })
+  })
+
+  it('reads how the system compiled the app, and not another package', () => {
+    const text = [
+      'Dexopt state:',
+      '  [com.example.other]',
+      '    path: /data/app/other/base.apk',
+      '      arm: [status=speed] [reason=prebuilt]',
+      '  [com.example.app]',
+      '    path: /data/app/app/base.apk',
+      '      arm: [status=speed-profile] [reason=cmdline] [primary-abi]',
+      '        [location is /data/app/app/oat/arm/base.odex]',
+      '  [com.example.none]',
+      '  [com.example.last]',
+      '    path: /data/app/last/base.apk',
+      '      arm64: [status=verify] [reason=install]',
+    ].join('\n')
+    expect(parse.parseDexopt(text, 'com.example.app')).toEqual({
+      filter: 'speed-profile',
+      reason: 'cmdline',
+    })
+    expect(parse.parseDexopt(text, 'com.example.last')?.filter).toBe('verify')
+    expect(parse.parseDexopt(text, 'com.example.none')).toBeUndefined()
+    expect(parse.parseDexopt(text, 'com.example')).toBeUndefined()
   })
 
   it('has the sizes of an app-thinning size report', () => {

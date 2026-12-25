@@ -14,6 +14,7 @@
 //   --samples-at <a,b,...>  read `dumpsys meminfo` after these taps (for a long sequence)
 //   --apk <file>       install this measure APK instead of building
 //   --aab <file>       the measure app bundle for the download size (default: built with Gradle)
+//   --profile          compile the app with its baseline profile before the starts
 //   --no-size          skip the download size
 //   --out <file>       the JSON file (default <repo>/.measurements/wearos-<time>.json)
 // Needs the built packages (pnpm build) and adb. A project is made by `wear init`
@@ -43,7 +44,7 @@ const positional = args.filter(
 )
 if (positional.length !== 1) {
   console.error(
-    'usage: measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--samples-at 200,600,1000] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]',
+    'usage: measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--samples-at 200,600,1000] [--apk <file>] [--aab <file>] [--profile] [--no-size] [--out <file>]',
   )
   process.exit(2)
 }
@@ -136,8 +137,44 @@ const identity = {
   emulator: serial.startsWith('emulator-'),
 }
 
-shell('input keyevent KEYCODE_WAKEUP')
+// An APK that adb installs is not compiled until the system does it in the
+// background. With --profile the app's baseline profile is installed and
+// compiled first, the state it has after that.
+if (has('profile')) {
+  const answer = parse.parseProfileBroadcast(
+    keep(
+      'profile-install.txt',
+      shell(
+        `am broadcast --include-stopped-packages -a androidx.profileinstaller.action.INSTALL_PROFILE ${applicationId}/androidx.profileinstaller.ProfileInstallReceiver`,
+      ),
+    ),
+  )
+  if (!answer.ok) bail(`the baseline profile was not installed: ${answer.reason}`)
+  shell(`am force-stop ${applicationId}`)
+  keep('profile-compile.txt', shell(`cmd package compile -f -m speed-profile ${applicationId}`))
+}
+const compiled = parse.parseDexopt(
+  keep('dexopt.txt', shell('dumpsys package dexopt')),
+  applicationId,
+)
+if (has('profile') && compiled?.filter !== 'speed-profile') {
+  bail(`the app was not compiled with its profile: ${compiled?.filter ?? 'no state was read'}`)
+}
+
+// The screen has to stay on. The setting for that counts only on a charger, so the screen timeout is raised for
+// the run as well, and put back when the script ends, also after a failure or Ctrl+C.
+const screenTimeout = shell('settings get system screen_off_timeout').trim()
+if (/^\d+$/.test(screenTimeout)) {
+  shell('settings put system screen_off_timeout 1800000')
+  process.on('exit', () => {
+    shell(`settings put system screen_off_timeout ${screenTimeout}`)
+    shell('svc power stayon false')
+  })
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1))
+}
+// After the timeout: a watch that is woken before keeps the shorter one until the next touch.
 shell('svc power stayon true')
+shell('input keyevent KEYCODE_WAKEUP')
 
 const waitForLine = async (pattern, timeoutMs) => {
   const until = Date.now() + timeoutMs
@@ -193,7 +230,7 @@ const cpuBefore = parse.parseProcStat(shell(`cat /proc/${pid}/stat`))
 
 function nodesOf() {
   shell('rm -f /sdcard/measure-ui.xml')
-  shell('uiautomator dump /sdcard/measure-ui.xml')
+  keep('uiautomator.txt', shell('uiautomator dump /sdcard/measure-ui.xml 2>&1'))
   const xml = keep('uiautomator.xml', shell('cat /sdcard/measure-ui.xml'))
   return [...xml.matchAll(/<node\b([^>]*?)\/?>/g)].map(match => {
     const attr = name => new RegExp(`${name}="([^"]*)"`).exec(match[1])?.[1] ?? ''
@@ -222,9 +259,15 @@ const points = []
 for (const label of cycle) {
   const target = await findOnScreen(label)
   if (!target) {
-    bail(`no "${label}" on screen: pass --cycle with labels of the first screens of the app`)
+    bail(
+      raw['uiautomator.xml']
+        ? `no "${label}" on screen: pass --cycle with labels of the first screens of the app`
+        : `the screen could not be read: ${raw['uiautomator.txt'].trim()}`,
+    )
   }
   points.push(target)
+  // A watch dropped touches sent directly after `uiautomator dump`.
+  await sleep(2000)
   shell(`input tap ${target.x} ${target.y}`)
   await sleep(800)
 }
@@ -366,6 +409,7 @@ const result = {
   device: identity,
   variant: 'measure',
   app: applicationId,
+  compiled,
   metrics: {
     start: startSummary,
     'render.apply': summaryOf('render.apply'),

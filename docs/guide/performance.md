@@ -63,13 +63,13 @@ The recorder takes no input and prints no text from the script. It prints one li
 The scripts are in a checkout of wear.js, in `packages/cli/scripts/`, and need the built packages (`pnpm build`).
 
 ```text
-node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--samples-at 200,600,1000] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]
+node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--samples-at 200,600,1000] [--apk <file>] [--aab <file>] [--profile] [--no-size] [--out <file>]
 node packages/cli/scripts/measure-watchos.mjs <project> --device <name or id> [--runs 10] [--sequence <seconds>] [--archive <dir>] [--skip-build] [--out <file>]
 ```
 
 Each writes one JSON file per run, with the device class, the OS version, the build variant, the app and every metric, to `.measurements/` of the checkout, which git ignores, or to the path given as the out option. The raw captures it read go in a folder beside the file.
 
-`measure-wearos.mjs` runs on an emulator or a watch over adb. It builds the measure variant, or installs the APK named by the apk option, and then:
+`measure-wearos.mjs` runs on an emulator or a watch over adb. It builds the measure variant, or installs the APK named by the apk option. An app that adb installs is not compiled until the system does it in the background; with the profile option the script installs the baseline profile that the app carries and compiles the app with it first. The JSON file records the compilation state as `compiled`. The screen has to stay on, so the script raises the screen timeout for the run and puts it back at the end; the watch does not need its charger. Then it:
 
 1. starts the app ten times from a stopped process and reads the system's `Fully drawn` time, the time `am start -W` reports, and the recorder's start lines;
 2. drives a sequence of taps with `adb shell input tap`, at coordinates read from the screen with `uiautomator dump`, over the labels of the cycle option (by default the two screens of the starter), 620 taps in all, and the recorder samples `mem.footprint` after render 200 and after render 600;

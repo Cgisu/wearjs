@@ -249,7 +249,51 @@ function parseThinningReport(text) {
   }))
 }
 
+/** What the result codes of the profile installer's broadcast mean when the profile is not in place. */
+const PROFILE_RESULTS = {
+  0: 'the app has no profile installer that answered',
+  3: 'this Android version takes no profile',
+  4: 'the profile directory is not writable',
+  5: 'the profile format is not supported',
+  6: 'the app carries no baseline profile',
+  7: 'reading or writing the profile failed',
+  8: 'the profile could not be parsed',
+  9: 'the profile metadata is missing',
+}
+
+/**
+ * The answer to the broadcast that installs the app's baseline profile:
+ * `ok` for a profile that was installed (1) or was there already (2), and the
+ * reason otherwise.
+ */
+function parseProfileBroadcast(text) {
+  const result = /Broadcast completed: result=(\d+)/.exec(text)?.[1]
+  if (result === undefined) return { ok: false, reason: 'the broadcast gave no result' }
+  const code = Number(result)
+  if (code === 1 || code === 2) return { ok: true, code }
+  return { ok: false, code, reason: PROFILE_RESULTS[code] ?? `result ${code}` }
+}
+
+/**
+ * How the system compiled an app, from `dumpsys package dexopt`: the filter
+ * (`verify`, `speed-profile`) and the reason of the first instruction set
+ * under the package's name. Undefined when the package is not listed.
+ */
+function parseDexopt(text, applicationId) {
+  const lines = text.split('\n')
+  const from = lines.findIndex(line => line.trim() === `[${applicationId}]`)
+  if (from < 0) return undefined
+  for (const line of lines.slice(from + 1)) {
+    if (/^\s*\[[\w.]+\]\s*$/.test(line)) return undefined
+    const status = /\[status=([\w-]+)\](?:\s*\[reason=([\w-]+)\])?/.exec(line)
+    if (status) return { filter: status[1], reason: status[2] }
+  }
+  return undefined
+}
+
 module.exports = {
+  parseProfileBroadcast,
+  parseDexopt,
   percentile,
   summarize,
   parsePerfLines,
