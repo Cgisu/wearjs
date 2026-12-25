@@ -115,10 +115,6 @@ export function splitLaps(track: TrackPoint[], lapMeters: number, marks: number[
   return laps
 }
 
-/** The mean of a running sum, or undefined without values. */
-export const average = (sum: number, count: number): number | undefined =>
-  count > 0 ? sum / count : undefined
-
 /** Local midnight of the Monday that starts the week of `now`. */
 export function weekStart(now: number): number {
   const date = new Date(now)

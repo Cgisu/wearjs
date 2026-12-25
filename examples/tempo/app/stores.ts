@@ -6,7 +6,6 @@ import { Storage } from '@wearjs/plugin-storage'
 import { intervalAt, planOrFree, type PlanId } from './plans'
 import {
   addTrackPoint,
-  average,
   distanceFromSteps,
   paceSecondsPerKm,
   splitLaps,
@@ -46,9 +45,8 @@ export interface RunState {
   track: TrackPoint[]
   /** When the Lap button was pressed, in milliseconds since the start. */
   marks: number[]
+  /** The latest one, for the run screen; the history does not keep it. */
   heartRate: number
-  heartRateSum: number
-  heartRateCount: number
   workout: WorkoutStatus
   /** Things the runner should know: a permission that was refused, a missing sensor. */
   notices: string[]
@@ -63,8 +61,6 @@ const idleRun: RunState = {
   track: [],
   marks: [],
   heartRate: 0,
-  heartRateSum: 0,
-  heartRateCount: 0,
   workout: 'off',
   notices: [],
 }
@@ -100,11 +96,7 @@ export const run = createStore({
       }))
     },
     heartRate(set, bpm: number) {
-      set(state => ({
-        heartRate: bpm,
-        heartRateSum: state.heartRateSum + bpm,
-        heartRateCount: state.heartRateCount + 1,
-      }))
+      set({ heartRate: bpm })
     },
     /** The Lap button, at epoch milliseconds `now`. */
     lap(set, now: number) {
@@ -133,12 +125,12 @@ export interface RunRecord {
   durationMs: number
   distance: number
   laps: Lap[]
-  averageHeartRate?: number
   /** Where the run went: kept on the watch, sent to the account, or not sent. */
   sync: 'local' | 'sending' | 'sent' | 'failed'
 }
 
-const KEEP_RUNS = 20
+/** How many runs the history keeps. */
+export const KEEP_RUNS = 20
 
 export const history = createStore({
   name: 'history',
@@ -166,7 +158,6 @@ export const findRun = (id: string): RunRecord | undefined =>
 
 /** The record of the run in progress, as it stands now. */
 export function recordOf(state: RunState): RunRecord {
-  const averageHeartRate = average(state.heartRateSum, state.heartRateCount)
   return {
     id: state.runId,
     planId: state.planId,
@@ -174,7 +165,6 @@ export function recordOf(state: RunState): RunRecord {
     durationMs: elapsedOf(state),
     distance: trackDistance(state.track),
     laps: splitLaps(state.track, LAP_METERS, state.marks),
-    averageHeartRate: averageHeartRate === undefined ? undefined : Math.round(averageHeartRate),
     sync: 'local',
   }
 }
@@ -330,6 +320,40 @@ export function parseSettings(values: Record<string, unknown>): Partial<Settings
   }
 }
 
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && isFinite(value) && value >= 0
+
+const isLap = (value: unknown): value is Lap => {
+  const lap = value as Lap | null
+  return !!lap && isCount(lap.index) && isCount(lap.durationMs) && isCount(lap.meters)
+}
+
+const SYNC_STATES: RunRecord['sync'][] = ['local', 'sending', 'sent', 'failed']
+
+/**
+ * Runs read back from storage, field by field: a field this version does not
+ * keep is left out (an earlier build saved the average heart rate), and an entry that
+ * is not a run is dropped without the ones around it.
+ */
+export function parseRuns(values: unknown[]): RunRecord[] {
+  const runs: RunRecord[] = []
+  values.forEach(value => {
+    const saved = value as RunRecord | null
+    if (!saved || typeof saved.id !== 'string' || !saved.id) return
+    if (!isCount(saved.startedAt) || !isCount(saved.durationMs) || !isCount(saved.distance)) return
+    runs.push({
+      id: saved.id,
+      planId: planOrFree(saved.planId).id,
+      startedAt: saved.startedAt,
+      durationMs: saved.durationMs,
+      distance: saved.distance,
+      laps: (Array.isArray(saved.laps) ? saved.laps : []).filter(isLap),
+      sync: oneOf(saved.sync, SYNC_STATES, 'local'),
+    })
+  })
+  return runs.slice(0, KEEP_RUNS)
+}
+
 let loaded = false
 
 /** Load what an earlier launch saved, once. A value that does not parse is ignored. */
@@ -342,7 +366,8 @@ export async function loadSaved(): Promise<void> {
       Storage.get({ key: SETTINGS_KEY }),
     ])
     const runs = saved?.value ? JSON.parse(saved.value) : undefined
-    if (Array.isArray(runs)) history.actions.replace(runs)
+    // Replacing the runs saves them, so what was left out is gone from storage as well.
+    if (Array.isArray(runs)) history.actions.replace(parseRuns(runs))
     const values = savedSettingsText?.value ? JSON.parse(savedSettingsText.value) : undefined
     if (values && typeof values === 'object') settings.actions.update(parseSettings(values))
   } catch (error) {

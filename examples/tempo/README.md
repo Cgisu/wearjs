@@ -40,7 +40,8 @@ Use `wearos` in place of `watchos` for Wear OS. A build for a physical Apple Wat
 | [Plugin errors](../../docs/guide/plugins.md#handling-plugin-errors)                                             | `app/errors.ts`                   |
 
 Distance is estimated from the step count, at a stride of 1 m. The app does not use location. A run
-shorter than a minute is not saved to the health records.
+shorter than a minute is not saved to the health records. The heart rate is shown during a run and on
+Today, and is not kept with the finished runs.
 
 The app runs without any of these features: when a capability is off, a permission is refused or the
 hardware is missing, the screen says so.

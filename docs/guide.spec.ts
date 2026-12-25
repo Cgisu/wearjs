@@ -1036,6 +1036,38 @@ describe('examples/tempo through "wear sync"', () => {
   )
 
   test.each(['watchos', 'wearos'] as const)(
+    'reads the runs of an earlier version on %s and saves them without the heart rate',
+    async platform => {
+      const saved = {
+        id: 'run-1767225600000',
+        planId: 'easy',
+        startedAt: 1767225600000,
+        durationMs: 1500000,
+        distance: 4200,
+        laps: [],
+        sync: 'local',
+      }
+      const { t, select, valid } = await launchTempo(project, platform, {
+        plugins: {
+          ...GRANTED,
+          'Storage.get': (args: { key: string }) =>
+            ok({
+              value:
+                args.key === 'tempo.history'
+                  ? JSON.stringify([{ ...saved, averageHeartRate: 148 }, null])
+                  : null,
+            }),
+        },
+      })
+      const writes = t.calls('Storage.set').filter(call => call.args.key === 'tempo.history')
+      expect(writes.map(call => JSON.parse(call.args.value))).toEqual([[saved]])
+      await select('history')
+      expect(t.get('list').items).toHaveLength(1)
+      valid()
+    },
+  )
+
+  test.each(['watchos', 'wearos'] as const)(
     'keeps working on %s when every plugin it uses is turned off',
     async platform => {
       const { t, select, tap, valid, node } = await launchTempo(project, platform, {

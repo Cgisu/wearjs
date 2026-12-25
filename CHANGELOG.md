@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carries one (`scripts/provenance.mjs`). From a private repository it
   publishes without one, as before, since npm records provenance for a public
   source repository only.
+- `examples/tempo` no longer keeps the average heart rate of a run, neither in
+  the history on the watch nor in what it sends to an account. Runs that an
+  earlier version saved are read field by field and saved again without it.
 
 ### Removed
 

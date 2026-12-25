@@ -1,6 +1,5 @@
 import {
   addTrackPoint,
-  average,
   distanceAt,
   distanceFromSteps,
   MIN_PACE_DISTANCE,
@@ -134,13 +133,6 @@ describe('splitLaps', () => {
     expect(splitLaps([{ t: 60000, d: 300 }], 400)).toEqual([])
     expect(splitLaps([{ t: 60000, d: 300 }], 0)).toEqual([])
     expect(splitLaps([], 1000)).toEqual([])
-  })
-})
-
-describe('average', () => {
-  it('divides the sum by the count, and has none without values', () => {
-    expect(average(450, 3)).toBe(150)
-    expect(average(0, 0)).toBeUndefined()
   })
 })
 
