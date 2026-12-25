@@ -338,7 +338,7 @@ describe('wearos template', () => {
     expect(paths).toContain('app/src/test/java/wearjs/shell/RenderTreeParseTest.kt')
     expect(text('app/proguard-rules.pro')).toContain('-keep class wearjs.shell.WearQuickJs { *; }')
     // Nothing of the engine that shells of earlier versions could run is left.
-    for (const file of files.filter(f => /\.(kt|gradle|pro)$/.test(f.path))) {
+    for (const file of files.filter(f => typeof f.content === 'string')) {
       expect(file.content).not.toMatch(/rhino|mozilla/i)
     }
   })

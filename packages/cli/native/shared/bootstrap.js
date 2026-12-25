@@ -178,30 +178,4 @@
       },
     })
   }
-
-  // ---- Promise.allSettled (Wear OS) ----
-  // Rhino 1.7.15.1 gives a rejected entry of Promise.allSettled the status
-  // ' rejected', with a leading space. On Wear OS the engine's function is
-  // wrapped, and the entries it settles with carry the status 'rejected'.
-  var EnginePromise = global.Promise
-  var allSettledProperty =
-    typeof EnginePromise === 'function' &&
-    Object.getOwnPropertyDescriptor(EnginePromise, 'allSettled')
-  if (
-    global.WEAR_PLATFORM === 'wearos' &&
-    allSettledProperty &&
-    typeof allSettledProperty.value === 'function'
-  ) {
-    var engineAllSettled = allSettledProperty.value
-    var fixStatuses = function (entries) {
-      for (var i = 0; i < entries.length; i++) {
-        if (entries[i] && entries[i].status === ' rejected') entries[i].status = 'rejected'
-      }
-      return entries
-    }
-    allSettledProperty.value = function allSettled(iterable) {
-      return engineAllSettled.call(this, iterable).then(fixStatuses)
-    }
-    Object.defineProperty(EnginePromise, 'allSettled', allSettledProperty)
-  }
 })(globalThis)
