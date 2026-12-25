@@ -162,9 +162,9 @@ around it. In order:
      with the code and resources shrunk
      ([R8](https://developer.android.com/build/shrink-code)) under keep
      rules for the script engine that the emulator check runs against.
-     Google Play has taken a release build of the example app on its internal
-     testing track. Remaining: an export signed for distribution and an upload
-     accepted by App Store Connect.
+     Each store has taken a release build of the example app: Google Play on
+     its internal testing track, and App Store Connect as an upload that
+     finished processing without an error.
    - _Verified on real hardware._ Each shell runs on physical watches, not
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the
