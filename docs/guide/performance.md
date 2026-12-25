@@ -21,7 +21,7 @@ The shells see a render from the moment `Ui.render` reaches them. The time the s
 
 | Id              | What                                                                                                                                                                                                                                                                    |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it. On watchOS it leaves out memory that was freed and then used again, until the system counts it                  |
+| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it. On watchOS it leaves out memory that was freed and then used again, until the system counts it (see Results)    |
 | `mem.dirty`     | watchOS: the written pages of all memory regions of the process, in memory or compressed. It includes freed memory from the moment it is used again                                                                                                                     |
 | `mem.reusable`  | watchOS: the freed pages that the process still maps (`task_vm_info.reusable`). A fall of it together with a rise of `mem.footprint` is a correction of the count                                                                                                       |
 | `mem.engine`    | the bytes in use in the QuickJS heap (`JS_ComputeMemoryUsage`); on Wear OS no value when the engine thread gives no reading                                                                                                                                             |
@@ -166,23 +166,34 @@ Emulator timings are not compared with the watch budgets, and no budget for a st
 
 **watchOS, watch** (watchOS 27.3, arm64, the `Measure` configuration, worn and on battery):
 
-| Metric                                 | Measured                | Budget |
-| -------------------------------------- | ----------------------- | ------ |
-| `start.cold`                           | 247 ms (315 ms)         | 1.0 s  |
-| `start.cold`, `examples/tempo`         | 308 ms (461 ms)         | 1.5 s  |
-| `start.engine`                         | 227 ms (284 ms)         |        |
-| `start.bundle`                         | 17 ms (84 ms)           |        |
-| `render.apply`, 619 renders            | p50 0.6 ms, p95 3.4 ms  | 30 ms  |
-| `action.roundTrip`, 618 actions        | p50 2.5 ms, p95 8.3 ms  | 100 ms |
-| `mem.footprint` after the first render | 16.2 MB                 | 40 MB  |
-| `mem.growth`                           | 0.2 MB (-0.1 to 3.1 MB) | 1 MB   |
-| `mem.engine` after the first render    | 0.24 MB                 | 8 MB   |
-| `cpu.idle`, 5 minutes                  | 308 ms                  | 1.5 s  |
-| `size.app`                             | 2.7 MB                  | 5 MB   |
+| Metric                                 | Measured                      | Budget |
+| -------------------------------------- | ----------------------------- | ------ |
+| `start.cold`                           | 247 ms (315 ms)               | 1.0 s  |
+| `start.cold`, `examples/tempo`         | 308 ms (461 ms)               | 1.5 s  |
+| `start.engine`                         | 227 ms (284 ms)               |        |
+| `start.bundle`                         | 17 ms (84 ms)                 |        |
+| `render.apply`, 619 renders            | p50 0.6 ms, p95 3.4 ms        | 30 ms  |
+| `action.roundTrip`, 618 actions        | p50 2.5 ms, p95 8.3 ms        | 100 ms |
+| `mem.footprint` after the first render | 16.2 MB                       | 40 MB  |
+| `mem.dirty` after the first render     | 17.9 MB                       |        |
+| `mem.growth`                           | 0.3 MB and 0.4 MB in two runs | 1 MB   |
+| `mem.engine` after the first render    | 0.24 MB                       | 8 MB   |
+| `cpu.idle`, 5 minutes                  | 308 ms                        | 1.5 s  |
+| `size.app`                             | 2.7 MB                        | 5 MB   |
 
-The taps came from a UI test that runs on the watch and taps the two screens of the starter in turn. `mem.growth` is the median of three runs of at least 600 round trips, with the range in brackets; the rows for `render.apply` and `action.roundTrip` come from one of them.
+The taps came from a UI test that runs on the watch and taps the two screens of the starter in turn. For `mem.growth` a copy of the starter sent the same actions itself, 620 in each run, one every 1.1 and every 0.7 seconds. The written pages rose slowly in both, and when the app left the screen they were back at the level of round trip 20 (20.4 to 20.5 MB).
 
-The footprint does not rise with the taps: from round trip 20 on it stayed level in each run, apart from a single step of 2.5 to 2.9 MB in two of the three. One step came between round trips 360 and 380, which puts that run over the budget of `mem.growth`, and the other when the app left the screen after the last tap. No run had a second step. A fourth run is not counted, because notifications covered the app twice; it had the step at the first of them, and its footprint rose by 3.4 MB between round trips 200 and 600. In another run, without taps, the app left the screen and came back twelve times: the footprint stayed at 16.1 MB and rose once, by 2.1 MB, at the last time. The QuickJS heap held 244 to 249 kB in every sample, so the step is outside the script's memory. Its cause is not known. On the simulator neither sequence showed it.
+The footprint of a watchOS app can rise once by 2 to 3 MB at a moment when the app allocates nothing. The step is a correction by the system. Memory that the app frees leaves the footprint at once; when the app uses the same memory again, the footprint stays as it was, and the system adds the pages later, when it needs memory, for example because another app comes up. Three runs on the watch show it, in kilobytes:
+
+| Before and after Settings and Maps are opened             | `mem.footprint` | written pages | freed pages |
+| --------------------------------------------------------- | --------------- | ------------- | ----------- |
+| 5 MB freed and used again by the app itself, first screen | +7,120          | +16           | 7,728 to 0  |
+| the starter, first screen                                 | +1,968          | +16           | 2,640 to 48 |
+| the starter, both screens drawn 30 times                  | +2,480          | 0             | 3,392 to 0  |
+
+In the first of them the footprint had stayed at 16.2 MB for 20 seconds after the memory was in use again. Until the correction a footprint reads 2 to 3 MB low, the value after the first render included. `mem.growth` is therefore taken from `mem.dirty`, which the correction does not change: in one of the two runs of `mem.growth` it came between round trips 80 and 100, with the footprint up by 2.2 MB and the written pages by 0.1 MB.
+
+Earlier runs of 620 round trips, with the footprint alone, gave a growth of 3.1, 0.2 and -0.1 MB, and 3.4 MB in a run that notifications interrupted: the step fell between round trips 200 and 600 in the first and the last of them.
 
 `size.app` is the watch app in an unsigned release archive, with the code for arm64 and arm64_32; the store delivers one of the two.
 
