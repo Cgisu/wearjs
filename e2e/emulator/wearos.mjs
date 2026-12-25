@@ -4,14 +4,14 @@
 // (`uiautomator dump`), logcat or `dumpsys`. See e2e/README.md.
 //
 //   node e2e/emulator/wearos.mjs [--serial <emulator serial>] [--only <step prefix>,...] [--keep]
-//     [--scratch <dir>] [--reuse] [--no-install] [--variant debug|measure] [--engine quickjs|rhino]
+//     [--scratch <dir>] [--reuse] [--no-install] [--variant debug|measure]
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { repoRoot, sleep, waitFor } from '../lib/env.mjs'
 import { Device, pickEmulator } from './lib/adb.mjs'
-import { createProject, DEFAULT_ENGINE, ENGINES, gradle, wear } from './lib/project.mjs'
+import { createProject, gradle, wear } from './lib/project.mjs'
 import { createRunner } from './lib/runner.mjs'
 import { NOT_COVERED, STEPS } from './steps.mjs'
 
@@ -36,14 +36,6 @@ if (!['debug', 'measure'].includes(variant)) {
   process.exit(1)
 }
 
-// The engine of the Wear OS shell of every project the check makes: the
-// default of `wearos.engine` (QuickJS) leaves the key out, `rhino` sets it.
-const engine = option('engine') ?? DEFAULT_ENGINE
-if (!ENGINES.includes(engine)) {
-  console.error(`--engine is ${ENGINES.join(' or ')}, not ${engine}`)
-  process.exit(1)
-}
-
 // The CLI runs its built output; build it when it is missing.
 if (!fs.existsSync(path.join(repoRoot, 'packages/cli/dist/index.js'))) {
   console.log('# building the packages (pnpm build)')
@@ -61,9 +53,7 @@ try {
 const device = new Device(serial)
 const release = device.shell('getprop ro.build.version.release').trim()
 const sdk = device.shell('getprop ro.build.version.sdk').trim()
-console.log(
-  `# Wear OS emulator check on ${serial} (Android ${release}, API ${sdk}), engine ${engine}`,
-)
+console.log(`# Wear OS emulator check on ${serial} (Android ${release}, API ${sdk})`)
 
 const scratch = option('scratch') ?? fs.mkdtempSync(path.join(os.tmpdir(), 'wear-emulator-'))
 fs.mkdirSync(scratch, { recursive: true })
@@ -103,8 +93,7 @@ const context = {
   serial,
   scratch,
   runner,
-  engine,
-  createProject: (name, options) => createProject(scratch, name, { ...options, reuse, engine }),
+  createProject: (name, options) => createProject(scratch, name, { ...options, reuse }),
   reuse,
   noInstall,
   gradle: (project, tasks) => gradle(project, tasks, serial),

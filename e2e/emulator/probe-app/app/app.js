@@ -19,9 +19,6 @@ import { Speech } from '@wearjs/plugin-speech'
 import { SignIn } from '@wearjs/plugin-sign-in'
 import { Attestation } from '@wearjs/plugin-attestation'
 
-/** The engine the facts are those of, named by the last entry the check appends to them. */
-const engineName = engineFacts.find(entry => 'engine' in entry)?.engine
-
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
@@ -194,7 +191,7 @@ const app = defineApp({
         } catch (error) {
           parts.push(`arg ${codeOf(error)}`)
         }
-        // The engine's class shutter: no host-language objects in the global scope.
+        // The engine's scope: no host-language objects in the global scope.
         parts.push(`java ${typeof globalThis['java']} packages ${typeof globalThis['Packages']}`)
         show('codes', parts.join(' '))
       },
@@ -202,8 +199,7 @@ const app = defineApp({
     },
 
     // The script engine's standard library: the typeof facts of the conformance
-    // set, and values that the engine computes through the classes it loads by name
-    // (regular expressions, typed arrays, Continuation).
+    // set, and values that the engine computes (regular expressions, typed arrays).
     engine: {
       onEnter: () => show('engine', engineLine()),
       render: ({ state }) => WScreen({ title: 'engine', body: [WText(state.out.engine || '-')] }),
@@ -1051,12 +1047,6 @@ function engineChecks() {
       return Array.prototype.join.call(target.subarray(1, 3), '')
     },
     '12',
-  )
-  // Rhino's Continuation is the one global the engines differ by that the facts of the library do not list.
-  check(
-    'continuation',
-    () => typeof Continuation,
-    engineName === 'rhino' ? 'function' : 'undefined',
   )
   check('num.fixed', () => (1234.5678).toFixed(2), '1234.57')
   check('num.hex', () => (255).toString(16), 'ff')

@@ -141,23 +141,11 @@ const CORE_STEPS = [
       await device.tapText('Recurse')
       const recurse = await device.waitForText(/recurse caught \w+/, 'the recursion error', 30_000)
       await tapAndRead(device, 'Ping', /pings 1/, 'a tap after the recursion', 15_000)
-      // With Rhino, JSON.parse recurses in Java: running out of the thread's stack
-      // ends the evaluation (the shell reports it and renews the engine
-      // context) instead of reaching the script's catch. With QuickJS the script's catch
-      // is reached (a SyntaxError).
-      let since = device.now()
+      // The script catches the nesting error, a SyntaxError.
       await device.tapText('Nest')
-      const nest = await context.waitFor(
-        async () =>
-          /nest caught \w+/.exec(await device.screenText()) ||
-          logged(context, /script exceeded the stack[^\n]*/, /js error in [^\n]*/).exec(
-            device.logcat(since, 'wear:E *:S'),
-          ),
-        'the nesting error on screen or in logcat',
-        { timeout: 30_000, interval: 1000 },
-      )
+      const nest = await device.waitForText(/nest caught \w+/, 'the nesting error', 30_000)
       await tapAndRead(device, 'Ping', /pings 2/, 'a tap after the nesting', 15_000)
-      since = device.now()
+      const since = device.now()
       const loopStartedAt = Date.now()
       await device.tapText('Loop')
       const limit = await context.waitFor(
@@ -185,7 +173,7 @@ const CORE_STEPS = [
       const [, facts, factDiffs, factNames, checkDiffs, checkNames] = line
       if (factDiffs !== '0') throw new Error(`${factDiffs} of ${facts} facts differ: ${factNames}`)
       if (checkDiffs !== '0') throw new Error(`${checkDiffs} checks differ: ${checkNames}`)
-      return `${facts} facts of the conformance set for ${context.engine} hold, every check holds`
+      return `${facts} facts of the conformance set hold, every check holds`
     },
   },
   {
@@ -327,31 +315,21 @@ const CORE_STEPS = [
         15_000,
       )
       // A chain of promises in which each one waits for the next fills the
-      // heap before the time limit. With Rhino the heap budget stops the entry
-      // with the memory message; with QuickJS the job that runs out of the
+      // heap before the time limit. The job that runs out of the
       // 64 MB cap rejects its promise, which no handler takes, and the entry
       // ends with the unhandled-rejection report, whose message is the memory
       // message. The process lives on and the next entry is answered.
       const pid = device.pid(projects.probe.applicationId)
       since = device.now()
       await device.tapText('Memory')
-      const memoryPattern =
-        context.engine === 'quickjs'
-          ? logged(
-              context,
-              /Unhandled promise rejection: script failed: out of memory or uncatchable error/,
-              /js error: unhandled promise rejection/,
-            )
-          : logged(
-              context,
-              /script failed: out of memory or uncatchable error/,
-              /js error in [^\n]*/,
-            )
+      const memoryPattern = logged(
+        context,
+        /Unhandled promise rejection: script failed: out of memory or uncatchable error/,
+        /js error: unhandled promise rejection/,
+      )
       const memory = await context.waitFor(
         () => memoryPattern.exec(device.logcat(since, 'wear:E *:S')),
-        context.engine === 'quickjs'
-          ? 'the unhandled-rejection report of the memory cap in logcat'
-          : 'the memory message in logcat',
+        'the unhandled-rejection report of the memory cap in logcat',
         { timeout: 25_000, interval: 1000 },
       )
       const crash = device.logcat(since, 'AndroidRuntime:E *:S')
