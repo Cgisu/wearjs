@@ -59,6 +59,11 @@ export default scenario({
       await t.back()
       t.equal(t.screen().title, 'Tempo')
       t.equal(t.get('progressRing').label, '30%')
+
+      await t.select(t.get('list', listWith('settings')), 'settings')
+      await t.select(t.get('list', listWith('privacy')), 'privacy')
+      t.equal(t.screen().title, 'Privacy')
+      t.equal(t.fetches(), [])
     },
   ],
 })

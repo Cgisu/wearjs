@@ -37,11 +37,16 @@ Use `wearos` in place of `watchos` for Wear OS. A build for a physical Apple Wat
 | [Speech](../../docs/guide/plugins.md#speech) and [haptics](../../docs/guide/plugins.md#haptics)                 | `app/voice.ts`                    |
 | [Sessions](../../docs/guide/plugins.md#sessions)                                                                | `app/breathe.ts`                  |
 | [Sign-in](../../docs/guide/plugins.md#sign-in) and [secure storage](../../docs/guide/plugins.md#secure-storage) | `app/account.ts`                  |
+| The build's name, version and capabilities                                                                      | `app/build.ts`                    |
 | [Plugin errors](../../docs/guide/plugins.md#handling-plugin-errors)                                             | `app/errors.ts`                   |
 
 Distance is estimated from the step count, at a stride of 1 m. The app does not use location. A run
 shorter than a minute is not saved to the health records. The heart rate is shown during a run and on
 Today, and is not kept with the finished runs.
+
+Accounts are optional in a build as well: with `capabilities.signIn` off, the app has no Account
+section and sends nothing to a server
+([A build without accounts](SETUP.md#a-build-without-accounts)).
 
 The app runs without any of these features: when a capability is off, a permission is refused or the
 hardware is missing, the screen says so.

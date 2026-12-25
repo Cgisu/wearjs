@@ -92,6 +92,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `examples/tempo` no longer keeps the average heart rate of a run, neither in
   the history on the watch nor in what it sends to an account. Runs that an
   earlier version saved are read field by field and saved again without it.
+- `examples/tempo` reads from `wear.config.json` whether it has accounts: with
+  `capabilities.signIn` off, with or without the sign-in package, there is no
+  Account section, no route to a sign-in, and no request to a server. Settings
+  opens a Privacy screen, and the last line of Settings is the app's name and
+  version.
 
 ### Removed
 

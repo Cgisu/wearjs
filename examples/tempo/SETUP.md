@@ -28,6 +28,10 @@
 
 `wear doctor` reports one warning for this project, `health-needs-team`, because `watchos.teamId` is left out of the tracked configuration; set it as above to build for a watch.
 
+### A build without accounts
+
+Accounts need a server of your own. For a build without one, set `capabilities.signIn` and `capabilities.secureStorage` to `false`, remove `watchos.signInWithApple`, and remove `@wearjs/plugin-sign-in` and `@wearjs/plugin-secure-storage` from `package.json`. `app/build.ts` reads the capability when the app is bundled: Settings then has no Account section, no route leads to a sign-in, and the app sends nothing to a server. The Privacy screen in Settings follows it. Leave `network.allow` as it is: the app makes no request, and without a host in the list a release build may reach any. `app/account.ts` loads the plugins with `import()` in a `try`, so the bundle builds without their packages; `npm run typecheck` still looks for their types.
+
 ## In the browser preview
 
 The [browser preview](../../docs/guide/developer-tools.md#wear-dev) runs the plugins' development fallbacks: the workout starts, permissions are granted, speech is silent, a session starts, and a sign-in succeeds at once. The fallback of the health plugin sends no samples of its own; the inspector's Bridge view sends heart-rate and step samples, so the pace, the distance and the heart rate move. The preview has no server: a sign-in there keeps a session marked as not verified, and runs are not sent.

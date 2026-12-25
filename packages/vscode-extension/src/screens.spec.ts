@@ -61,6 +61,7 @@ describe('findScreens', () => {
       breathe: false,
       history: false,
       settings: false,
+      privacy: false,
       account: false,
       signIn: false,
     })

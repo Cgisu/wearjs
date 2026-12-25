@@ -136,6 +136,6 @@ On watchOS the recorder takes no sample at render 200 or render 600, because the
 
 At the first sample the shrunk app has 14.5 MB less of its APK mapped, 2.0 MB less native heap, 1.9 MB less Dalvik Other and 1.6 MB less Dalvik heap than the unshrunk app.
 
-**Release bundle** (`size.bundle`, bytes, with the gzip size). The same script goes to each shell: starter 28,659 (10,292), `examples/workouts` 34,216 (12,371), `examples/tempo` 75,282 (25,161). `WEAR_SIZE_REPORT=1 npx vitest run --project cli packages/cli/src/bundle-size.spec.ts` prints the sizes of a checkout.
+**Release bundle** (`size.bundle`, bytes, with the gzip size). The same script goes to each shell: starter 28,659 (10,292), `examples/workouts` 34,216 (12,371), `examples/tempo` 82,528 (27,367). `WEAR_SIZE_REPORT=1 npx vitest run --project cli packages/cli/src/bundle-size.spec.ts` prints the sizes of a checkout.
 
 Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.

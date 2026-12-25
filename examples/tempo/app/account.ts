@@ -3,8 +3,7 @@
 // its own: the server verifies it and answers with the app's session, which
 // is kept in secure storage and never in a store or in app state.
 import { getPlatform } from '@wearjs/core'
-import { SignIn, SIGN_IN_FAILURES } from '@wearjs/plugin-sign-in'
-import { SecureStorage } from '@wearjs/plugin-secure-storage'
+import { HAS_ACCOUNTS } from './build'
 import { account, history, type AccountState, type RunRecord } from './stores'
 import { codeOf, isDisabled, messageOf } from './errors'
 
@@ -28,6 +27,21 @@ export const SERVER = {
   },
 }
 
+/**
+ * The plugins of the account, loaded when the app first needs one. A build
+ * without accounts loads neither, and can leave out their packages: in a `try`,
+ * the bundler accepts a package that is not installed.
+ */
+async function plugins() {
+  try {
+    const { SignIn, SIGN_IN_FAILURES } = await import('@wearjs/plugin-sign-in')
+    const { SecureStorage } = await import('@wearjs/plugin-secure-storage')
+    return { SignIn, SIGN_IN_FAILURES, SecureStorage }
+  } catch (error) {
+    throw new Error(`the account's plugins did not load: ${messageOf(error)}`)
+  }
+}
+
 const ACCOUNT_KEY = 'tempo.account'
 
 interface SavedAccount {
@@ -41,6 +55,7 @@ interface SavedAccount {
 const isPreview = (): boolean => getPlatform() === 'dev'
 
 async function readSaved(): Promise<SavedAccount | undefined> {
+  const { SecureStorage } = await plugins()
   const { value } = await SecureStorage.get({ key: ACCOUNT_KEY })
   if (!value) return undefined
   const saved = JSON.parse(value)
@@ -49,6 +64,7 @@ async function readSaved(): Promise<SavedAccount | undefined> {
 
 /** At start: signed in with the saved session, or a guest. */
 export async function restoreAccount(): Promise<void> {
+  if (!HAS_ACCOUNTS) return
   try {
     const saved = await readSaved()
     if (!saved) {
@@ -67,6 +83,7 @@ export async function restoreAccount(): Promise<void> {
 
 /** Run when the app returns to the front: a revoked Apple ID signs the user out. */
 export function recheckAccount(): void {
+  if (!HAS_ACCOUNTS) return
   readSaved()
     .then(saved => (saved ? checkAppleCredential(saved) : undefined))
     .catch(error => console.warn(`account: ${messageOf(error)}`))
@@ -81,6 +98,7 @@ let listening = false
  */
 async function checkAppleCredential(saved: SavedAccount): Promise<void> {
   if (saved.provider !== 'apple' || isPreview()) return
+  const { SignIn } = await plugins()
   const { state } = await SignIn.getCredentialState({ userId: saved.userId })
   if (state !== 'authorized') await signOut()
   if (!listening) {
@@ -94,6 +112,7 @@ async function checkAppleCredential(saved: SavedAccount): Promise<void> {
 /** Which ways to sign in this watch offers. */
 export async function checkMethods(): Promise<void> {
   try {
+    const { SignIn } = await plugins()
     const { platform, web } = await SignIn.getAvailability()
     account.actions.update({ methods: { platform, web }, error: '' })
   } catch (error) {
@@ -113,9 +132,10 @@ export const webLabel = (): string =>
   getPlatform() === 'wearos' ? 'Sign in on phone' : 'Sign in with a web account'
 
 /** What the user reads after a failed sign-in; nothing when they closed the sheet. */
-function failureText(error: unknown, method: string): string {
+async function failureText(error: unknown, method: string): Promise<string> {
   if (codeOf(error) === 'CANCELLED') return ''
   const message = messageOf(error)
+  const { SIGN_IN_FAILURES } = await plugins()
   const is = (id: 'notSetUp' | 'phoneUnreachable' | 'inProgress' | 'needsGoogleServerClientId') =>
     message === SIGN_IN_FAILURES.error(id, { method }).message
   if (is('notSetUp')) return 'Sign in with Apple is not set up.'
@@ -143,6 +163,7 @@ export async function signIn(kind: 'platform' | 'web'): Promise<void> {
   account.actions.update({ busy: true, error: '' })
   const method = kind === 'platform' ? 'signInWithPlatform' : 'signInWithWeb'
   try {
+    const { SignIn, SecureStorage } = await plugins()
     let saved: SavedAccount
     if (kind === 'platform') {
       const credential = await SignIn.signInWithPlatform({
@@ -169,12 +190,13 @@ export async function signIn(kind: 'platform' | 'web'): Promise<void> {
       busy: false,
     })
   } catch (error) {
-    account.actions.update({ busy: false, error: failureText(error, method) })
+    account.actions.update({ busy: false, error: await failureText(error, method) })
   }
 }
 
 export async function signOut(): Promise<void> {
   account.actions.update({ status: 'guest', name: '', provider: '' })
+  const { SignIn, SecureStorage } = await plugins()
   await SignIn.signOut().catch(error => console.warn(`sign-out: ${messageOf(error)}`))
   await SecureStorage.remove({ key: ACCOUNT_KEY }).catch(error =>
     console.warn(`sign-out: ${messageOf(error)}`),
@@ -183,7 +205,7 @@ export async function signOut(): Promise<void> {
 
 /** Send a finished run to the account. A guest's runs stay on the watch. */
 export async function sendRun(record: RunRecord): Promise<void> {
-  if (account.getState().status !== 'signedIn') return
+  if (!HAS_ACCOUNTS || account.getState().status !== 'signedIn') return
   const saved = await readSaved().catch(() => undefined)
   if (!saved) return
   if (isPreview()) {

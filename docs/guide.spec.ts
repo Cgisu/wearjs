@@ -1031,6 +1031,15 @@ describe('examples/tempo through "wear sync"', () => {
       expect(t.screen().title).toBe('Sign in')
       const label = platform === 'watchos' ? 'Sign in with Apple' : 'Sign in with Google'
       expect(t.find('button', label)).toBeDefined()
+
+      await t.back()
+      expect(t.text()).toContain('Tempo 1.0.0')
+      await select('privacy')
+      expect(t.screen().title).toBe('Privacy')
+      expect(t.text().join(' ')).toContain('Without one, nothing is sent.')
+      expect(
+        t.text().includes('Runs of a minute or more are saved to Health with their heart rate.'),
+      ).toBe(platform === 'watchos')
       valid()
     },
   )
@@ -1122,6 +1131,81 @@ describe('examples/tempo through "wear sync"', () => {
       valid()
     },
   )
+})
+
+describe('examples/tempo in a build without accounts', () => {
+  let folder: string
+
+  beforeAll(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-tempo-guest-'))
+  })
+
+  afterAll(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+
+  // Off with the packages installed, and off with them left out, as a store build has it.
+  test.each([
+    ['installed', ['sign-in', 'secure-storage']],
+    ['left out', []],
+  ])('has no way to a sign-in and sends nothing, with the packages %s', async (name, extra) => {
+    const project = path.join(folder, name.replace(' ', '-'))
+    fs.cpSync(TEMPO, project, {
+      recursive: true,
+      filter: source => !/(README\.md|\.spec\.ts|\.scenario\.ts)$/.test(source),
+    })
+    for (const file of ['wear.config.json', 'package.json']) {
+      const json = JSON.parse(fs.readFileSync(path.join(project, file), 'utf8'))
+      if (json.capabilities) {
+        json.capabilities.signIn = false
+        json.capabilities.secureStorage = false
+        delete json.watchos.signInWithApple
+      } else {
+        for (const plugin of ['sign-in', 'secure-storage']) {
+          if (!extra.includes(plugin)) delete json.dependencies[`@wearjs/plugin-${plugin}`]
+        }
+      }
+      fs.writeFileSync(path.join(project, file), JSON.stringify(json, null, 2))
+    }
+    stagePackage(project, 'core', 'core')
+    stagePackage(project, 'wearx', 'wearx')
+    stagePackage(project, 'ui', 'ui')
+    for (const plugin of ['haptics', 'storage', 'health', 'speech', 'sessions', ...extra]) {
+      stagePackage(project, `plugin-${plugin}`, `plugins/${plugin}`)
+    }
+
+    for (const platform of ['watchos', 'wearos'] as const) {
+      addPlatform(project, platform)
+      const { t, select, tap, valid } = await launchTempo(project, platform, {
+        plugins: {
+          ...GRANTED,
+          // The session an earlier build with accounts left behind.
+          'SecureStorage.get': ok({
+            value: JSON.stringify({ session: 's', name: '', provider: 'google', userId: '1' }),
+          }),
+        },
+      })
+      await select('easy')
+      await tap('button', 'Start')
+      await tap('button', 'End run')
+      expect(t.text()).toContain('Kept on this watch.')
+      await t.back()
+      await t.phase('background')
+      await t.phase('active')
+
+      await select('settings')
+      expect(t.all('sectionHeader').map(item => item.label ?? item.value)).not.toContain('Account')
+      expect(t.all('list').flatMap(list => list.items.map((item: Node) => item.id))).toEqual([
+        'privacy',
+      ])
+      await select('privacy')
+      expect(t.text()).toContain('Tempo sends no data to a server.')
+      expect(t.calls().map(call => call.plugin)).not.toContain('SignIn')
+      expect(t.calls().map(call => call.plugin)).not.toContain('SecureStorage')
+      expect(t.fetches()).toEqual([])
+      valid()
+    }
+  })
 })
 
 /* ------------------------------------------------------------------ */

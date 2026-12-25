@@ -17,10 +17,10 @@
   },
   { "call": "Storage.get" },
   { "call": "Storage.get" },
-  { "call": "SecureStorage.get" },
   { "call": "Speech.getAvailability" },
   { "call": "Ui.takeOpen" },
   { "call": "Sessions.getState" },
+  { "call": "SecureStorage.get" },
   {
     "render": 2,
     "depth": 0,
@@ -121,8 +121,8 @@
   },
   { "goal": "30%" },
   { "heartRate": "64" },
-  { "call": "SecureStorage.get" },
   { "call": "Health.readHeartRate" },
+  { "call": "SecureStorage.get" },
   {
     "devtools": [
       "hello",
@@ -151,9 +151,9 @@
       "bridge",
       "state",
       "bridge",
+      "bridge",
+      "bridge",
       "state",
-      "bridge",
-      "bridge",
       "bridge",
       "bridge",
       "navigation",
@@ -251,8 +251,8 @@
       "bridge",
       "bridge",
       "bridge",
-      "bridge",
-      "state"
+      "state",
+      "bridge"
     ]
   },
   { "hello": { "protocolVersion": 1, "schemaVersion": 1 } },
@@ -260,14 +260,14 @@
   {
     "recording": [
       "{\"format\":1,\"platform\":\"watchos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
-      "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"fc8f5807\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.2\",\"61ba80d5\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.3\",\"3e90166c\"],[\"bridge\",\"SecureStorage\",\"get\",\"SecureStorage.get.4\",\"ed8e47da\"],[\"bridge\",\"Speech\",\"getAvailability\",\"Speech.getAvailability.5\",\"5465b825\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.6\",\"5465b825\"],[\"bridge\",\"Sessions\",\"getState\",\"Sessions.getState.7\",\"5465b825\"]]}",
+      "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"fc8f5807\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.2\",\"61ba80d5\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.3\",\"3e90166c\"],[\"bridge\",\"Speech\",\"getAvailability\",\"Speech.getAvailability.4\",\"5465b825\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.5\",\"5465b825\"],[\"bridge\",\"Sessions\",\"getState\",\"Sessions.getState.6\",\"5465b825\"],[\"bridge\",\"SecureStorage\",\"get\",\"SecureStorage.get.7\",\"ed8e47da\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.2\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":3,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.3\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"render\",\"Ui.render.8\",\"7a53fd2a\"]]}",
-      "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:SecureStorage.get.4\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[],\"flags\":[\"redacted\"]}",
-      "{\"n\":5,\"enter\":[\"__wearNativeResponse\",\"s:Speech.getAvailability.5\",\"s:{\\\"speech\\\":true,\\\"sound\\\":true}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":6,\"enter\":[\"__wearNativeResponse\",\"s:Ui.takeOpen.6\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
-      "{\"n\":7,\"enter\":[\"__wearNativeResponse\",\"s:Sessions.getState.7\",\"s:{\\\"active\\\":false}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:Speech.getAvailability.4\",\"s:{\\\"speech\\\":true,\\\"sound\\\":true}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":5,\"enter\":[\"__wearNativeResponse\",\"s:Ui.takeOpen.5\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":6,\"enter\":[\"__wearNativeResponse\",\"s:Sessions.getState.6\",\"s:{\\\"active\\\":false}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":7,\"enter\":[\"__wearNativeResponse\",\"s:SecureStorage.get.7\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[],\"flags\":[\"redacted\"]}",
       "{\"n\":8,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.8\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":9,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"k:train-list#onSelect\\\",\\\"renderId\\\":2,\\\"value\\\":\\\"easy\\\"}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,0,false],[\"timer.clear\",2],[\"bridge\",\"Ui\",\"render\",\"Ui.render.9\",\"18c2ca21\"]]}",
       "{\"n\":10,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.9\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
@@ -305,9 +305,9 @@
       "{\"n\":42,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.34\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":43,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"active\\\"}\"],\"clock\":[1767323045000],\"random\":0,\"ops\":[]}",
       "{\"n\":44,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"background\\\"}\"],\"clock\":[1767323045000],\"random\":0,\"ops\":[]}",
-      "{\"n\":45,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"active\\\"}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"SecureStorage\",\"get\",\"SecureStorage.get.35\",\"ed8e47da\"],[\"bridge\",\"Health\",\"readHeartRate\",\"Health.readHeartRate.36\",\"2325032b\"]]}",
-      "{\"n\":46,\"enter\":[\"__wearNativeResponse\",\"s:SecureStorage.get.35\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[],\"flags\":[\"redacted\"]}",
-      "{\"n\":47,\"enter\":[\"__wearNativeResponse\",\"s:Health.readHeartRate.36\",\"s:{\\\"reading\\\":{\\\"bpm\\\":64,\\\"timestamp\\\":1767323045000,\\\"source\\\":\\\"measured\\\"}}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":45,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"active\\\"}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Health\",\"readHeartRate\",\"Health.readHeartRate.35\",\"2325032b\"],[\"bridge\",\"SecureStorage\",\"get\",\"SecureStorage.get.36\",\"ed8e47da\"]]}",
+      "{\"n\":46,\"enter\":[\"__wearNativeResponse\",\"s:Health.readHeartRate.35\",\"s:{\\\"reading\\\":{\\\"bpm\\\":64,\\\"timestamp\\\":1767323045000,\\\"source\\\":\\\"measured\\\"}}\"],\"clock\":[1767323045000,0,0,0,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":47,\"enter\":[\"__wearNativeResponse\",\"s:SecureStorage.get.36\",\"s:{\\\"value\\\":null}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[],\"flags\":[\"redacted\"]}",
       "{\"n\":48,\"enter\":[\"__wearTimerFire\",\"n:1\"],\"clock\":[],\"random\":0,\"ops\":[]}"
     ]
   }

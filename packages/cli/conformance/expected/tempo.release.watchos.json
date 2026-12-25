@@ -17,10 +17,10 @@
   },
   { "call": "Storage.get" },
   { "call": "Storage.get" },
-  { "call": "SecureStorage.get" },
   { "call": "Speech.getAvailability" },
   { "call": "Ui.takeOpen" },
   { "call": "Sessions.getState" },
+  { "call": "SecureStorage.get" },
   {
     "render": 2,
     "depth": 0,
@@ -113,7 +113,7 @@
   },
   { "goal": "30%" },
   { "heartRate": "64" },
-  { "call": "SecureStorage.get" },
   { "call": "Health.readHeartRate" },
+  { "call": "SecureStorage.get" },
   { "unused": ["SignIn.getAvailability", "Health.checkPermissions"] }
 ]

@@ -1,3 +1,4 @@
+import { getPlatform } from '@wearjs/core'
 import {
   defineApp,
   WButton,
@@ -35,6 +36,7 @@ import {
   account,
   findRun,
   history,
+  KEEP_RUNS,
   loadSaved,
   pulse,
   run,
@@ -59,6 +61,7 @@ import { BREATH_PATTERNS, breathRateText, patternOf, PHASE_LABELS } from './brea
 import { finishRun, initCoach, lap, readTodayHeartRate, startRun } from './coach'
 import { beginBreathing, breathe, initBreathe, stopBreathing } from './breathe'
 import { checkVoice } from './voice'
+import { APP_LABEL, HAS_ACCOUNTS } from './build'
 import {
   checkMethods,
   platformLabel,
@@ -78,6 +81,7 @@ interface Routes {
   breathe: undefined
   history: undefined
   settings: undefined
+  privacy: undefined
   account: undefined
   signIn: undefined
 }
@@ -109,6 +113,23 @@ const SYNC_TEXT = {
   sending: 'Sending to your account…',
   sent: 'Sent to your account.',
   failed: 'Not sent: the server could not be reached.',
+}
+
+/** What the app keeps and sends, for the Privacy screen. It says what stores.ts, coach.ts and account.ts do. */
+const privacyTexts = (): string[] => {
+  const texts = [
+    `Tempo keeps your last ${KEEP_RUNS} runs and your settings on this watch.`,
+    'The run history keeps no heart rate.',
+  ]
+  if (getPlatform() === 'watchos') {
+    texts.push('Runs of a minute or more are saved to Health with their heart rate.')
+  }
+  texts.push(
+    HAS_ACCOUNTS
+      ? 'With an account, your session is kept in secure storage, and your sign-in and each finished run are sent to its server. Without one, nothing is sent.'
+      : 'Tempo sends no data to a server.',
+  )
+  return texts
 }
 
 /** The clock in the step ring: time or distance left, or the run's time once the plan is done. */
@@ -445,24 +466,43 @@ const app = defineApp<AppState, Routes>({
           color: 'accent',
           onChange: voiceRate => settings.actions.update({ voiceRate }),
         }),
-        WSectionHeader('Account', { key: 'account-header' }),
+      )
+      if (HAS_ACCOUNTS) {
+        body.push(
+          WSectionHeader('Account', { key: 'account-header' }),
+          WList({
+            key: 'account',
+            items: [
+              signedIn
+                ? { id: 'account', label: 'Account', detail: 'Signed in' }
+                : { id: 'account', label: 'Sign in', detail: 'Guest' },
+            ],
+            onSelect: () => navigate('account'),
+          }),
+        )
+      }
+      body.push(
+        WSectionHeader('About', { key: 'about-header' }),
         WList({
-          key: 'account',
-          items: [
-            signedIn
-              ? { id: 'account', label: 'Account', detail: 'Signed in' }
-              : { id: 'account', label: 'Sign in', detail: 'Guest' },
-          ],
-          onSelect: () => navigate('account'),
+          key: 'about',
+          items: [{ id: 'privacy', label: 'Privacy' }],
+          onSelect: () => navigate('privacy'),
         }),
-        caption('Tempo · a wear.js showcase', 'muted', 'footer'),
+        caption(APP_LABEL, 'muted', 'footer'),
       )
       return WScreen({ title: 'Settings', body })
     },
 
+    privacy: () =>
+      WScreen({
+        title: 'Privacy',
+        body: privacyTexts().map((text, index) => WText(text, { key: `privacy-${index}` })),
+      }),
+
     account: {
       // Guests have no account to show: they are sent to the sign-in screen.
-      canEnter: () => (account.getState().status === 'signedIn' ? true : { redirect: 'signIn' }),
+      canEnter: () =>
+        HAS_ACCOUNTS && (account.getState().status === 'signedIn' ? true : { redirect: 'signIn' }),
       render: ({ back }) => {
         const state = account.select(current => current)
         const by = { apple: 'Apple', google: 'Google', web: 'web sign-in', '': '' }[state.provider]
@@ -485,6 +525,7 @@ const app = defineApp<AppState, Routes>({
     },
 
     signIn: {
+      canEnter: () => HAS_ACCOUNTS,
       render: ({ back }) => {
         const state = account.select(current => current)
         if (state.status === 'signedIn') {
