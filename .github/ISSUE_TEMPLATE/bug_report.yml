@@ -11,6 +11,8 @@ body:
         - '@wearjs/ui'
         - '@wearjs/wearx'
         - '@wearjs/cli'
+        - create-wear
+        - '@wearjs/testing'
         - '@wearjs/preview'
         - '@wearjs/devtools'
         - Chrome extension
