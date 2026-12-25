@@ -39,7 +39,8 @@ export interface InitResult {
 /**
  * The range of the `typescript` devDependency of a TypeScript project. It is
  * the range this repository type-checks with; a test keeps the two equal.
- * Not 7: that release has no ES5 target and no programmatic API.
+ * Not 7: that release has no programmatic API, which the engine check of
+ * `wear sync` parses the bundle with.
  */
 export const TYPESCRIPT_RANGE = '^5.9.3'
 

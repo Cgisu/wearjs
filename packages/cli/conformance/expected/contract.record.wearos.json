@@ -200,7 +200,7 @@
   { "notFromTable": ["Contract.fail", "Contract.unknownCode"] },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":-1601705229,\"restore\":null}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"b7ff8e3b\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.2\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.takeOpen.2\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
@@ -269,7 +269,7 @@
   },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323045600,\"zone\":0,\"seed\":11749833,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"one\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"one\"}}],\"maxAgeSeconds\":600}}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045600,\"zone\":0,\"seed\":11749833,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"one\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"one\"}}],\"maxAgeSeconds\":600},\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767323045600,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"seedLevels\",\"Ui.seedLevels.1\",\"b5100411\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"ed7eb52a\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.3\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.seedLevels.1\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",

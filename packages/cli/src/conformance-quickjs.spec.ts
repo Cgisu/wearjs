@@ -64,18 +64,6 @@ describe('engine conformance in QuickJS', () => {
         folders.push({ platform, id, folder: path.join(runs, platform, id) })
       }
     }
-    // The Wear OS bootstrap with the script of a QuickJS Wear OS shell (not
-    // lowered), which the Wear OS conformance project runs on a device.
-    const unlowered = prepareRuns(tools, path.join(work, 'apps-stage1'), { wearosForm: 'stage1' })
-    const unloweredRuns = path.join(work, 'runs-stage1')
-    writeRuns(unloweredRuns, unlowered, 'quickjs', ['wearos'])
-    for (const id of fs.readdirSync(path.join(unloweredRuns, 'wearos'))) {
-      folders.push({
-        platform: 'wearos-stage1',
-        id,
-        folder: path.join(unloweredRuns, 'wearos', id),
-      })
-    }
     // The memory limit, in a run of its own.
     const memory = path.join(runs, 'memory')
     writeMemoryRun(memory, prepared)
@@ -153,24 +141,6 @@ describe('engine conformance in QuickJS', () => {
             transcript: JSON.parse(stored),
           })
         }
-      }
-    },
-  )
-
-  runIt.each(appRuns.map(id => [named(id), id]))(
-    '%s: the Wear OS bootstrap with the script that is not lowered gives the stored transcript',
-    (_title, id) => {
-      for (const level of ['-O0', '-Os']) {
-        const outcome = outcomes[level][`${id} wearos-stage1`]
-        expect({ level, line: outcome.line.endsWith(' done') ? 'done' : outcome.actual }).toEqual({
-          level,
-          line: 'done',
-        })
-        const stored = fs.readFileSync(expectedFile(id, 'quickjs', 'wearos', 'stage1'), 'utf8')
-        expect({ level, transcript: JSON.parse(outcome.actual) }).toEqual({
-          level,
-          transcript: JSON.parse(stored),
-        })
       }
     },
   )

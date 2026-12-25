@@ -18,7 +18,7 @@ import { workspacePlugins } from '../test/workspace-plugins'
  * does, with `bootstrap.js` and `app/app.js` beside the executable, where
  * `Bundle.main` finds them, and prints each render payload the model receives
  * and each tap it sends; the runtime prints its own lines. The script is an
- * app bundled and lowered to ES5 by the CLI's device bundle function.
+ * app bundled by the CLI's device bundle function.
  *
  * The build defines DEBUG, so the runtime prints the script's console lines
  * and its errors. Elsewhere than macOS, or without Xcode, the cases are
@@ -798,7 +798,7 @@ describe('watchos runtime executed on the host', () => {
     const bundle = (name: string, source: string): string => {
       const entry = path.join(project, name)
       fs.writeFileSync(entry, source)
-      return buildDeviceBundle(project, { entry, form: 'stage1' })
+      return buildDeviceBundle(project, { entry })
     }
 
     // WatchKit: a static library and its module.

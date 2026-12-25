@@ -3,15 +3,12 @@ import * as os from 'os'
 import * as path from 'path'
 import * as zlib from 'zlib'
 import { buildDeviceBundle } from './commands/sync'
-import type { BundleForm } from './engine-facts'
 import { initProject } from './commands/init'
 
 /**
  * `size.bundle` of the performance guide (docs/guide/performance.md): the
  * bytes of the release bundle of an app, as `wear sync` writes it, against a
- * limit for each app and each form of the script. The `es5` form is bundled,
- * lowered to ES5 and minified (Wear OS with Rhino); the `stage1` form is
- * bundled and minified without the lowering (watchOS, and Wear OS with QuickJS).
+ * limit for each app. The same script goes to each platform.
  * A limit changes in the commit that changes the number on purpose, here and
  * in the guide, which a test compares with the limits below.
  * `WEAR_SIZE_REPORT=1` prints the sizes.
@@ -25,17 +22,10 @@ const root = path.resolve(__dirname, '../../..')
  * with a runtime feature, in the commit that adds it and states the growth,
  * and only where the old limit no longer holds.
  */
-const BUDGETS: Record<BundleForm, Record<string, number>> = {
-  es5: {
-    starter: 37_300,
-    workouts: 50_700,
-    tempo: 116_600,
-  },
-  stage1: {
-    starter: 34_400,
-    workouts: 34_300,
-    tempo: 85_200,
-  },
+const BUDGETS: Record<string, number> = {
+  starter: 34_400,
+  workouts: 34_300,
+  tempo: 85_200,
 }
 
 const readManifest = (dir: string): Record<string, any> =>
@@ -123,20 +113,18 @@ afterAll(() => {
 })
 
 describe('the release bundle of', () => {
-  it.each(
-    (['es5', 'stage1'] as const).flatMap(form => [
-      ['starter', undefined, form],
-      ['workouts', 'workouts', form],
-      ['tempo', 'tempo', form],
-    ]) as [string, string | undefined, BundleForm][],
-  )('%s stays within its size limit (%s, %s)', (name, example, form) => {
-    const bundle = buildDeviceBundle(project(example), { form })
+  it.each([
+    ['starter', undefined],
+    ['workouts', 'workouts'],
+    ['tempo', 'tempo'],
+  ] as [string, string | undefined][])('%s stays within its size limit', (name, example) => {
+    const bundle = buildDeviceBundle(project(example))
     const bytes = Buffer.byteLength(bundle)
     const gzip = zlib.gzipSync(bundle).length
     if (process.env.WEAR_SIZE_REPORT) {
-      process.stderr.write(`size.bundle ${name} ${form}: ${bytes} bytes, ${gzip} bytes gzip\n`)
+      process.stderr.write(`size.bundle ${name}: ${bytes} bytes, ${gzip} bytes gzip\n`)
     }
-    expect(bytes).toBeLessThanOrEqual(BUDGETS[form][name])
+    expect(bytes).toBeLessThanOrEqual(BUDGETS[name])
     expect(gzip).toBeLessThan(bytes)
   })
 })
@@ -146,27 +134,11 @@ describe('the performance guide', () => {
   const bytes = (text: string): number => Number(text.replace(/,/g, ''))
   const label = (name: string): string => (name === 'starter' ? 'starter' : `\`examples/${name}\``)
 
-  it.each(Object.entries(BUDGETS.stage1))(
-    'names the limit of %s for each platform (stage1)',
-    (name, limit) => {
-      const row = guide
-        .split('\n')
-        .map(line => line.split('|').map(cell => cell.trim()))
-        .find(cells => cells[1] === `\`size.bundle\`, ${label(name)}`)
-      expect(row?.slice(2, 4).map(cell => bytes(cell.replace(/ bytes$/, '')))).toEqual([
-        limit,
-        limit,
-      ])
-    },
-  )
-
-  it('names the limits of the ES5 form', () => {
-    const sentence =
-      /A Rhino shell loads the ES5 form, with limits of [^.]*\./.exec(guide)?.[0] ?? ''
-    expect([...sentence.matchAll(/([\d,]+) bytes for/g)].map(match => bytes(match[1]))).toEqual([
-      BUDGETS.es5.starter,
-      BUDGETS.es5.workouts,
-      BUDGETS.es5.tempo,
-    ])
+  it.each(Object.entries(BUDGETS))('names the limit of %s for each platform', (name, limit) => {
+    const row = guide
+      .split('\n')
+      .map(line => line.split('|').map(cell => cell.trim()))
+      .find(cells => cells[1] === `\`size.bundle\`, ${label(name)}`)
+    expect(row?.slice(2, 4).map(cell => bytes(cell.replace(/ bytes$/, '')))).toEqual([limit, limit])
   })
 })

@@ -134,7 +134,7 @@
   { "devtools": ["bridge", "navigation", "action", "bridge", "render", "bridge"] },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767225600000,\"zone\":0,\"seed\":-1601705229,\"restore\":null}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767225600000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767225600000,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"d1870716\"],[\"bridge\",\"Storage\",\"get\",\"Storage.get.2\",\"e3d6fd1e\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.3\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767225600000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Storage.get.2\",\"s:{\\\"value\\\":\\\"[\\\\\\\"run\\\\\\\"]\\\"}\"],\"clock\":[1767225600000,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Storage\",\"set\",\"Storage.set.4\",\"7d6d8518\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.5\",\"1ee794b0\"]]}",

@@ -4,7 +4,6 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
 import { buildSync, transformSync } from 'esbuild'
-import * as ts from 'typescript'
 import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform } from './commands/add'
 import { startDevServer } from './commands/dev'
@@ -26,7 +25,6 @@ import {
   readBundleId,
   syncProject,
 } from './commands/sync'
-import { classLowering, WEAR_LOWERING_HELPERS } from './lowering'
 import { installWorkspacePlugins } from '../test/workspace-plugins'
 
 // Nothing here needs a package's `dist`: the preview page is built from the sources.
@@ -134,9 +132,8 @@ describe('the device bundle with its maps', () => {
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  // The pipeline as it was before the maps existed, with the class transform
-  // of the lowering and its helpers: the text of a bundle must not change.
-  const legacy = (dev: boolean): string => {
+  // The bundler alone, asked for no map: the map must not change the text.
+  const plain = (dev: boolean): string => {
     const bundle = buildSync({
       entryPoints: [path.join(dir, 'app/app.js')],
       bundle: true,
@@ -146,21 +143,11 @@ describe('the device bundle with its maps', () => {
       target: 'es2017',
       mainFields: ['module', 'main'],
       define: bundleDefine(dev),
-      banner: { js: WEAR_LOWERING_HELPERS },
       absWorkingDir: dir,
       logLevel: 'silent',
     })
-    const lowered = ts.transpileModule(bundle.outputFiles[0].text, {
-      fileName: 'app.js',
-      compilerOptions: {
-        allowJs: true,
-        target: ts.ScriptTarget.ES5,
-        module: ts.ModuleKind.None,
-        downlevelIteration: true,
-      },
-      transformers: { before: [classLowering([])] },
-    }).outputText
-    return dev ? lowered : transformSync(lowered, { minify: true, target: 'es5' }).code
+    const text = bundle.outputFiles[0].text
+    return dev ? text : transformSync(text, { minify: true, target: 'es2017' }).code
   }
 
   it('declares the project capabilities to a development bundle only', () => {
@@ -172,9 +159,9 @@ describe('the device bundle with its maps', () => {
     expect(devCapabilities(path.join(dir, 'no-project-here'))).toBeUndefined()
   })
 
-  it('keeps the text of a release bundle exactly as before and gives it no id and no maps', () => {
+  it('minifies the text of the bundler for a release bundle and gives it no id and no map', () => {
     const release = buildDeviceBundleDetailed(dir)
-    expect(release.code).toBe(legacy(false))
+    expect(release.code).toBe(plain(false))
     expect(release.contentId).toBeUndefined()
     expect(release.maps).toBeUndefined()
     expect(release.code).not.toContain('__WEAR_BUNDLE_ID__')
@@ -187,12 +174,11 @@ describe('the device bundle with its maps', () => {
     expect(dev.contentId).toMatch(/^[0-9a-f]{16}$/)
     const [first, ...rest] = dev.code.split('\n')
     expect(first).toBe(`var __WEAR_BUNDLE_ID__ = "${dev.contentId}";`)
-    expect(rest.join('\n')).toBe(legacy(true))
+    expect(rest.join('\n')).toBe(plain(true))
     expect(BUNDLE_ID_LINES).toBe(1)
     expect(readBundleId(dev.code)).toBe(dev.contentId)
     expect(dev.code).not.toContain('sourceMappingURL')
     expect(JSON.parse(dev.maps?.bundle ?? '{}')).toMatchObject({ version: 3 })
-    expect(JSON.parse(dev.maps?.lowering ?? '{}')).toMatchObject({ version: 3 })
   })
 
   it('declares the id as a variable the script can read', () => {
@@ -224,13 +210,11 @@ describe('the device bundle with its maps', () => {
     const written = path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js')
     syncProject(dir, 'wearos', { dev: true })
     const text = fs.readFileSync(written, 'utf8')
-    const built = buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' })
+    const built = buildDeviceBundleDetailed(dir, { dev: true })
     expect(text).toBe(built.code)
     expect(readBundleId(text)).toBe(built.contentId)
     syncProject(dir, 'wearos')
-    expect(fs.readFileSync(written, 'utf8')).toBe(
-      buildDeviceBundleDetailed(dir, { form: 'stage1' }).code,
-    )
+    expect(fs.readFileSync(written, 'utf8')).toBe(buildDeviceBundleDetailed(dir).code)
   })
 
   describe('resolving a position of the bundle', () => {
@@ -242,7 +226,7 @@ describe('the device bundle with its maps', () => {
       resolver = createDeviceFrameResolver({ code, maps: built.maps! }, dir)
     })
 
-    it('reads a line and a column through both maps to the file, line and column of the source', () => {
+    it('reads a line and a column through the map to the file, line and column of the source', () => {
       const util = positionOf(code, 'MARK_UTIL_DOUBLE')
       const app = positionOf(code, 'MARK_APP_CALL')
       expect(

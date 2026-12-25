@@ -2,15 +2,12 @@ import { buildSync } from 'esbuild'
 import * as path from 'path'
 import * as vm from 'vm'
 import { fakeHost } from '../../../test-support/fake-host'
-import { lowerToEs5 } from './commands/sync'
-import { WEAR_LOWERING_HELPERS } from './lowering'
 
 /**
  * The UI runtime coalesces the renders of writes made outside an action into
  * one promise job. This bundles a small app the way `wear sync` makes the
- * device bundle (esbuild, then the same ES5 lowering) and runs it in a `vm`
- * context shaped like the Wear OS engine: no `Proxy`, the platform's bridge,
- * timers that never fire, and promise jobs that run when an evaluation ends
+ * device bundle and runs it in a `vm` context shaped like the Wear OS shell:
+ * the platform's bridge, timers that never fire, and promise jobs that run when an evaluation ends
  * (`microtaskMode: 'afterEvaluate'`), within its time limit, as the shells
  * run them.
  */
@@ -53,7 +50,6 @@ globalThis.__tick = () => sensor.setState(s => ({ ticks: s.ticks + 1 }))
 globalThis.__set = partial => app.setState(partial)
 globalThis.__laps = () => laps
 globalThis.__screen = () => app.currentScreen()
-globalThis.__proxy = typeof Proxy
 app.start()
 `
 
@@ -64,8 +60,6 @@ const bundle = (): string =>
     format: 'iife',
     write: false,
     target: 'es2017',
-    // As in the device bundle: the helpers of the class transform.
-    banner: { js: WEAR_LOWERING_HELPERS },
     define: { __WEAR_DEV__: 'false' },
     alias: {
       '@wearjs/ui': path.join(root, 'packages/ui/src/index.ts'),
@@ -82,7 +76,7 @@ interface Payload {
   screen: { title: string; body: { label?: string; onTap?: string }[] }
 }
 
-const lowered = lowerToEs5(bundle()).outputText
+const script = bundle()
 
 /**
  * `jobs: 'afterEvaluate'` runs promise jobs at the end of each evaluation, as
@@ -109,7 +103,6 @@ const boot = (jobs: 'afterEvaluate' | 'host' = 'afterEvaluate') => {
     // The host runs no timer during these tests.
     setTimeout: () => 0,
     clearTimeout: () => undefined,
-    Proxy: undefined,
   }
   sandbox.globalThis = sandbox
   const context = vm.createContext(
@@ -119,7 +112,7 @@ const boot = (jobs: 'afterEvaluate' | 'host' = 'afterEvaluate') => {
   /** One evaluation of the shell; its promise jobs run before it returns. */
   const evaluate = (code: string, timeout?: number): unknown =>
     vm.runInContext(code, context, timeout === undefined ? {} : { timeout })
-  evaluate(lowered)
+  evaluate(script)
   const last = (): Payload => payloads[payloads.length - 1]
   const tap = (label: string, renderId: number, timeout?: number): void => {
     const handlerId = last().screen.body.find(node => node.label === label)?.onTap
@@ -129,11 +122,9 @@ const boot = (jobs: 'afterEvaluate' | 'host' = 'afterEvaluate') => {
   return { payloads, errors, evaluate, last, tap }
 }
 
-describe('render scheduling in the ES5 device bundle', () => {
-  it('is lowered to ES5 and runs where Proxy is missing', () => {
-    expect(lowered).not.toMatch(/\bclass\s+[A-Za-z]/)
+describe('render scheduling in the device bundle', () => {
+  it('sends the first screen', () => {
     const app = boot()
-    expect(app.evaluate('__proxy')).toBe('undefined')
     expect(app.payloads.map(p => p.screen.title)).toEqual(['n 0 hr 60'])
   })
 

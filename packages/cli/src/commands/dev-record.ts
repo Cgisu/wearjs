@@ -3,7 +3,7 @@
  * a device session's recording is written to.
  *
  * The recording form is the id line, the recorder (`testing/trace.js` and
- * `testing/recorder.js`) and the lowered text of a development build. Its
+ * `testing/recorder.js`) and the script of a development build. Its
  * content id covers the recorder too, so it never equals the id of the plain
  * build of the same sources. The recorder posts `record` events; the session
  * registry keeps them out of the session's events and hands them here, where
@@ -17,11 +17,8 @@
  *   events.jsonl    the session's other events, only with app data included
  *   bootstrap.js    the bootstrap this CLI generates for the platform
  *   app.js          the id line, an empty line for each line of the recorder,
- *                   and the lowered text the watch ran
+ *                   and the script the watch ran
  *   app.js.map      one map of app.js to the sources, with their content
- *   app.stage1.js   the bundler's output before the lowering, its map inline;
- *                   not written for a script that is not lowered (QuickJS on
- *                   Wear OS), where app.js is that script
  *
  * The folder `.wear/recordings/` holds a `.gitignore` that ignores it.
  */
@@ -31,36 +28,29 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { REDACTED } from '@wearjs/core'
 import { isRecordEvent } from '@wearjs/core/devtools'
-import type { BundleForm } from '../engine-facts'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
 import { realProjectDir } from '../project-root'
-import { composeBuildMaps, inlineSourceMapComment } from '../source-map'
+import { offsetMap } from '../source-map'
 import type { SessionSummary } from './dev-sessions'
 import { BUNDLE_ID_LINES, bundleIdLine, type DeviceBundleBuild } from './sync'
 
 const TESTING = path.resolve(__dirname, '..', '..', 'testing')
 
 /**
- * The text the recording form carries in front of the lowered text: trace.js,
+ * The text the recording form carries in front of the script: trace.js,
  * then recorder.js. With `redact`, a line between them hands the recorder
  * the names of the plugins and hosts whose data it withholds
  * (`wear dev --record --redact`); without names the text is the same as ever.
- * For the `stage1` form a line tells the recorder the script is not lowered,
- * so the header names QuickJS whatever the platform.
  */
-export const recorderScript = (
-  redact: readonly string[] = [],
-  form: BundleForm = 'es5',
-): string => {
+export const recorderScript = (redact: readonly string[] = []): string => {
   const read = (name: string): string => fs.readFileSync(path.join(TESTING, name), 'utf8')
   return [
     read('trace.js'),
     ...(redact.length === 0 ? [] : [`globalThis.__wearRecordRedact = ${JSON.stringify(redact)}`]),
-    ...(form === 'stage1' ? ['globalThis.__wearRecordForm = "stage1"'] : []),
     read('recorder.js'),
     // The script that follows begins with esbuild's `(() => {`, which would
     // read as a call of what the recorder ends with.
-    ...(form === 'stage1' ? [';'] : []),
+    ';',
   ]
     .map(text => (text.endsWith('\n') ? text : `${text}\n`))
     .join('')
@@ -115,10 +105,10 @@ export interface RecordingForm {
   code: string
   /** The content id its first line declares. */
   contentId: string
-  /** The lines in front of the lowered text: the id line and the recorder. */
+  /** The lines in front of the script: the id line and the recorder. */
   leadingLines: number
   /** The files of a recording of this script, by name. */
-  files: { 'app.js': string; 'app.js.map': string; 'app.stage1.js'?: string }
+  files: { 'app.js': string; 'app.js.map': string }
 }
 
 /** The text of a file the map names, read as it is now; null when it cannot be read. */
@@ -139,9 +129,9 @@ const withContent = (bundleMap: string, projectDir: string): Record<string, unkn
 
 /**
  * The recording form of `build`, a development build of the project in
- * `projectDir`: the id line, the recorder and the lowered text, and the
- * files of its recordings. The map of `app.js` composes the build's two maps
- * and carries the sources' content as the files read now. The names in
+ * `projectDir`: the id line, the recorder and the script, and the files of
+ * its recordings. The map of `app.js` is the build's, moved down by the lines
+ * in front, and carries the sources' content as the files read now. The names in
  * `redact` are plugins and hosts whose data the recorder withholds.
  */
 export function recordingForm(
@@ -149,11 +139,11 @@ export function recordingForm(
   projectDir: string,
   options: { redact?: readonly string[] } = {},
 ): RecordingForm {
-  if (build.contentId === undefined || build.maps === undefined || build.stage1 === undefined) {
+  if (build.contentId === undefined || build.maps === undefined) {
     throw new Error('a recording needs a development build')
   }
-  const recorder = recorderScript(options.redact, build.form)
-  const lowered = build.code.split('\n').slice(BUNDLE_ID_LINES).join('\n')
+  const recorder = recorderScript(options.redact)
+  const script = build.code.split('\n').slice(BUNDLE_ID_LINES).join('\n')
   const contentId = createHash('sha256')
     .update('record\0')
     .update(recorder)
@@ -163,22 +153,14 @@ export function recordingForm(
     .slice(0, 16)
   const idLine = bundleIdLine(contentId)
   const leadingLines = BUNDLE_ID_LINES + countLines(recorder)
-  const bundleMap = withContent(build.maps.bundle, projectDir)
-  const composed = composeBuildMaps(
-    { bundle: bundleMap, lowering: build.maps.lowering },
-    { lineOffset: leadingLines },
-  )
+  const map = offsetMap(withContent(build.maps.bundle, projectDir), leadingLines)
   return {
-    code: idLine + recorder + lowered,
+    code: idLine + recorder + script,
     contentId,
     leadingLines,
     files: {
-      'app.js': idLine + '\n'.repeat(countLines(recorder)) + lowered,
-      'app.js.map': `${JSON.stringify(composed ?? {})}\n`,
-      // The stage 1 form has no lowering: app.js is the script before it.
-      ...(build.form === 'stage1'
-        ? {}
-        : { 'app.stage1.js': `${build.stage1}\n${inlineSourceMapComment(bundleMap)}\n` }),
+      'app.js': idLine + '\n'.repeat(countLines(recorder)) + script,
+      'app.js.map': `${JSON.stringify(map ?? {})}\n`,
     },
   }
 }

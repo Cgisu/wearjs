@@ -199,9 +199,9 @@ page.setStatus('ready', 'ok')
   `targetLabel`, `adapterKind`, `mirrorOptions`, `mirrorCommand`) have no DOM
   access.
 
-`wear dev` serves this page. Its bundle runs in the browser's engine and is
-not lowered to ES5, so the preview does not enforce the limits of the watch
-engines (QuickJS, and Rhino where a Wear OS project chooses it). `wear sync` enforces them.
+`wear dev` serves this page. Its bundle runs in the browser's engine, so the
+preview does not enforce the limits of the watch engine (QuickJS). `wear sync`
+enforces them.
 
 ## Not covered
 

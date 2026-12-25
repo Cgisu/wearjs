@@ -49,22 +49,6 @@ export const PLATFORM_ENGINES: Readonly<Record<string, EngineName>> = {
   wearos: 'quickjs',
 }
 
-/**
- * The form of the script a shell loads. `es5` is esbuild's output lowered to
- * ES5 by the TypeScript compiler, which only Rhino needs; `stage1` is
- * esbuild's output (ES2017) as it is, which QuickJS parses.
- */
-export type BundleForm = 'es5' | 'stage1'
-
-/** The form of the script every shell loads. */
-export const bundleFormOf = (_platform: string): BundleForm => 'stage1'
-
-/** The forms of `platforms`, each once, `es5` first. */
-export const bundleFormsFor = (platforms: readonly string[]): BundleForm[] => {
-  const forms = platforms.map(bundleFormOf)
-  return (['es5', 'stage1'] as const).filter(form => forms.includes(form))
-}
-
 /** The engines of `platforms`, each once; a platform without a known engine adds none. */
 export const enginesFor = (platforms: readonly string[]): EngineName[] => {
   const engines: EngineName[] = []
@@ -166,10 +150,8 @@ export function regexpSyntaxOf(pattern: string): string[] {
 
 /** The maps of a development bundle; see `buildDeviceBundleDetailed`. */
 export interface EngineCheckMaps {
-  /** esbuild's map: the esbuild output to the developer's source files. */
+  /** esbuild's map: the bundle to the developer's source files. */
   bundle: string
-  /** The TypeScript lowering's map: the lowered text to the esbuild output. Absent for the `stage1` form. */
-  lowering?: string
 }
 
 export interface EngineCheckOptions {
@@ -184,7 +166,7 @@ export interface EngineCheckOptions {
 const MODULE_COMMENT = /^\s*\/\/ (\S+\.(?:[cm]?[jt]sx?|json))\s*$/
 
 /**
- * Reports what `code`, the lowered device bundle, uses that an engine of
+ * Reports what `code`, the device bundle before minifying, uses that an engine of
  * `engines` lacks: a regular-expression literal with a flag or syntax the
  * engine cannot parse (an error, since the engine refuses the whole script),
  * a `new RegExp` with such a pattern, a missing global or static that no
@@ -429,43 +411,32 @@ function mentionsAccess(test: ts.Node, name: string): boolean {
 }
 
 /**
- * Places a finding: through the two maps of a development bundle into the
- * developer's file, else at the line of the lowered bundle, with the module
- * that esbuild's comment names nearest above it.
+ * Places a finding: through the map of a development bundle into the
+ * developer's file, else at the line of the bundle, with the module that
+ * esbuild's comment names nearest above it.
  */
 function locator(
   code: string,
   source: ts.SourceFile,
   maps: EngineCheckMaps | undefined,
 ): (node: ts.Node, message: string) => Omit<EngineFinding, 'level'> {
-  type Indexes = { lowering: SourceMapIndex | undefined; bundle: SourceMapIndex }
-  let parsed: Indexes | null | undefined
-  const indexes = (): Indexes | null => {
-    if (parsed === undefined) {
-      const lowering = maps?.lowering === undefined ? undefined : parseSourceMap(maps.lowering)
-      const bundle = maps && parseSourceMap(maps.bundle)
-      parsed = bundle && (maps?.lowering === undefined || lowering) ? { lowering, bundle } : null
-    }
+  let parsed: SourceMapIndex | null | undefined
+  const index = (): SourceMapIndex | null => {
+    if (parsed === undefined) parsed = (maps && parseSourceMap(maps.bundle)) ?? null
     return parsed
   }
   let lines: string[] | undefined
   return (node, message) => {
     const start = node.getStart(source)
     const position = source.getLineAndCharacterOfPosition(start)
-    const found = indexes()
-    if (found !== null) {
-      const step = found.lowering
-        ? found.lowering.lookup(position.line + 1, position.character + 1)
-        : { line: position.line + 1, column: position.character + 1 }
-      const original = step && found.bundle.lookup(step.line, step.column)
-      if (original) {
-        return {
-          message,
-          file: original.source.replace(/\\/g, '/'),
-          line: original.line,
-          column: original.column,
-          length: node.getEnd() - start,
-        }
+    const original = index()?.lookup(position.line + 1, position.character + 1)
+    if (original) {
+      return {
+        message,
+        file: original.source.replace(/\\/g, '/'),
+        line: original.line,
+        column: original.column,
+        length: node.getEnd() - start,
       }
     }
     lines ??= code.split('\n')
@@ -477,39 +448,6 @@ function locator(
       message: `${message} (line ${position.line + 1} of the bundle before minifying${module === undefined ? '' : `, in ${module}`})`,
     }
   }
-}
-
-/**
- * Places a finding about esbuild's output, the text before the lowering
- * (`start` to `end`): through esbuild's map of a development bundle into the
- * developer's file, else at the module that esbuild's comment names nearest
- * above it.
- */
-export function locateBeforeLowering(
-  text: string,
-  bundleMap: string | undefined,
-  range: { start: number; end: number },
-  message: string,
-): Omit<EngineFinding, 'level'> {
-  const before = text.slice(0, range.start).split('\n')
-  const line = before.length
-  const index = bundleMap === undefined ? undefined : parseSourceMap(bundleMap)
-  const original = index?.lookup(line, before[before.length - 1].length + 1)
-  if (original) {
-    return {
-      message,
-      file: original.source.replace(/\\/g, '/'),
-      line: original.line,
-      column: original.column,
-      length: range.end - range.start,
-    }
-  }
-  const lines = text.split('\n')
-  let module: string | undefined
-  for (let at = line - 1; at >= 0 && module === undefined; at--) {
-    module = MODULE_COMMENT.exec(lines[at] ?? '')?.[1]
-  }
-  return { message: module === undefined ? message : `${message} (in ${module})` }
 }
 
 /** `file:line:column: level: message`, the form `wear sync` prints. */

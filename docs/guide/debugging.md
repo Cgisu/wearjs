@@ -32,9 +32,8 @@ A recording is a folder under `.wear/recordings/`, named after the time and the 
 | `records.jsonl` | One line per entry; a line `{"gap":[from,to]}` marks entries that did not arrive.                                                                                                                                                                                                    |
 | `events.jsonl`  | The session's protocol events, only with `--include-app-data`.                                                                                                                                                                                                                       |
 | `bootstrap.js`  | The shell's bootstrap script, as this CLI generates it for the platform.                                                                                                                                                                                                             |
-| `app.js`        | The script the watch ran (as esbuild wrote it for QuickJS, lowered for Rhino), at the same lines, with an empty line where the recorder was.                                                                                                                                         |
+| `app.js`        | The script the watch ran, as esbuild wrote it, at the same lines, with an empty line where the recorder was.                                                                                                                                                                         |
 | `app.js.map`    | One map from `app.js` to your sources, with their content.                                                                                                                                                                                                                           |
-| `app.stage1.js` | The bundle before the lowering, with its map inline. A script that is not lowered (QuickJS) has none: `app.js` is that bundle.                                                                                                                                                       |
 
 An entry begins when the shell calls a global of the script (a timer, a request's result, a plugin's answer or event, a command of the developer tools) and ends when the next one begins. Its record holds the call with its arguments, every value the clock gave, the number of random numbers drawn, and, for what the script sent out (plugin calls, timers, requests, console lines), an identity and a 32-bit digest of the data. A recording holds no render payload, no call argument and no request body: the inputs are stored whole because a replay needs them, and the outputs are compared by digest.
 
@@ -58,19 +57,18 @@ npx wear replay
 
 `wear replay [recording]` takes the newest recording of the project, or the one named by a folder name under `.wear/recordings/` or by a path. It runs the stored `bootstrap.js` and the `app.js` that the watch ran, in a context made for the recorded engine, and calls each entry with the arguments, the clock values and the random draws it had on the watch. After each entry it compares what the entry sent out with its record. A replay waits for nothing, so an hour of use replays in the time its entries take to run, and it opens no network connection: a request, a timer and a plugin call go nowhere, and their results are recorded entries.
 
-| Option             | Effect                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--list`           | Lists the project's recordings, newest first, with their platform and number of entries.                                                   |
-| `--strict`         | Stops at the first difference of any kind.                                                                                                 |
-| `--unlowered`      | Runs the bundle before the ES5 lowering instead of the watch's script ([Stepping the script as written](#stepping-the-script-as-written)). |
-| `--until <n>`      | Ends the replay after entry `n` and reports what ran up to it.                                                                             |
-| `--inspect=<port>` | Opens Node's inspector and waits for a debugger ([Stopping in a debugger](#stopping-in-a-debugger)).                                       |
-| `--break <where>`  | With `--inspect`: where a `debugger` statement runs.                                                                                       |
+| Option             | Effect                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `--list`           | Lists the project's recordings, newest first, with their platform and number of entries.             |
+| `--strict`         | Stops at the first difference of any kind.                                                           |
+| `--until <n>`      | Ends the replay after entry `n` and reports what ran up to it.                                       |
+| `--inspect=<port>` | Opens Node's inspector and waits for a debugger ([Stopping in a debugger](#stopping-in-a-debugger)). |
+| `--break <where>`  | With `--inspect`: where a `debugger` statement runs.                                                 |
 
 The report names each entry where the replay differs from the watch:
 
 ```text
-replay of 2026-12-04-0905-series-10 (quickjs, 1243 entries, unlowered script)
+replay of 2026-12-04-0905-series-10 (quickjs, 1243 entries)
 entry 400  render differs (Ui.render.211)
              watch:  metric "Started" value="09:05"
              replay: metric "Started" value="9:05 AM"
@@ -130,7 +128,7 @@ A file that exists is not replaced:
 
 The default file is in `.wear/recordings/`, which git ignores and which `wear test` does not search for scenario files. Run it by its path, as the last line of the output says, and move it under the app folder to keep it with the project's scenarios.
 
-`--to-scenario` does not go with `--list`, `--strict`, `--unlowered`, `--inspect`, `--break` or `--to`: it writes a file and prints no report or debugger address.
+`--to-scenario` does not go with `--list`, `--strict`, `--inspect`, `--break` or `--to`: it writes a file and prints no report or debugger address.
 
 ### What the file holds
 
@@ -218,23 +216,7 @@ npx wear replay --inspect=9229 --break error
 
 Without `--break` the debugger's own breakpoints stop the replay. The report is printed when the replay ends; as with `node --inspect`, the process then waits until the debugger disconnects. The pause is in the replay's own call of the entry; a step into it enters the shell's bootstrap and then your callback.
 
-The replayed script carries the recording's map inline, so the debugger shows your sources. A source that is a file of the project, with the content the recording stored, is shown as that file, and a breakpoint set in the file binds. A file that has changed since the recording is shown from the stored content, under a `recording/` path, so what the debugger shows is what ran. The script is the lowered one: each statement maps to its source line, an `await` is a state machine and a class is a function, so a step over an `await` may need a breakpoint after it.
-
-### Stepping the script as written
-
-```sh
-npx wear replay --inspect=0 --break error --unlowered
-```
-
-`--unlowered` runs `app.stage1.js`, the bundler's output before the lowering to ES5, in place of the lowered `app.js`. A recording of a QuickJS shell (watchOS, or Wear OS by default) holds the script that was not lowered: `--unlowered` changes nothing there, and the report says `unlowered script` without it. A debugger steps it as the code is written: a class is a class, an `await` is an `await`, and a default parameter is one. The report names the script that ran (`unlowered script`), and a recording of a lowered script that has no `app.stage1.js` is refused.
-
-For a recording of Rhino, the script of `--unlowered` is not the one the watch ran, and where the lowering changes behavior the two differ:
-
-- A class that extends `Error`, and a getter read through `super`, behave as the language defines them, not as the lowered text does.
-- The build's checks against an engine's syntax and library apply to the lowered script, not to this one.
-- Its lines and columns are those of the bundle, not the lowered script's.
-
-The report compares the replay with the same records either way. A fault that shows only with the lowered script may come from the lowering; one that shows with both is not caused by it.
+The replayed script carries the recording's map inline, so the debugger shows your sources. A source that is a file of the project, with the content the recording stored, is shown as that file, and a breakpoint set in the file binds. A file that has changed since the recording is shown from the stored content, under a `recording/` path, so what the debugger shows is what ran. The script is the bundler's output, so a debugger steps the code as it is written: a class is a class and an `await` is an `await`.
 
 ### In the editor
 

@@ -314,7 +314,7 @@ describe('a TypeScript entry', () => {
       'utf8',
     )
     const watchos = fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
-    const built = buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' }).code
+    const built = buildDeviceBundleDetailed(dir, { dev: true }).code
     expect(wearos).toBe(built)
     expect(watchos).toBe(built)
   })

@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { initProject } from './commands/init'
-import { buildDeviceBundleDetailed, lowerToEs5 } from './commands/sync'
+import { buildDeviceBundleDetailed } from './commands/sync'
 import {
   checkEngineSupport,
   ENGINE_FACTS,
@@ -267,10 +267,5 @@ describe('the bundles of the starter and the examples', () => {
       expect.objectContaining({ level: 'warning', file: 'app/app.js', line: 3 }),
     ])
     expect(buildDeviceBundleDetailed(dir, { dev: true }).engine).toBeUndefined()
-  })
-
-  it('keep a u-flag literal as a literal through both stages, and refuse it', () => {
-    const lowered = lowerToEs5('var a = /x/u;\n').outputText
-    expect(check(lowered)[0]).toMatchObject({ level: 'error' })
   })
 })

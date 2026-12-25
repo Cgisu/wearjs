@@ -1964,11 +1964,11 @@ describe('wear dev with a TypeScript entry', () => {
     expect(app.body).not.toMatch(/interface Greeting|: Greeting|word: string/)
   })
 
-  it('keeps a device bundle of the entry, lowered to ES5, that declares its content id', () => {
+  it('keeps a device bundle of the entry that declares its content id', () => {
     const build = server.deviceBundles.current()
     expect(build).toBeDefined()
     expect(build!.code).toContain('"one"')
-    expect(build!.code).not.toMatch(/=>|\bconst\b|\blet\b|interface Greeting/)
+    expect(build!.code).not.toContain('interface Greeting')
   })
 
   it(

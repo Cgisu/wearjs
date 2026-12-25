@@ -16,7 +16,6 @@ import {
   describeEntry,
   describeOp,
   firstErrorEntry,
-  isUnloweredRecording,
   readRecording,
   replayExitCode,
   replayRecording,
@@ -101,7 +100,6 @@ beforeAll(() => {
     records: records as RecordLine[],
     bootstrap: makeBootstrapJs('watchos'),
     app: form.files['app.js'],
-    stage1: form.files['app.stage1.js'],
   }
 }, 60_000)
 
@@ -120,7 +118,7 @@ describe('a replay of a recording', () => {
     })
     expect(exitCode).toBe(0)
     expect(lines).toEqual([
-      `replay of 2026-12-04-0905-apple-watch (quickjs, ${base.records.length} entries, lowered script)`,
+      `replay of 2026-12-04-0905-apple-watch (quickjs, ${base.records.length} entries)`,
       `no difference in ${base.records.length} entries.`,
     ])
   })
@@ -160,68 +158,21 @@ describe('a replay of a recording', () => {
     expect(gap.lines[1]).toBe('entry 3  the recording has a gap: entries 3 to 4 did not arrive')
   })
 
-  it('runs the script before the lowering with --unlowered, and says so', () => {
-    expect(base.stage1).toBeDefined()
-    const result = replayRecording(base, { unlowered: true })
-    expect(result).toEqual({
-      entries: base.records.length,
-      stopped: null,
-      until: null,
-      differences: [],
-    })
-    expect(replayReport(base, result, { unlowered: true })).toEqual([
-      `replay of 2026-12-04-0905-apple-watch (quickjs, ${base.records.length} entries, unlowered script)`,
-      `no difference in ${base.records.length} entries.`,
-    ])
-    expect(() => replayRecording({ ...base, stage1: undefined }, { unlowered: true })).toThrow(
-      '2026-12-04-0905-apple-watch has no app.stage1.js; --unlowered needs a recording that wear dev --record wrote.',
-    )
-  })
-
-  it('replays the recording of a script that was not lowered (QuickJS on Wear OS) as it is', () => {
-    const built = buildDeviceBundleDetailed(project, {
-      dev: true,
-      entry: path.join(project, 'app', 'app.js'),
-      form: 'stage1',
-    })
-    const form = recordingForm(built, project)
-    expect(form.files['app.stage1.js']).toBeUndefined()
-    const recorded = runInNode({
-      id: 'starter.record.stage1',
-      engine: 'quickjs',
-      setup: [
-        ['bootstrap.js', makeBootstrapJs('wearos')],
-        ['transport.js', devTransportScript],
-        ['trace.js', fs.readFileSync(path.join(TESTING, 'trace.js'), 'utf8')],
-        ['driver.js', fs.readFileSync(path.join(TESTING, 'driver.js'), 'utf8')],
-        ['config.js', `__conformanceConfig(${JSON.stringify(testRunConfig(project))})\n`],
-        ['scenario.js', fs.readFileSync(path.join(CONFORMANCE, 'scenarios', 'starter.js'), 'utf8')],
-      ],
-      app: [['bundle.js', form.code]],
-    })
-    expect(recorded.status === 'done' ? 'done' : recorded.text).toBe('done')
-    const [texts] = (JSON.parse(recorded.text) as Record<string, unknown>[])
-      .filter(entry => 'recording' in entry)
-      .map(entry => entry.recording as string[])
-    const [header, ...records] = texts.map(text => JSON.parse(text) as unknown)
-    expect(header).toMatchObject({ platform: 'wearos', engine: 'quickjs', form: 'stage1' })
-    const recording: Recording = {
+  it('replays the recording of an earlier version, whose script was lowered to ES5', () => {
+    const header = { ...base.header, platform: 'wearos', engine: 'rhino' } as RecordingHeader
+    delete (header as { form?: string }).form
+    const earlier: Recording = {
       name: '2026-12-07-0905-wear-os',
       dir: '',
-      header: header as RecordingHeader,
-      records: records as RecordLine[],
-      bootstrap: makeBootstrapJs('wearos'),
-      app: form.files['app.js'],
+      header,
+      records: base.records,
+      bootstrap: base.bootstrap,
+      app: base.app,
     }
-    expect(isUnloweredRecording(recording)).toBe(true)
-    expect(isUnloweredRecording(base)).toBe(false)
-    const result = replayRecording(recording)
+    const result = replayRecording(earlier)
     expect(result).toMatchObject({ stopped: null, differences: [] })
-    // --unlowered runs the same script, since app.js is the one before the lowering.
-    const again = replayRecording(recording, { unlowered: true })
-    expect(again).toEqual(result)
-    expect(replayReport(recording, result)[0]).toBe(
-      `replay of 2026-12-07-0905-wear-os (quickjs, ${recording.records.length} entries, unlowered script)`,
+    expect(replayReport(earlier, result)[0]).toBe(
+      `replay of 2026-12-07-0905-wear-os (rhino, ${base.records.length} entries)`,
     )
   })
 
@@ -503,7 +454,6 @@ describe('a value read with redact', () => {
     expect(fs.readdirSync(left.folder).sort()).toEqual([
       'app.js',
       'app.js.map',
-      'app.stage1.js',
       'bootstrap.js',
       'header.json',
       'records.jsonl',
@@ -644,9 +594,6 @@ describe('wear replay', () => {
     )
     fs.writeFileSync(path.join(folder, 'bootstrap.js'), recording.bootstrap)
     fs.writeFileSync(path.join(folder, 'app.js'), recording.app)
-    if (recording.stage1 !== undefined) {
-      fs.writeFileSync(path.join(folder, 'app.stage1.js'), recording.stage1)
-    }
     return folder
   }
 
@@ -675,13 +622,6 @@ describe('wear replay', () => {
     })
     expect(named.exitCode).toBe(3)
     expect(named.lines[named.lines.length - 1]).toBe('stopped at entry 2.')
-  })
-
-  it('takes --unlowered and names the script in the report', () => {
-    write('2026-12-04-0905-apple-watch', base)
-    const replayed = runReplay(dir, { unlowered: true, setTimeZone: () => {} })
-    expect(replayed.exitCode).toBe(0)
-    expect(replayed.lines[0]).toContain('unlowered script)')
   })
 
   it('takes --until and refuses an entry the recording does not have', () => {
@@ -830,7 +770,7 @@ describe('a replay under a debugger', () => {
     expect(changed.sources).not.toContain(appUrl)
     expect(changed.sources).toContain('recording/app/app.js')
 
-    // Without a map the debugger shows the lowered script.
+    // Without a map the debugger shows the bundled script.
     expect(debuggerMap({ ...recording, map: undefined }, dir)).toBeUndefined()
     expect(debuggerMap({ ...recording, map: 'not json' }, dir)).toBeUndefined()
   })

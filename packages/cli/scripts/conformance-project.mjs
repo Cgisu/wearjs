@@ -73,8 +73,7 @@ try {
   const source = path.join(app, 'src', 'androidTest')
   const runs = path.join(source, 'assets', 'conformance')
   fs.rmSync(runs, { recursive: true, force: true })
-  // A Wear OS shell loads the script that is not lowered.
-  const prepared = inputs.prepareRuns(tools, work, { wearosForm: 'stage1' })
+  const prepared = inputs.prepareRuns(tools, work)
   // The bootstrap of each platform, as the conformance spec on the Mac runs
   // them, and the memory run.
   inputs.writeRuns(runs, prepared, 'quickjs')

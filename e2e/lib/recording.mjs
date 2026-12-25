@@ -64,7 +64,7 @@ export function recordScript(
   const { runInNode } = cli('testing/node-harness.js')
   const result = runInNode({
     id: 'e2e.record',
-    engine: platform === 'watchos' ? 'quickjs' : 'rhino',
+    engine: 'quickjs',
     setup: [
       ['bootstrap.js', makeBootstrapJs(platform)],
       ['transport.js', devTransportScript],

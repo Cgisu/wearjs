@@ -254,23 +254,21 @@ export const isDeviceScriptName = (file: unknown): boolean =>
   file === 'app.js' || file === 'app/app.js'
 
 /**
- * A resolver for one development device bundle, through its two maps: a
- * position of the bundle is moved up past the line that declares its id, read
- * in the lowering's map (lowered text to esbuild output) and then in esbuild's
- * (esbuild output to the developer's file).
+ * A resolver for one development device bundle, through its map: a position
+ * of the bundle is moved up past the line that declares its id and read in
+ * esbuild's map.
  *
  * With a line and no column, the answer is the source line of the first
- * mapping of that line of the bundle, left to right, that both maps carry back
- * to a source file. Each statement of the lowered text starts with a mapping,
- * so on the line of a statement that is the statement's own source line; no
- * column is given because the engine did not give one.
+ * mapping of that line of the bundle, left to right. Each statement starts
+ * with a mapping, so on the line of a statement that is the statement's own
+ * source line; no column is given because the position has none.
  */
 export function createDeviceFrameResolver(
   build: {
     code: string
     maps: DeviceBundleMaps
     /**
-     * Lines in front of the lowered text: the id line, and in the recording
+     * Lines in front of the bundler's text: the id line, and in the recording
      * form of a build the recorder's lines too. Default BUNDLE_ID_LINES.
      */
     leadingLines?: number
@@ -278,18 +276,10 @@ export function createDeviceFrameResolver(
   projectDir: string,
   packageNameOf?: (dir: string) => string | undefined,
 ): DeviceFrameResolver {
-  // The maps are read on the first question, not when the build is kept.
-  // A build of the `stage1` form has no lowering: its text is esbuild's output.
-  type Indexes = { lowering: SourceMapIndex | undefined; bundle: SourceMapIndex }
-  let parsed: Indexes | null | undefined
-  const maps = (): Indexes | null => {
-    if (parsed === undefined) {
-      const lowering =
-        build.maps.lowering === undefined ? undefined : parseSourceMap(build.maps.lowering)
-      const bundle = parseSourceMap(build.maps.bundle)
-      parsed =
-        bundle && (build.maps.lowering === undefined || lowering) ? { lowering, bundle } : null
-    }
+  // The map is read on the first question, not when the build is kept.
+  let parsed: SourceMapIndex | null | undefined
+  const map = (): SourceMapIndex | null => {
+    if (parsed === undefined) parsed = parseSourceMap(build.maps.bundle) ?? null
     return parsed
   }
   let lengths: number[] | undefined
@@ -316,7 +306,7 @@ export function createDeviceFrameResolver(
     }
   }
   const resolveOne = (position: unknown): ResolvedFrame | null => {
-    const found = maps()
+    const found = map()
     if (
       found === null ||
       typeof position !== 'object' ||
@@ -330,29 +320,19 @@ export function createDeviceFrameResolver(
       return null
     }
     lengths ??= lineLengths(build.code)
-    // The line that declares the id, and a recorder, are not in the lowered text.
-    const lowered = line - (build.leadingLines ?? BUNDLE_ID_LINES)
-    if (line > lengths.length || lowered < 1) {
+    // The line that declares the id, and a recorder, are not in the bundler's text.
+    const bundled = line - (build.leadingLines ?? BUNDLE_ID_LINES)
+    if (line > lengths.length || bundled < 1) {
       return null
     }
     if (column === undefined) {
-      if (found.lowering === undefined) {
-        const first = found.bundle.onLine(lowered)[0]
-        return first ? place(first, false) : null
-      }
-      for (const mapping of found.lowering.onLine(lowered)) {
-        const original = found.bundle.lookup(mapping.line, mapping.column)
-        if (original) {
-          return place(original, false)
-        }
-      }
-      return null
+      const first = found.onLine(bundled)[0]
+      return first ? place(first, false) : null
     }
     if (!Number.isInteger(column) || column < 1 || column > lengths[line - 1] + 1) {
       return null
     }
-    const step = found.lowering ? found.lowering.lookup(lowered, column) : { line: lowered, column }
-    const original = step && found.bundle.lookup(step.line, step.column)
+    const original = found.lookup(bundled, column)
     return original ? place(original, true) : null
   }
   let files: Set<string> | undefined
@@ -361,7 +341,7 @@ export function createDeviceFrameResolver(
     projectFiles() {
       if (!files) {
         files = new Set<string>()
-        for (const source of maps()?.bundle.sources ?? []) {
+        for (const source of map()?.sources ?? []) {
           const { file, inProject } = describe(source)
           if (inProject) {
             files.add(file)

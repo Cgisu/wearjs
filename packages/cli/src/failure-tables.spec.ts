@@ -3,7 +3,6 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { stageProject } from '../../../test-support/stage-project'
 import { buildDeviceBundleDetailed } from './commands/sync'
-import { WEAR_LOWERING_HELPERS } from './lowering'
 
 /**
  * Each plugin package exports its failure table as `<package>/failures`: the
@@ -25,14 +24,6 @@ const definedBy = (code: string): string[] => {
   return after.filter(name => !before.includes(name))
 }
 
-/**
- * The helpers every device bundle declares at its top level: those of the
- * class transform and those the TypeScript compiler emits when it lowers.
- */
-const LOWERING_HELPERS = definedBy(WEAR_LOWERING_HELPERS)
-const COMPILER_HELPERS =
-  /^__(assign|awaiter|extends|generator|makeTemplateObject|read|rest|spread|spreadArray|spreadArrays|values)$/
-
 describe('the failures export of the plugin packages', () => {
   it.each(names)('%s exports src/failures.ts as ./failures', name => {
     const manifest = JSON.parse(fs.readFileSync(path.join(PLUGINS, name, 'package.json'), 'utf8'))
@@ -44,7 +35,7 @@ describe('the failures export of the plugin packages', () => {
     })
   })
 
-  it('bundles every table for a watch engine, defining no global beyond the lowering helpers', () => {
+  it('bundles every table for a watch engine, defining no global', () => {
     const project = stageProject({
       files: {
         'wear.config.json': JSON.stringify({
@@ -71,11 +62,7 @@ describe('the failures export of the plugin packages', () => {
         entry: path.join(project, 'app', 'tables.js'),
         minify: false,
       })
-      const defined = definedBy(code)
-      expect(defined.length).toBeGreaterThan(0)
-      expect(
-        defined.filter(name => !LOWERING_HELPERS.includes(name) && !COMPILER_HELPERS.test(name)),
-      ).toEqual([])
+      expect(definedBy(code)).toEqual([])
       expect(code).not.toContain('registerPlugin(')
     } finally {
       fs.rmSync(project, { recursive: true, force: true })

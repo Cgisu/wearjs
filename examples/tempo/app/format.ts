@@ -1,5 +1,4 @@
-// Text for the screen and for the voice. Only ES5 library calls: the watch
-// engines run the bundle lowered to ES5 and add no newer functions.
+// Text for the screen and for the voice. No Intl: the watch engine has none.
 import { paceSecondsPerKm, type Lap } from './run-math'
 import { STEP_LABELS, type Plan, type PlanStep } from './plans'
 

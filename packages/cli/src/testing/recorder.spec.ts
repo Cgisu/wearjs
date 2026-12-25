@@ -48,8 +48,6 @@ function shell(
     restore?: string
     /** The names of `--redact`, which the dev server puts in front of the recorder. */
     redact?: string[]
-    /** The form of the script: the recorder of the stage 1 form says so before it. */
-    form?: 'stage1'
   } = {},
 ): Shell {
   const ops: Op[] = []
@@ -74,8 +72,6 @@ function shell(
   if (options.redact !== undefined) {
     evaluate(`globalThis.__wearRecordRedact = ${JSON.stringify(options.redact)}`)
   }
-  if (options.form !== undefined)
-    evaluate(`globalThis.__wearRecordForm = ${JSON.stringify(options.form)}`)
   evaluate(RECORDER)
   return {
     context,
@@ -274,6 +270,7 @@ describe('the recorder', () => {
       zone: new Date().getTimezoneOffset(),
       seed: expect.any(Number),
       restore: null,
+      form: 'stage1',
     })
     expect(Number.isInteger(header.seed)).toBe(true)
     const list = entries(run.events)
@@ -558,32 +555,15 @@ describe('the recorder', () => {
     )
   })
 
-  it('names the engine of the platform and keeps the offered snapshot', () => {
-    const run = shell({ platform: 'wearos' })
-    run.evaluate('__wearRecorder.flush()')
-    expect((records(run.events)[0] as Record<string, unknown>).engine).toBe('rhino')
+  it('names the platform and the engine, and keeps the offered snapshot', () => {
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const run = shell({ platform })
+      run.evaluate('__wearRecorder.flush()')
+      expect(records(run.events)[0]).toMatchObject({ platform, engine: 'quickjs', form: 'stage1' })
+    }
     // A snapshot offered before the script: the shell calls __wearRestore
     // after the bootstrap and before the app script, whose first text the
     // recorder is.
-    const lowered = shell({ platform: 'watchos' })
-    lowered.evaluate('__wearRecorder.flush()')
-    expect(records(lowered.events)[0]).toMatchObject({ platform: 'watchos', engine: 'quickjs' })
-    expect(records(lowered.events)[0]).not.toHaveProperty('form')
-    // The script that is not lowered runs in QuickJS on watchOS and on Wear OS, and says so.
-    const unlowered = shell({ platform: 'wearos', form: 'stage1' })
-    const onWatch = shell({ platform: 'watchos', form: 'stage1' })
-    onWatch.evaluate('__wearRecorder.flush()')
-    expect(records(onWatch.events)[0]).toMatchObject({
-      platform: 'watchos',
-      engine: 'quickjs',
-      form: 'stage1',
-    })
-    unlowered.evaluate('__wearRecorder.flush()')
-    expect(records(unlowered.events)[0]).toMatchObject({
-      platform: 'wearos',
-      engine: 'quickjs',
-      form: 'stage1',
-    })
     const restored = shell({ restore: '{"screen":"detail"}' })
     expect((records(restored.events)[0] as Record<string, unknown>).restore).toEqual({
       screen: 'detail',

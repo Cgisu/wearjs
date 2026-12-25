@@ -349,20 +349,15 @@ describe('the device bundle of the dev server', () => {
   })
 
   it(
-    'builds the ES5 device bundle, with the development flag defined, next to the browser bundle',
+    'builds the device bundle, with the development flag defined, next to the browser bundle',
     async () => {
       const running = await start()
       const build = running.deviceBundles.current() as DeviceBuild
       expect(build.id).toBe('1')
-      // What the lowering removes is gone from the device bundle...
-      expect(build.code.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(
-        /\bclass\b|=>|`|\bconst\b|\blet\b/,
-      )
-      expect(build.code).toContain('function Greeter(')
-      // ...the development flag is defined, so the hooks are on...
+      expect(build.code).toContain('Greeter')
+      // The development flag is defined, so the hooks are on.
       expect(build.code).toContain('if (true)')
       expect(build.code).not.toContain('__WEAR_DEV__')
-      // ...and the browser bundle is not lowered.
       const browser = await request(running.port, '/__wear/app.js', {
         headers: { host: `127.0.0.1:${running.port}` },
       })
@@ -880,7 +875,7 @@ describe('wear sync and the exposed device bundling', () => {
       addPlatform(dir, 'watchos')
       for (const dev of [true, false]) {
         for (const name of ['wearos', 'watchos'] as const) {
-          const text = buildDeviceBundle(dir, { dev, form: 'stage1' })
+          const text = buildDeviceBundle(dir, { dev })
           const definition = getPlatformDefinition(name)
           const results = syncProject(dir, name, { dev })
           const written = fs.readFileSync(
@@ -900,7 +895,7 @@ describe('wear sync and the exposed device bundling', () => {
   it('writes nothing and needs no platform', () => {
     const dir = makeProject()
     try {
-      expect(buildDeviceBundle(dir, { dev: true })).toContain('function Greeter(')
+      expect(buildDeviceBundle(dir, { dev: true })).toContain('Greeter = class')
       expect(fs.existsSync(path.join(dir, 'platforms'))).toBe(false)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })

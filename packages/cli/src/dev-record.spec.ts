@@ -38,7 +38,7 @@ describe('the recording form of a build', () => {
   })
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
-  it('is the id line, the recorder and the lowered text, under an id of its own', () => {
+  it('is the id line, the recorder and the script, under an id of its own', () => {
     const build = buildDeviceBundleDetailed(dir, { dev: true })
     const form = recordingForm(build, dir)
     const recorder = recorderScript()
@@ -73,10 +73,6 @@ describe('the recording form of a build', () => {
     const line = app.findIndex(text => text.includes('console.log(')) + 1
     const found = map.onLine(line).find(position => position.source === 'app/app.js')
     expect(found?.line).toBe(2)
-
-    const stage1 = form.files['app.stage1.js']
-    expect(stage1.startsWith(build.stage1!)).toBe(true)
-    expect(stage1).toMatch(/\/\/# sourceMappingURL=data:application\/json;charset=utf-8;base64,/)
   })
 
   it('needs a development build', () => {
@@ -92,7 +88,7 @@ describe('the recordings of a dev server', () => {
     code: '',
     contentId: '00112233aabbccdd',
     leadingLines: 3,
-    files: { 'app.js': 'var x;\n\n\nrun()\n', 'app.js.map': '{}\n', 'app.stage1.js': 'run()\n' },
+    files: { 'app.js': 'var x;\n\n\nrun()\n', 'app.js.map': '{}\n' },
   }
   const session: RecordedSession = {
     id: 's1',
@@ -112,7 +108,7 @@ describe('the recordings of a dev server', () => {
     text: JSON.stringify({
       format: 1,
       platform: 'wearos',
-      engine: 'rhino',
+      engine: 'quickjs',
       bundleId,
       startedAt: 10,
       zone: -60,
@@ -162,7 +158,7 @@ describe('the recordings of a dev server', () => {
     expect(JSON.parse(read(name, 'header.json'))).toEqual({
       format: 1,
       platform: 'wearos',
-      engine: 'rhino',
+      engine: 'quickjs',
       bundleId: form.contentId,
       startedAt: 10,
       zone: -60,
@@ -179,7 +175,6 @@ describe('the recordings of a dev server', () => {
     expect(read(name, 'bootstrap.js')).toBe(makeBootstrapJs('wearos'))
     expect(read(name, 'app.js')).toBe(form.files['app.js'])
     expect(read(name, 'app.js.map')).toBe('{}\n')
-    expect(read(name, 'app.stage1.js')).toBe('run()\n')
     // The session's events are app data: not written without it.
     expect(fs.existsSync(path.join(folderOf(name), 'events.jsonl'))).toBe(false)
     expect(lines).toEqual([`recording Pixel Watch 3 to ${RECORDINGS_DIR}/${name}`])
@@ -235,7 +230,6 @@ describe('the recordings of a dev server', () => {
       expect(files).toEqual([
         'app.js',
         'app.js.map',
-        'app.stage1.js',
         'bootstrap.js',
         'events.jsonl',
         'header.json',
@@ -424,7 +418,7 @@ describe('the events of a recording with --redact', () => {
         code: '',
         contentId: '00112233aabbccdd',
         leadingLines: 3,
-        files: { 'app.js': 'run()\n', 'app.js.map': '{}\n', 'app.stage1.js': 'run()\n' },
+        files: { 'app.js': 'run()\n', 'app.js.map': '{}\n' },
       }
       const recordings = createRecordings({
         projectDir: dir,

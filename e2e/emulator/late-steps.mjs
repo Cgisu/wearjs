@@ -867,12 +867,9 @@ export const LATE_STEPS = [
           .filter(line => line.startsWith('{"n":'))
         if (records.length < 5) throw new Error(`the recording has ${records.length} entries`)
         const header = JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))
-        // The header names the engine and the form of the script, which is not lowered.
+        // The header names the engine and the form of the script: app.js is the bundle.
         if (header.platform !== 'wearos' || header.engine !== 'quickjs' || header.form !== 'stage1')
           throw new Error(`unexpected header: ${JSON.stringify(header)}`)
-        // A script that is not lowered has no stage-one file: app.js is that script.
-        if (fs.existsSync(path.join(folder, 'app.stage1.js')))
-          throw new Error('app.stage1.js is in the recording of a script that is not lowered')
         if (fs.readFileSync(path.join(folder, 'records.jsonl'), 'utf8').includes('{"gap"'))
           throw new Error('the recording has a gap')
         // The replay exits 0 only without a difference: the CLI throws otherwise.

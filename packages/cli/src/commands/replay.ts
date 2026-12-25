@@ -11,7 +11,6 @@ import * as inspector from 'inspector'
 import * as path from 'path'
 import {
   firstErrorEntry,
-  isUnloweredRecording,
   listRecordings,
   readRecording,
   type Recording,
@@ -31,11 +30,6 @@ export interface ReplayOptions {
   recording?: string
   list?: boolean
   strict?: boolean
-  /**
-   * Runs the bundler's output before the ES5 lowering (`app.stage1.js`)
-   * instead of the lowered script the watch ran.
-   */
-  unlowered?: boolean
   /** Ends the replay after this entry; the report says what ran up to it. */
   until?: number
   /**
@@ -254,7 +248,7 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
     }
     if (recording.map === undefined) {
       say(
-        `${recording.name} has no app.js.map; the debugger shows the ${options.unlowered || isUnloweredRecording(recording) ? 'bundled' : 'lowered'} script, not the app's source.`,
+        `${recording.name} has no app.js.map; the debugger shows the bundled script, not the app's source.`,
       )
     }
     const host = options.inspector ?? nodeInspector
@@ -264,12 +258,11 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
   const result = replayRecording(recording, {
     strict: options.strict,
     until: options.until,
-    unlowered: options.unlowered,
     debug,
     onPost: options.onPost,
   })
   return {
-    lines: [...lines, ...replayReport(recording, result, { unlowered: options.unlowered })],
+    lines: [...lines, ...replayReport(recording, result)],
     exitCode: replayExitCode(result),
   }
 }

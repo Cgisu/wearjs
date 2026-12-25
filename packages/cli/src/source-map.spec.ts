@@ -6,11 +6,10 @@ import { createDeviceFrameResolver } from './commands/dev-frames'
 import { starterAppJs } from './commands/init'
 import { BUNDLE_ID_LINES, buildDeviceBundleDetailed } from './commands/sync'
 import {
-  composeMaps,
   decodeVlq,
-  encodeVlq,
   extractInlineSourceMap,
   inlineSourceMapComment,
+  offsetMap,
   parseSourceMap,
 } from './source-map'
 import { APPS, stageApp } from '../conformance/inputs'
@@ -255,37 +254,26 @@ describe('against esbuild', () => {
   })
 })
 
-describe('encodeVlq', () => {
-  it('writes what decodeVlq reads, as the hand encoder does', () => {
-    const values = [0, 1, -1, 15, -16, 511, -512, 65535, -65536, 2 ** 24, -(2 ** 24), 2 ** 31]
-    expect(decodeVlq(encodeVlq(values))).toEqual(values)
-    expect(encodeVlq([0, 0, 16, 1])).toBe('AAgBC')
-    expect(encodeVlq([1000, -1000, 123456])).toBe(vlq(1000, -1000, 123456))
-  })
-})
-
 /**
- * Composes the two maps of the development device bundle of `dir` and asks
- * the composed map, and the device frame resolver, about every position the
- * lowering's map has a segment at. Both must give the same line and column
- * and, for a file of the project, the same file. Returns how many positions
- * both answered, and the composed map.
+ * Moves the map of the development device bundle of `dir` down by the line
+ * that declares the bundle's id, and asks the result, and the device frame
+ * resolver, about every position the bundler's map has a segment at. Both must
+ * give the same line and column and, for a file of the project, the same file.
+ * Returns how many positions both answered, and the moved map.
  */
 function compareWithResolver(
   dir: string,
   entry?: string,
-): { checked: number; composed: NonNullable<ReturnType<typeof composeMaps>> } {
+): { checked: number; moved: NonNullable<ReturnType<typeof offsetMap>> } {
   const built = buildDeviceBundleDetailed(dir, { dev: true, ...(entry ? { entry } : {}) })
-  const composed = composeMaps(built.maps!.lowering, built.maps!.bundle, {
-    lineOffset: BUNDLE_ID_LINES,
-  })!
-  const map = parseSourceMap(composed)!
+  const moved = offsetMap(built.maps!.bundle, BUNDLE_ID_LINES)!
+  const map = parseSourceMap(moved)!
   const resolver = createDeviceFrameResolver({ code: built.code, maps: built.maps! }, dir)
-  const lowering = parseSourceMap(built.maps!.lowering)!
+  const bundle = parseSourceMap(built.maps!.bundle)!
   const lines = built.code.split('\n')
   let checked = 0
   for (let line = BUNDLE_ID_LINES + 1; line <= lines.length; line++) {
-    for (const step of lowering.onLine(line - BUNDLE_ID_LINES)) {
+    for (const step of bundle.onLine(line - BUNDLE_ID_LINES)) {
       const [resolved] = resolver.resolve([{ file: 'app.js', line, column: step.generatedColumn }])
       const found = map.lookup(line, step.generatedColumn)
       expect({ line, column: step.generatedColumn, found: found && found.line }).toEqual({
@@ -302,20 +290,10 @@ function compareWithResolver(
       }
     }
   }
-  return { checked, composed }
+  return { checked, moved }
 }
 
-describe('composeMaps', () => {
-  // The outer map: line 1 column 1 to line 1 column 5 of the middle text,
-  // column 11 to line 2 column 1, column 21 to line 9 (which the inner map
-  // does not cover); line 2 column 1 to line 2 column 3.
-  const outer = JSON.stringify({
-    version: 3,
-    sources: ['middle.js'],
-    names: ['outerName'],
-    mappings: `${vlq(0, 0, 0, 4, 0)},${vlq(10, 0, 1, -4)},${vlq(10, 0, 7, 0)};${vlq(0, 0, -7, 2)}`,
-  })
-  // The inner map: the middle text to two sources.
+describe('offsetMap', () => {
   const inner = JSON.stringify({
     version: 3,
     sources: ['a.ts', 'b.ts'],
@@ -324,40 +302,25 @@ describe('composeMaps', () => {
     mappings: `${vlq(4, 0, 2, 6, 0)};${vlq(0, 1, 2, -6)}`,
   })
 
-  it('points each segment of the outer map where the inner map points', () => {
-    const composed = composeMaps(outer, inner)!
-    const map = parseSourceMap(composed)!
-    expect(map.lookup(1, 1)).toEqual({ source: 'a.ts', line: 3, column: 7, name: 'alpha' })
-    expect(map.lookup(1, 11)).toEqual({ source: 'b.ts', line: 5, column: 1 })
-    expect(map.lookup(2, 1)).toEqual({ source: 'b.ts', line: 5, column: 1 })
-  })
-
-  it('leaves out a segment the inner map does not cover', () => {
-    const map = parseSourceMap(composeMaps(outer, inner)!)!
-    expect(map.onLine(1).map(segment => segment.generatedColumn)).toEqual([1, 11])
-    // The segment before it covers the column now.
-    expect(map.lookup(1, 25)).toEqual({ source: 'b.ts', line: 5, column: 1 })
-  })
-
   it('puts empty lines first and keeps the sources content it has', () => {
-    const composed = composeMaps(outer, inner, { lineOffset: 2 })!
-    const map = parseSourceMap(composed)!
+    const moved = offsetMap(inner, 2)!
+    const map = parseSourceMap(moved)!
     expect(map.onLine(1)).toEqual([])
     expect(map.onLine(2)).toEqual([])
-    expect(map.lookup(3, 1)).toMatchObject({ source: 'a.ts', line: 3 })
-    expect(composed.sourcesContent).toEqual(['const alpha = 1', null])
+    expect(map.lookup(3, 5)).toEqual({ source: 'a.ts', line: 3, column: 7, name: 'alpha' })
+    expect(moved.sourcesContent).toEqual(['const alpha = 1', null])
     expect(map.contentOf('a.ts')).toBe('const alpha = 1')
   })
 
   it('has no answer for a map it cannot read', () => {
-    expect(composeMaps('{}', inner)).toBeUndefined()
-    expect(composeMaps(outer, '{"version":2}')).toBeUndefined()
+    expect(offsetMap('{}', 1)).toBeUndefined()
+    expect(offsetMap('{"version":2}', 1)).toBeUndefined()
   })
 
   it('carries the map inline at the end of a script', () => {
-    const composed = composeMaps(outer, inner)!
-    const comment = inlineSourceMapComment(composed)
-    expect(JSON.parse(extractInlineSourceMap(`var a = 1\n${comment}\n`)!)).toEqual(composed)
+    const moved = offsetMap(inner, 0)!
+    const comment = inlineSourceMapComment(moved)
+    expect(JSON.parse(extractInlineSourceMap(`var a = 1\n${comment}\n`)!)).toEqual(moved)
   })
 
   describe('on a development device bundle', () => {
@@ -365,7 +328,7 @@ describe('composeMaps', () => {
 
     beforeAll(() => {
       // Real paths: esbuild writes the map's sources relative to the real folder.
-      dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-compose-')))
+      dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-offset-')))
       fs.mkdirSync(path.join(dir, 'app'))
       fs.writeFileSync(
         path.join(dir, 'wear.config.json'),
@@ -403,20 +366,20 @@ describe('composeMaps', () => {
 
     afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
-    it('answers every position of the lowered text as the device frame resolver does', () => {
-      const { checked, composed } = compareWithResolver(dir)
+    it('answers every position of the bundle as the device frame resolver does', () => {
+      const { checked, moved } = compareWithResolver(dir)
       expect(checked).toBeGreaterThan(20)
-      expect(composed.sources).toEqual(expect.arrayContaining(['app/app.ts', 'app/counter.ts']))
+      expect(moved.sources).toEqual(expect.arrayContaining(['app/app.ts', 'app/counter.ts']))
     })
   })
 })
 
-describe('composeMaps on the development bundles of the examples', () => {
+describe('offsetMap on the development bundles of the examples', () => {
   let work: string
 
   beforeAll(() => {
     // Real paths: esbuild writes the map's sources relative to the real folder.
-    work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-compose-examples-')))
+    work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-offset-examples-')))
   })
 
   afterAll(() => fs.rmSync(work, { recursive: true, force: true }))
@@ -429,10 +392,10 @@ describe('composeMaps on the development bundles of the examples', () => {
         project: string
         entry: string
       }
-      const { checked, composed } = compareWithResolver(project, entry)
+      const { checked, moved } = compareWithResolver(project, entry)
       expect(checked).toBeGreaterThan(500)
       // The app's own files come through under their project paths.
-      expect(composed.sources.some(source => source.startsWith('app/'))).toBe(true)
+      expect(moved.sources.some(source => source.startsWith('app/'))).toBe(true)
     },
     120_000,
   )

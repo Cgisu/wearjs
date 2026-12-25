@@ -1,7 +1,7 @@
 /* global __scenario */
 // The engine facts: what the standard library holds and which regular
 // expressions the engine accepts, read in the engine's own scope after
-// bootstrap.js, then the language behaviour of the lowered fixture
+// bootstrap.js, then the language behaviour of the fixture
 // (semantics.ts), which the app files of this run evaluate.
 ;(function (global) {
   'use strict'

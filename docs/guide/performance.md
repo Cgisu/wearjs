@@ -98,7 +98,7 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |
 | `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
 
-The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that each shell loads: stage 1 on watchOS and on Wear OS with QuickJS. A Rhino shell loads the ES5 form, with limits of 37,300 bytes for the starter, 50,700 bytes for `examples/workouts` and 116,600 bytes for `examples/tempo`. The other budgets are targets for a physical watch, and no test enforces them.
+The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that the shells load. The other budgets are targets for a physical watch, and no test enforces them.
 
 `packages/cli/src/engine-heap.spec.ts` reads `mem.engine` of the same three apps in QuickJS built for macOS, with the bootstrap of each shell and without its native side. It opens a screen and goes back 300 times, and holds each app to a limit on the first screen and to no growth between the 100th and the 300th time. CI runs it. `WEAR_HEAP_REPORT=1` prints the bytes and the processor time for each render, which has no limit, since it depends on the machine.
 
@@ -136,6 +136,6 @@ On watchOS the recorder takes no sample at render 200 or render 600, because the
 
 At the first sample the shrunk app has 14.5 MB less of its APK mapped, 2.0 MB less native heap, 1.9 MB less Dalvik Other and 1.6 MB less Dalvik heap than the unshrunk app.
 
-**Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the watchOS shell and the Wear OS shell with QuickJS load: starter 28,659 (10,292), `examples/workouts` 34,216 (12,371), `examples/tempo` 75,282 (25,161). The ES5 form, which a Rhino shell loads: starter 37,174 (12,288), `examples/workouts` 48,154 (15,806), `examples/tempo` 102,167 (30,334). `WEAR_SIZE_REPORT=1 npx vitest run --project cli packages/cli/src/bundle-size.spec.ts` prints the sizes of a checkout.
+**Release bundle** (`size.bundle`, bytes, with the gzip size). The same script goes to each shell: starter 28,659 (10,292), `examples/workouts` 34,216 (12,371), `examples/tempo` 75,282 (25,161). `WEAR_SIZE_REPORT=1 npx vitest run --project cli packages/cli/src/bundle-size.spec.ts` prints the sizes of a checkout.
 
 Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.

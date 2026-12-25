@@ -102,13 +102,10 @@ const stageApp = (work, app, starterAppJs) => {
  * Builds the inputs. `tools` holds the CLI's `buildDeviceBundleDetailed`,
  * `makeBootstrapJs`, `devTransportScript`, `starterAppJs`, `testRunConfig`,
  * `recordingForm` and `recorderScript`; `work` is an empty temporary folder.
- * The runs of the watchOS bootstrap evaluate the script the watchOS shell
- * loads (not lowered); the runs of the Wear OS bootstrap evaluate the lowered
- * script of a Rhino shell, and with `options.wearosForm` set to `stage1` the
- * script a QuickJS Wear OS shell loads.
+ * The runs of each platform's bootstrap evaluate the same script, the one its
+ * shell loads.
  */
-function prepareRuns(tools, work, options = {}) {
-  const stage1 = options.wearosForm === 'stage1'
+function prepareRuns(tools, work) {
   const runs = []
   for (const app of APPS) {
     const { project, entry } = stageApp(work, app, tools.starterAppJs)
@@ -123,27 +120,18 @@ function prepareRuns(tools, work, options = {}) {
     for (const bundle of BUNDLES) {
       const dev = bundle === 'dev'
       const built = tools.buildDeviceBundleDetailed(project, { dev, entry })
-      // The script that is not lowered: the watchOS shell loads it, and the Wear OS shell with QuickJS.
-      const unlowered = tools.buildDeviceBundleDetailed(project, { dev, entry, form: 'stage1' })
       runs.push({
         id: `${app.name}.${bundle}`,
         dev,
         scenario,
         config,
         bundle: built.code,
-        watchos: { bundle: unlowered.code },
-        ...(stage1 ? { wearos: { bundle: unlowered.code } } : {}),
       })
       // The recording form of the development bundle (wear dev --record):
       // the driver plays the shell, and the transcript ends with the
       // recording, which a replay in Node runs again (replay.js).
       if (dev) {
         const form = tools.recordingForm(built, project)
-        const unloweredForm = tools.recordingForm(unlowered, project)
-        const unloweredRun = {
-          bundle: unloweredForm.code,
-          replay: unloweredForm.files['app.js'],
-        }
         runs.push({
           id: `${app.name}.record`,
           dev,
@@ -151,8 +139,6 @@ function prepareRuns(tools, work, options = {}) {
           config,
           bundle: form.code,
           replay: form.files['app.js'],
-          watchos: unloweredRun,
-          ...(stage1 ? { wearos: unloweredRun } : {}),
         })
       }
     }
@@ -174,7 +160,6 @@ function prepareRuns(tools, work, options = {}) {
       watchos: tools.makeBootstrapJs('watchos'),
       wearos: tools.makeBootstrapJs('wearos'),
     },
-    wearosForm: stage1 ? 'stage1' : 'es5',
     runs,
   }
 }
@@ -196,8 +181,7 @@ function runFiles(prepared, platform) {
       ['config.js', run.config],
       ['scenario.js', run.scenario],
     )
-    const own = run[platform] !== undefined ? run[platform] : run
-    out.push({ id: run.id, setup, app: [['bundle.js', own.bundle]] })
+    out.push({ id: run.id, setup, app: [['bundle.js', run.bundle]] })
   }
   // The Date a recording installs, against what the engine's Date does.
   out.push({
@@ -254,13 +238,8 @@ const PLATFORMS = ['watchos', 'wearos']
  * for the bootstraps of all platforms unless a file for `platform` exists
  * (the app then behaves differently on each).
  */
-const expectedFile = (id, engine, platform, form = 'es5') => {
+const expectedFile = (id, engine, platform) => {
   if (id === 'facts') return path.join(HERE, 'expected', `facts.${engine}.json`)
-  // The script that is not lowered (`stage1`) has a transcript of its own where it differs.
-  if (form === 'stage1') {
-    const unlowered = path.join(HERE, 'expected', `${id}.${platform}.stage1.json`)
-    if (fs.existsSync(unlowered)) return unlowered
-  }
   const own = path.join(HERE, 'expected', `${id}.${platform}.json`)
   return fs.existsSync(own) ? own : path.join(HERE, 'expected', `${id}.json`)
 }
@@ -282,12 +261,7 @@ function writeRuns(dir, prepared, engine, platforms = PLATFORMS) {
       fs.writeFileSync(path.join(folder, 'order.txt'), `${order.join('\n')}\n`)
       // The harness lowers the time limit of an entry to this many milliseconds.
       if (run.limitMs) fs.writeFileSync(path.join(folder, 'limit-ms.txt'), `${run.limitMs}\n`)
-      const expected = expectedFile(
-        run.id,
-        engine,
-        platform,
-        platform === 'wearos' ? prepared.wearosForm : 'es5',
-      )
+      const expected = expectedFile(run.id, engine, platform)
       if (fs.existsSync(expected)) fs.copyFileSync(expected, path.join(folder, 'expected.json'))
     }
   }
@@ -322,8 +296,7 @@ const HEAP_ANSWERS = {
 /**
  * The run of one app's release bundle that reads the engine's heap over many
  * renders: the bootstrap, the answers and quickjs/heap.js in the driver's
- * place, then the script that a shell with QuickJS loads, which is not
- * lowered. `extra` is the text of a script evaluated after it.
+ * place, then the script. `extra` is the text of a script evaluated after it.
  */
 function writeHeapRun(folder, prepared, app, platform, extra = '') {
   const run = prepared.runs.find(entry => entry.id === `${app}.release`)
@@ -334,7 +307,7 @@ function writeHeapRun(folder, prepared, app, platform, extra = '') {
     `globalThis.__heapAnswers = ${JSON.stringify(HEAP_ANSWERS[app])}\n`,
   )
   fs.copyFileSync(path.join(HERE, 'quickjs', 'heap.js'), path.join(folder, 'heap.js'))
-  fs.writeFileSync(path.join(folder, 'bundle.js'), run.watchos.bundle)
+  fs.writeFileSync(path.join(folder, 'bundle.js'), run.bundle)
   fs.writeFileSync(path.join(folder, 'extra.js'), extra)
   fs.writeFileSync(
     path.join(folder, 'order.txt'),
@@ -343,8 +316,7 @@ function writeHeapRun(folder, prepared, app, platform, extra = '') {
 }
 
 /**
- * Writes the memory run, QuickJS only (Rhino has no heap of its own to fill),
- * into `folder`: the watchOS bootstrap, the scenario of `quickjs/memory.js`
+ * Writes the memory run into `folder`: the watchOS bootstrap, the scenario of `quickjs/memory.js`
  * and the allocation loop, with `order.txt` and `expected.json`. The engine
  * runs it with its 64 MB memory limit.
  */

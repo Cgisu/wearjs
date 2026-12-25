@@ -70,7 +70,7 @@ function record(appName: string, platform: Platform): Recorded {
   const bootstrap = makeBootstrapJs(platform)
   const result = runInNode({
     id: `${key}.record`,
-    engine: platform === 'watchos' ? 'quickjs' : 'rhino',
+    engine: 'quickjs',
     setup: [
       ['bootstrap.js', bootstrap],
       ['transport.js', devTransportScript],
@@ -96,7 +96,6 @@ function record(appName: string, platform: Platform): Recorded {
         records: records as RecordLine[],
         bootstrap,
         app: form.files['app.js'],
-        stage1: form.files['app.stage1.js'],
       } satisfies Recording
     })
   const out = { segments, transcript, project }

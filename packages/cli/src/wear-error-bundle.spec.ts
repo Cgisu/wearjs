@@ -2,17 +2,11 @@ import { buildSync } from 'esbuild'
 import * as path from 'path'
 import * as vm from 'vm'
 import { WEAR_VERSIONS } from '@wearjs/core'
-import { lowerToEs5 } from './commands/sync'
-import { WEAR_LOWERING_HELPERS } from './lowering'
 
 /**
- * `wear sync` lowers the bundle to ES5, where a subclass of `Error` gets a
- * plain `Error` back from its super call unless the class transform of the
- * lowering (lowering.ts) wraps the parent; `WearError` also sets its own
- * prototype, for a bundle made without that transform. This bundles a small module the way
- * the device bundle is made (esbuild, then the same ES5 lowering), runs it in
- * a context without `Proxy` as on Rhino, and checks that the errors of the
- * runtime and of a plugin keep their class and their code there.
+ * Bundles a small module the way the device bundle is made and checks that
+ * the errors of the runtime and of a plugin keep their class and their code
+ * there.
  */
 const root = path.resolve(__dirname, '../../..')
 
@@ -70,7 +64,6 @@ try {
   record('devOnly', error, UnimplementedError)
 }
 globalThis.__results = results
-globalThis.__proxy = typeof Proxy
 `
 
 const bundle = (): string =>
@@ -80,8 +73,6 @@ const bundle = (): string =>
     format: 'iife',
     write: false,
     target: 'es2017',
-    // As in the device bundle: the helpers of the class transform.
-    banner: { js: WEAR_LOWERING_HELPERS },
     define: { __WEAR_DEV__: 'false' },
     alias: {
       '@wearjs/core/devtools': path.join(root, 'packages/core/src/devtools/index.ts'),
@@ -107,33 +98,26 @@ interface Result {
   errorName?: string
 }
 
-describe('WearError after the ES5 lowering of wear sync', () => {
+describe('WearError in the device bundle', () => {
   let results: Result[]
-  let proxy: string
 
   beforeAll(async () => {
-    const lowered = lowerToEs5(bundle()).outputText
-    expect(lowered).not.toMatch(/\bclass\s+[A-Za-z]/)
     const context: Record<string, unknown> = {
       console: { log: () => undefined, warn: () => undefined, error: () => undefined },
       setTimeout,
       clearTimeout,
-      // Rhino (Wear OS) has no ES2015 Proxy.
-      Proxy: undefined,
       WEAR_PLATFORM: 'wearos',
     }
     context.globalThis = context
-    vm.runInNewContext(lowered, context)
+    vm.runInNewContext(bundle(), context)
     // The native rejection settles on a later turn.
     await new Promise(resolve => setTimeout(resolve, 0))
     results = context.__results as Result[]
-    proxy = context.__proxy as string
   })
 
   const byName = (name: string): Result | undefined => results.find(entry => entry.name === name)
 
-  it('runs where Proxy is missing', () => {
-    expect(proxy).toBe('undefined')
+  it('registers a plugin', () => {
     expect(byName('plugin')).toEqual({ name: 'plugin', value: 'function' })
   })
 

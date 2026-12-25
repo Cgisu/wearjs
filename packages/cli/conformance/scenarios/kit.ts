@@ -5,8 +5,7 @@
  * from the developer-tools hook, the screen as text, answers given one per
  * call, a held call answered after time has passed, data kept across a
  * relaunch, and open requests while the app runs and at a relaunch, before
- * and after the first render. The file goes through the stages of a device bundle, so its
- * `async` steps reach every engine lowered to ES5.
+ * and after the first render. The file goes through the stages of a device bundle.
  */
 
 interface Node {

@@ -136,7 +136,7 @@ describe('the generated Wear OS shell', () => {
     expect(makeBootstrapJs('wearos')).not.toContain('devchannel')
   })
 
-  it('embeds the shared ES5 transport script', () => {
+  it('embeds the shared transport script', () => {
     expect(file(DEBUG_CHANNEL)).toContain(devTransportScript)
     expect(devTransportScript).not.toMatch(/[$\\]|"""/)
     expect(devTransportScript).not.toMatch(/=>|\b(const|let|class|async)\b|`/)

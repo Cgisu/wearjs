@@ -1,8 +1,8 @@
 /**
- * Language behaviour after the stages of a device bundle (esbuild to ES2017,
- * then the lowering to ES5): each entry of the result is computed with syntax
- * the engines only see in its lowered form. Every engine must agree with
- * Node on every value. The results land in `globalThis.__semantics` once the
+ * Language behaviour after the stages of a device bundle (esbuild to
+ * ES2017): each entry of the result is computed with syntax that esbuild
+ * rewrites or the engine parses. The engine must agree with Node on every
+ * value. The results land in `globalThis.__semantics` once the
  * promise jobs of the evaluation have run.
  */
 

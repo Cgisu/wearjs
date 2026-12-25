@@ -1,5 +1,5 @@
 // The recorder of a development script. The dev server puts it, after
-// trace.js, in front of the app's lowered text when it records a device
+// trace.js, in front of the app's script when it records a device
 // session (the recording form of a build); it runs after the shell's
 // bootstrap.js and the transport script and before any app code. Without
 // the developer-tools transport it does nothing.
@@ -363,14 +363,10 @@
   }
 
   var platform = String(global.WEAR_PLATFORM)
-  // The stage 1 form of the script (no ES5 lowering) is what the QuickJS shell
-  // of Wear OS loads; the lowered form goes to watchOS, which runs QuickJS,
-  // and to a Rhino shell, which the platform tells apart.
-  var stage1Form = global.__wearRecordForm === 'stage1'
   var header = {
     format: 1,
     platform: platform,
-    engine: stage1Form || platform === 'watchos' ? 'quickjs' : 'rhino',
+    engine: 'quickjs',
     bundleId: typeof global.__WEAR_BUNDLE_ID__ === 'string' ? global.__WEAR_BUNDLE_ID__ : null,
     startedAt: realNow(),
     zone: zone,
@@ -381,7 +377,9 @@
   var offered = global.__WEAR_OPEN__
   if (typeof offered === 'string') header.open = offered
   else if (offered !== undefined && offered !== null) header.open = JSON.stringify(offered)
-  if (stage1Form) header.form = 'stage1'
+  // The script is the bundler's output; a header without the field is of an
+  // earlier version, whose app.js could be lowered to ES5.
+  header.form = 'stage1'
   queue(header)
   post(true)
 

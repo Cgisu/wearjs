@@ -4,14 +4,9 @@ import type * as vm from 'vm'
 import { BUNDLE_ID_LINES, buildDeviceBundleDetailed } from '../commands/sync'
 import { addedPlatforms } from '../commands/add'
 import { CONFIG_FILE, loadConfig } from '../config'
-import {
-  bundleFormOf,
-  formatEngineFinding,
-  PLATFORM_ENGINES,
-  type EngineName,
-} from '../engine-facts'
+import { formatEngineFinding, PLATFORM_ENGINES, type EngineName } from '../engine-facts'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
-import { composeBuildMaps, inlineSourceMapComment } from '../source-map'
+import { inlineSourceMapComment, offsetMap } from '../source-map'
 import { configScript, testRunConfig } from './config'
 import type { TestEngine } from './engines'
 import { NodeRun, type RunFile, type RunOutcome } from './node-harness'
@@ -86,26 +81,18 @@ const bundles = new Map<string, RunFile>()
  * to the process stops in the app's own files. A finding of the engine
  * check that the engine refuses the script stops the run.
  */
-export function appBundle(
-  projectDir: string,
-  kind: BundleKind,
-  engine: EngineName,
-  platform: TestPlatform,
-): RunFile {
-  // The form the platform's shell loads.
-  const form = bundleFormOf(platform)
-  const key = `${projectDir}\0${kind}\0${engine}\0${form}`
+export function appBundle(projectDir: string, kind: BundleKind, engine: EngineName): RunFile {
+  const key = `${projectDir}\0${kind}\0${engine}`
   const cached = bundles.get(key)
   if (cached !== undefined) return cached
   const build = buildDeviceBundleDetailed(projectDir, {
     dev: kind === 'dev',
-    form,
     engines: [engine],
   })
   refuseUnparsable(build.engine ?? [], 'the app')
   let code = build.code
   if (build.maps) {
-    const map = composeBuildMaps(build.maps, { lineOffset: BUNDLE_ID_LINES })
+    const map = offsetMap(build.maps.bundle, BUNDLE_ID_LINES)
     if (map) code += `\n${inlineSourceMapComment(map)}\n`
   }
   // The path esbuild's map is relative to, so its sources are the project's files.
@@ -267,9 +254,7 @@ export function runScenario(
           )
         }
         if (plan.timeZone !== undefined) process.env.TZ = plan.timeZone
-        app = plan.skipped
-          ? []
-          : [appBundle(projectDir, options.bundle ?? plan.bundle, engine, platform)]
+        app = plan.skipped ? [] : [appBundle(projectDir, options.bundle ?? plan.bundle, engine)]
         return app
       },
     })

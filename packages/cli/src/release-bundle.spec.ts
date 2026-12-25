@@ -161,22 +161,13 @@ const DEV_OPEN = /function (listenDevOpen|takeDevOpen)\b/
 
 describe('a release bundle', () => {
   let bundle: string
-  /** The release bundle of each form: the script QuickJS loads, and the one lowered for Rhino. */
-  const forms: Partial<Record<'stage1' | 'es5', string>> = {}
-  const releaseBundle = (form: 'stage1' | 'es5'): string =>
-    (forms[form] ??= buildDeviceBundle(project, { form }))
   beforeAll(() => {
     bundle = buildDeviceBundle(project)
   })
 
-  it('is the ES5 form by default', () => {
-    expect(bundle).toBe(releaseBundle('es5'))
-  })
-
-  it.each(['stage1', 'es5'] as const)('contains no developer-tools code (%s)', form => {
-    const text = releaseBundle(form)
+  it('contains no developer-tools code', () => {
     for (const marker of MARKERS) {
-      expect({ marker, found: text.includes(marker) }).toEqual({ marker, found: false })
+      expect({ marker, found: bundle.includes(marker) }).toEqual({ marker, found: false })
     }
   })
 
@@ -184,8 +175,8 @@ describe('a release bundle', () => {
     expect(bundle).not.toContain(COMMONJS_MARKER)
   })
 
-  it.each(['stage1', 'es5'] as const)('holds no development holder of open requests (%s)', form => {
-    expect(releaseBundle(form)).not.toMatch(DEV_OPEN)
+  it('holds no development holder of open requests', () => {
+    expect(bundle).not.toMatch(DEV_OPEN)
   })
 
   it('holds no text of the recorder, and no recording is made of it', () => {
@@ -197,9 +188,7 @@ describe('a release bundle', () => {
     )
   })
 
-  it('is still ES5 and runs the app', () => {
-    expect(bundle).not.toMatch(/=>/)
-    expect(bundle).not.toMatch(/\bclass\s/)
+  it('runs the app', () => {
     const { titles, context } = boot(bundle)
     expect(titles).toEqual(['Pulse'])
     expect(context.__WEAR_DEVTOOLS__).toBeUndefined()
@@ -235,14 +224,6 @@ describe('a development bundle', () => {
     }
     expect(bundle).not.toContain(COMMONJS_MARKER)
     expect(bundle).toMatch(DEV_OPEN)
-  })
-
-  it('keeps the developer-tools code in the form QuickJS loads', () => {
-    const stage1 = buildDeviceBundle(project, { dev: true, form: 'stage1' })
-    for (const marker of MARKERS) {
-      expect({ marker, found: stage1.includes(marker) }).toEqual({ marker, found: true })
-    }
-    expect(stage1).toMatch(DEV_OPEN)
   })
 
   it('holds the recorder only in the form that wear dev --record sends', () => {
@@ -346,23 +327,20 @@ describe("the plugins' development fallbacks", () => {
     )
   })
 
-  it.each(['stage1', 'es5'] as const)(
-    'are not in a release bundle (%s), nor the fallback table of Health',
-    form => {
-      const bundle = buildDeviceBundle(everyPlugin, { entry, form })
-      for (const { text } of Object.values(FALLBACKS)) {
-        expect({ text, found: bundle.includes(text) }).toEqual({ text, found: false })
-      }
-      expect(bundle).not.toContain(FALLBACK_TABLE_TEXT)
-      expect(bundle).not.toMatch(THIRD_PARTY_FALLBACK)
-      // The watch implementations are there.
-      expect(bundle).toContain('"SecureStorage"')
-      expect(bundle).toContain('"Echo"')
-    },
-  )
+  it('are not in a release bundle, nor the fallback table of Health', () => {
+    const bundle = buildDeviceBundle(everyPlugin, { entry })
+    for (const { text } of Object.values(FALLBACKS)) {
+      expect({ text, found: bundle.includes(text) }).toEqual({ text, found: false })
+    }
+    expect(bundle).not.toContain(FALLBACK_TABLE_TEXT)
+    expect(bundle).not.toMatch(THIRD_PARTY_FALLBACK)
+    // The watch implementations are there.
+    expect(bundle).toContain('"SecureStorage"')
+    expect(bundle).toContain('"Echo"')
+  })
 
   it('leave no class behind in an unminified release bundle', () => {
-    const bundle = buildDeviceBundle(everyPlugin, { entry, form: 'stage1', minify: false })
+    const bundle = buildDeviceBundle(everyPlugin, { entry, minify: false })
     for (const { fallback } of Object.values(FALLBACKS)) {
       const declared = new RegExp(`\\b(class ${fallback}\\b|${fallback} = class\\b)`)
       expect({ fallback, declared: declared.test(bundle) }).toEqual({
@@ -373,7 +351,7 @@ describe("the plugins' development fallbacks", () => {
   })
 
   it('are in a development bundle, with their text and classes', () => {
-    const bundle = buildDeviceBundle(everyPlugin, { entry, form: 'stage1', dev: true })
+    const bundle = buildDeviceBundle(everyPlugin, { entry, dev: true })
     for (const { fallback, text } of Object.values(FALLBACKS)) {
       expect({
         fallback,
@@ -399,10 +377,7 @@ describe("the plugins' development fallbacks", () => {
       return context
     }
 
-    const development = run(
-      buildDeviceBundle(everyPlugin, { entry, form: 'stage1', dev: true }),
-      {},
-    )
+    const development = run(buildDeviceBundle(everyPlugin, { entry, dev: true }), {})
     const storage = development.plugins[Object.keys(FALLBACKS).indexOf('storage')]
     await storage.set({ key: 'k', value: 'v' })
     expect(await storage.get({ key: 'k' })).toEqual({ value: 'v' })
@@ -615,8 +590,7 @@ describe("the tools' answers to plugin calls", () => {
 })
 
 /**
- * The app's fetch calls in a development bundle on a watch: the bundle, lowered
- * to ES5, runs after the shell's bootstrap.js, whose fetch goes to the shell
+ * The app's fetch calls in a development bundle on a watch: the bundle runs after the shell's bootstrap.js, whose fetch goes to the shell
  * through `__wearHost` and settles through `__wearFetchDone`. The hook lists
  * each call from the script's side, with no change to the shell.
  */
@@ -637,7 +611,6 @@ describe('fetch in a development bundle on a watch', () => {
     const entry = path.join(project, 'app/fetching.js')
     fs.writeFileSync(entry, FETCHING_APP)
     const bundle = buildDeviceBundle(project, { dev: true, entry })
-    expect(bundle).not.toMatch(/=>/)
     const requests: { id: number; url: string }[] = []
     const quiet = (): undefined => undefined
     const context: Record<string, any> = {

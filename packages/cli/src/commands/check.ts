@@ -2,18 +2,17 @@ import * as fs from 'fs'
 import * as path from 'path'
 import type { Message } from 'esbuild'
 import { CONFIG_FILE } from '../config'
-import type { BundleForm, EngineFinding, EngineName } from '../engine-facts'
+import type { EngineFinding, EngineName } from '../engine-facts'
 import { lockIsStale, LOCK_FILE } from '../plugins/lock'
-import { buildDeviceBundleDetailed, projectBundlePlan, projectEngineCheck } from './sync'
+import { buildDeviceBundleDetailed, projectEngineCheck } from './sync'
 import type { DeviceBundleBuild } from './sync'
 
 /**
  * `wear sync --check`: build the bundle `wear sync` would write, through the
  * same stages, and report what the bundler found, what the engines of the
- * added platforms lack, the classes the lowering cannot keep, and a
- * `wear-plugins.lock.json` that `wear sync` would change, instead of
- * writing it. Nothing in the project changes
- * and no platform has to exist.
+ * added platforms lack, and a `wear-plugins.lock.json` that `wear sync` would
+ * change, instead of writing it. Nothing in the project changes and no
+ * platform has to exist.
  */
 
 /** One message of the check, at the place in the developer's source it is about. */
@@ -83,7 +82,6 @@ export type BundleBuilder = (
   projectDir: string,
   options: {
     dev?: boolean
-    form?: BundleForm
     engines?: readonly EngineName[]
     labels?: Partial<Record<EngineName, string>>
   },
@@ -128,7 +126,6 @@ export function checkBundle(
   try {
     const result = build(projectDir, {
       dev: options.dev,
-      form: projectBundlePlan(projectDir).checkForm,
       ...projectEngineCheck(projectDir),
     })
     const engine = result.engine ?? []

@@ -2,7 +2,7 @@
   { "console": "warn: dates: as the engine" },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":null,\"startedAt\":1767225600000,\"zone\":0,\"seed\":-1601705229,\"restore\":null}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":null,\"startedAt\":1767225600000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767225600000,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"console\",\"warn\",\"e8dfefc9\"]]}"
     ]
   }

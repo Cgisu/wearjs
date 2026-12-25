@@ -163,7 +163,7 @@
   },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":50271532,\"restore\":null}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":50271532,\"restore\":null,\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"b7ff8e3b\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.2\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.takeOpen.2\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
@@ -198,7 +198,7 @@
   },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":266108690,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600,\"dimmed\":true}}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":266108690,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600,\"dimmed\":true},\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767323046600,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"seedLevels\",\"Ui.seedLevels.1\",\"b5100411\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"cf7c9c4a\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.3\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.seedLevels.1\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
@@ -228,7 +228,7 @@
   },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":-99180962,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600},\"open\":\"{\\\"v\\\":1,\\\"source\\\":\\\"test\\\",\\\"route\\\":\\\"detail\\\",\\\"params\\\":{\\\"id\\\":\\\"one\\\"}}\"}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":-99180962,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600},\"open\":\"{\\\"v\\\":1,\\\"source\\\":\\\"test\\\",\\\"route\\\":\\\"detail\\\",\\\"params\\\":{\\\"id\\\":\\\"one\\\"}}\",\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767323046600,0,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"seedLevels\",\"Ui.seedLevels.1\",\"458721d5\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"6eb0100c\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.3\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.seedLevels.1\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
@@ -244,7 +244,7 @@
   },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":-1292661866,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600}}",
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":-1292661866,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600},\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767323046600,0,0,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"seedLevels\",\"Ui.seedLevels.1\",\"b5100411\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"cf7c9c4a\"],[\"bridge\",\"Ui\",\"takeOpen\",\"Ui.takeOpen.3\",\"5465b825\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.seedLevels.1\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",

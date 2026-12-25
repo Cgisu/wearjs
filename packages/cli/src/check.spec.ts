@@ -131,9 +131,9 @@ describe('checkBundle', () => {
     const seen: unknown[] = []
     checkBundle(dir, { dev: true }, (_, options) => {
       seen.push(options)
-      return { form: 'es5', code: '' }
+      return { code: '' }
     })
-    expect(seen).toEqual([{ dev: true, form: 'es5', engines: [], labels: {} }])
+    expect(seen).toEqual([{ dev: true, engines: [], labels: {} }])
   })
 
   it('reports what the engines of the added platforms lack', () => {
