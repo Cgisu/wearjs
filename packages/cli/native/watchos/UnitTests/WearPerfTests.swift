@@ -82,4 +82,37 @@ final class WearPerfTests: XCTestCase {
     WearPerf.phase("background")
     XCTAssertEqual(phases, ["inactive", "background"])
   }
+
+  /// With signposts turned off, the system gives every interval the same id.
+  func testOverlappingIntervalsKeepTheirOwnNumbersWithSignpostsOff() {
+    let signposter = WearPerf.signposter
+    WearPerf.signposter = .disabled
+    defer { WearPerf.signposter = signposter }
+    var open: [UInt64: String] = [:]
+    var pairs: [String] = []
+    WearPerf.observer = { interval, event, id in
+      if event == .begin {
+        XCTAssertNil(open[id], "\(interval.rawValue) began with the number of an open interval")
+        open[id] = interval.rawValue
+      } else {
+        pairs.append("\(open.removeValue(forKey: id) ?? "none") \(interval.rawValue)")
+      }
+    }
+    WearPerf.launch()
+    WearPerf.engineReady()
+    WearPerf.renderApplied()
+    WearPerf.bundleLoaded()
+    WearPerf.actionSent()
+    let applying = WearPerf.begin(.renderApply)
+    WearPerf.renderApplied()
+    WearPerf.end(applying)
+    XCTAssertEqual(
+      pairs,
+      [
+        "start.engine start.engine", "start.cold start.cold", "start.bundle start.bundle",
+        "start.firstRender start.firstRender", "action.roundTrip action.roundTrip",
+        "render.apply render.apply",
+      ])
+    XCTAssertTrue(open.isEmpty)
+  }
 }

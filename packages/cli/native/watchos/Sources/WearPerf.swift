@@ -30,7 +30,8 @@ enum WearPerfEvent {
 /// An open interval; ended with `WearPerf.end`.
 struct WearPerfSpan {
   let interval: WearPerfInterval
-  fileprivate let id: OSSignpostID
+  /// Pairs the begin with the end for the observer.
+  fileprivate let number: UInt64
   fileprivate let state: OSSignpostIntervalState
 }
 
@@ -43,7 +44,9 @@ struct WearPerfSpan {
 /// An observer sees the same begins and ends. The measure build installs one
 /// (WearMeasure.swift); nothing else does.
 enum WearPerf {
-  private static let signposter = OSSignposter(subsystem: "wearjs.shell", category: "perf")
+  /// A test replaces it with `.disabled`, which is what a device gives when
+  /// its signposts are turned off.
+  static var signposter = OSSignposter(subsystem: "wearjs.shell", category: "perf")
 
   /// The longest an action waits for the render that answers it.
   static let actionWindow: TimeInterval = 0.5
@@ -57,6 +60,9 @@ enum WearPerf {
   static var phaseObserver: ((String) -> Void)?
 
   private static let lock = NSLock()
+  /// The number of the last interval that began. The signpost ids cannot pair
+  /// the marks for an observer: every id is null when signposts are turned off.
+  private static var lastNumber: UInt64 = 0
   private static var launched = false
   /// The first render was applied before the app bundle finished evaluating.
   private static var renderedBeforeBundle = false
@@ -182,18 +188,19 @@ enum WearPerf {
     case .renderApply: state = signposter.beginInterval("render.apply", id: id)
     case .actionRoundTrip: state = signposter.beginInterval("action.roundTrip", id: id)
     }
-    observer?(interval, .begin, id.rawValue)
-    return WearPerfSpan(interval: interval, id: id, state: state)
+    lastNumber += 1
+    observer?(interval, .begin, lastNumber)
+    return WearPerfSpan(interval: interval, number: lastNumber, state: state)
   }
 
   private static func endLocked(_ span: WearPerfSpan) {
     closeLocked(span)
-    observer?(span.interval, .end, span.id.rawValue)
+    observer?(span.interval, .end, span.number)
   }
 
   private static func abandonLocked(_ span: WearPerfSpan) {
     closeLocked(span)
-    observer?(span.interval, .abandon, span.id.rawValue)
+    observer?(span.interval, .abandon, span.number)
   }
 
   private static func closeLocked(_ span: WearPerfSpan) {
