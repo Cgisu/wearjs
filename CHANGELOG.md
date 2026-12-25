@@ -65,6 +65,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The guide says [what the version numbers cover](docs/guide/getting-started.md#what-the-version-numbers-cover)
   from 1.0: what a patch, a minor and a major release may change, and how the
   bridge, render-payload and developer-tools versions relate to them.
+- On Wear OS, the notification of a running workout is a Live Update on Wear OS
+  7 and later, and an Ongoing Activity on earlier versions or when the app may
+  not post promoted notifications. It has an icon of its own, opens the app on
+  a tap, and shows the active time, which stands still while the workout is
+  paused. A project with `capabilities.health` declares `POST_NOTIFICATIONS`
+  and `POST_PROMOTED_NOTIFICATIONS` and uses `androidx.wear:wear-ongoing` 1.1.0
+  and `androidx.core` 1.19.1. When the app starts again and finds its workout,
+  the plugin starts the workout's service again.
 
 ### Changed
 

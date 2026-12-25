@@ -51,7 +51,7 @@ export const BUILTIN_DESCRIPTORS = {
         {
           key: 'health',
           description:
-            'Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required in a project with watchOS). On Wear OS it adds the Health Services dependency, a foreground service for workouts and the permissions for the target API.',
+            'Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required in a project with watchOS). On Wear OS it adds the Health Services dependency, a foreground service for workouts, whose notification is a Live Update or an ongoing activity, and the permissions for the target API.',
         },
       ],
       config: [

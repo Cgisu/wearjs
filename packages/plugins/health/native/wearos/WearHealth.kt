@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.health.services.client.ExerciseUpdateCallback
@@ -33,6 +34,8 @@ import androidx.health.services.client.data.ExerciseTrackedStatus
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
 import androidx.health.services.client.data.PassiveListenerConfig
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 import java.nio.file.Files
@@ -42,6 +45,7 @@ import java.time.ZoneId
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import org.json.JSONObject
+import wearjs.app.R
 
 /**
  * The native source of the Health plugin, on Health Services:
@@ -56,7 +60,7 @@ class WearHealthSource(
   private val emit: (event: String, dataJson: String) -> Unit,
   /** Asks the user for runtime permissions; the callback gets the outcome per permission. */
   private val askPermissions: (Array<String>, () -> Unit) -> Boolean,
-  private val log: (String) -> Unit,
+  internal val log: (String) -> Unit,
 ) {
   private val main = Handler(Looper.getMainLooper())
   private val executor: Executor = ContextCompat.getMainExecutor(context)
@@ -596,7 +600,7 @@ class WearHealthSource(
       stopMeasuring()
       read?.finish(WearResult.json(HealthJson.noReading()))
       try {
-        ContextCompat.startForegroundService(context, Intent(context, WearWorkoutService::class.java))
+        WearWorkoutService.start(context)
       } catch (e: Exception) {
         failStart("the workout service could not start: ${e.message}")
       }
@@ -809,6 +813,18 @@ class WearHealthSource(
     else -> null
   }
 
+  /** Hands the workout's active time to its notification, which counts on from it. */
+  private fun showTime(update: ExerciseUpdate, paused: Boolean) {
+    val checkpoint = update.activeDurationCheckpoint
+    WearWorkoutService.showTime { shown ->
+      if (checkpoint == null) {
+        shown.turned(paused, System.currentTimeMillis())
+      } else {
+        WorkoutClock(checkpoint.activeDuration.toMillis(), checkpoint.time.toEpochMilli(), paused)
+      }
+    }
+  }
+
   private val updateCallback = object : ExerciseUpdateCallback {
     override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
       val exerciseState = update.exerciseStateInfo.state
@@ -818,6 +834,7 @@ class WearHealthSource(
         return
       }
       settledPaused(exerciseState)?.let { report(it) }
+      settledPaused(exerciseState)?.let { showTime(update, it) }
       val metrics = update.latestMetrics
       val boot = bootInstant()
       for (point in metrics.getData(DataType.HEART_RATE_BPM)) {
@@ -863,13 +880,22 @@ class WearHealthSource(
    * is still running under its service: pick it up again. The update callback
    * is called at once with the current update, which tells whether the
    * exercise is paused; the app is told then (report). The script of the new
-   * process asks for its metrics again.
+   * process asks for its metrics again. The service ended with its process, so
+   * a new process starts it again: the workout keeps its notification and runs
+   * on with the screen off.
    */
   private fun recoverOwnedExercise() {
     val exercise = client.exerciseClient
     exercise.getCurrentExerciseInfoAsync().whenDone(executor, { info ->
       if (info.exerciseTrackedStatus == ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) {
         if (state.recovered(activityOf(info.exerciseType))) {
+          if (!WearWorkoutService.running && HealthPermissionSet.mayRunHealthService(held(), deviceSdk, targetSdk)) {
+            try {
+              WearWorkoutService.start(context)
+            } catch (e: Exception) {
+              log("the service of the recovered workout could not start: ${e.message}")
+            }
+          }
           exercise.setUpdateCallback(updateCallback)
           workoutMetrics = HealthMetric.values().toList()
         }
@@ -917,38 +943,28 @@ private fun <T> ListenableFuture<T>.whenDone(
 
 /**
  * The foreground service that owns a workout. Health Services needs a service
- * of the health type for an exercise to keep running with the screen off, and
- * a foreground service needs a notification. There is no ongoing-activity
- * entry on the watch face; that belongs to the sessions plugin.
+ * of the health type for an exercise to keep running with the screen off. Its
+ * notification leads back to the app and shows the active time: a Live Update
+ * on Wear OS 7 and higher and an ongoing activity below that
+ * (developer.android.com/training/wearables/notifications/ongoing-activity),
+ * as the Wear OS app quality guidelines require for a workout (WO-V4). The
+ * system counts the time; the notification is posted again when the workout is
+ * paused or resumed, or when the time shown is off. A session of the sessions
+ * plugin that runs at the same time has a service and a notification of its own.
  */
 class WearWorkoutService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val manager = getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL, "Workout", NotificationManager.IMPORTANCE_LOW),
-    )
-    val label = applicationInfo.loadLabel(packageManager).toString()
-    val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
-      PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
-    }
-    val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(android.R.drawable.ic_menu_info_details)
-      .setContentTitle(label)
-      .setContentText("Workout in progress")
-      .setOngoing(true)
-      .setCategory(NotificationCompat.CATEGORY_WORKOUT)
-      .setContentIntent(open)
-      .build()
+    current = this
     val type = if (Build.VERSION.SDK_INT >= 34) {
       ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
     } else {
       ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
     }
     try {
-      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
     } catch (e: Exception) {
       stopSelf()
       return START_NOT_STICKY
@@ -957,11 +973,105 @@ class WearWorkoutService : Service() {
     return START_NOT_STICKY
   }
 
+  override fun onDestroy() {
+    if (current === this) current = null
+    super.onDestroy()
+  }
+
+  private fun notification(): Notification {
+    val time = clock ?: WorkoutClock(0, System.currentTimeMillis(), false)
+    // Creating a channel that exists changes nothing.
+    getSystemService(NotificationManager::class.java).createNotificationChannel(
+      NotificationChannel(CHANNEL, "Workout", NotificationManager.IMPORTANCE_LOW),
+    )
+    val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+      PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+    }
+    val builder = NotificationCompat.Builder(this, CHANNEL)
+      .setSmallIcon(R.drawable.wearjs_workout)
+      .setContentTitle(applicationInfo.loadLabel(packageManager).toString())
+      .setContentText(WorkoutNotification.text(time.paused))
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+      .setContentIntent(open)
+    val promoted = Build.VERSION.SDK_INT >= WorkoutNotification.LIVE_UPDATE_SDK &&
+      NotificationManagerCompat.from(this).canPostPromotedNotifications()
+    if (WorkoutNotification.usesLiveUpdate(Build.VERSION.SDK_INT, promoted)) {
+      applyLiveUpdate(builder, WorkoutNotification.liveUpdate(time))
+    } else {
+      applyOngoingActivity(builder, time, open)
+    }
+    return builder.build()
+  }
+
+  /** Wear OS 7 and higher (developer.android.com/training/wearables/notifications/live-updates). */
+  private fun applyLiveUpdate(builder: NotificationCompat.Builder, plan: WorkoutLiveUpdatePlan) {
+    builder
+      .setContentText(plan.text)
+      .setRequestPromotedOngoing(true)
+      .setShowWhen(plan.whenMs != null)
+      .setUsesChronometer(plan.usesChronometer)
+    plan.whenMs?.let { builder.setWhen(it) }
+    plan.shortCriticalText?.let { builder.setShortCriticalText(it) }
+  }
+
+  /** Wear OS 6 and lower, or promotion not allowed: the ongoing activity on the watch face and in Recents. */
+  private fun applyOngoingActivity(builder: NotificationCompat.Builder, time: WorkoutClock, open: PendingIntent?) {
+    try {
+      val epoch = System.currentTimeMillis()
+      val elapsed = SystemClock.elapsedRealtime()
+      val zero = time.zeroElapsed(epoch, elapsed)
+      val paused = time.pausedElapsed(epoch, elapsed)
+      val status = Status.Builder()
+        .addTemplate("#state# #time#")
+        .addPart("state", Status.TextPart(if (time.paused) "Paused" else "Workout"))
+        .addPart("time", if (paused == null) Status.StopwatchPart(zero) else Status.StopwatchPart(zero, paused))
+        .build()
+      val ongoing = OngoingActivity.Builder(applicationContext, NOTIFICATION_ID, builder)
+        .setStaticIcon(R.drawable.wearjs_workout)
+        .setStatus(status)
+      if (open != null) ongoing.setTouchIntent(open)
+      ongoing.build().apply(applicationContext)
+    } catch (e: Exception) {
+      WearHealthSource.current?.log?.invoke("the ongoing activity of the workout was not set: ${e.message}")
+    }
+  }
+
+  /** Posts the notification again under the service's id, with the time as it is now. */
+  private fun post() {
+    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+  }
+
   companion object {
     private const val CHANNEL = "wear_workout"
     private const val NOTIFICATION_ID = 7101
 
+    // On the main thread only. Both outlast the activity, whose source is made again with it.
+    private var current: WearWorkoutService? = null
+    /** The workout's active time as the notification shows it; null while no workout has the service. */
+    private var clock: WorkoutClock? = null
+
+    /** Whether the service of a workout runs in this process. */
+    val running: Boolean get() = current != null
+
+    /** Starts the service; the time counts from now until an update tells the workout's own. */
+    fun start(context: Context) {
+      clock = WorkoutClock(0, System.currentTimeMillis(), false)
+      ContextCompat.startForegroundService(context, Intent(context, WearWorkoutService::class.java))
+    }
+
+    /** Shows the time `next` makes of the one shown, when it differs; nothing after the workout ended. */
+    fun showTime(next: (WorkoutClock) -> WorkoutClock) {
+      val shown = clock ?: return
+      val time = next(shown)
+      if (!time.differsFrom(shown)) return
+      clock = time
+      current?.post()
+    }
+
     fun stop(context: Context) {
+      clock = null
       context.stopService(Intent(context, WearWorkoutService::class.java))
     }
   }

@@ -309,6 +309,94 @@ class WorkoutState(private val log: (String) -> Unit = {}) {
 }
 
 /**
+ * The active time of a workout as its notification shows it: `activeMs` at the
+ * epoch time `atMs`, counting on from there while the workout runs. Health
+ * Services gives both in ExerciseUpdate.activeDurationCheckpoint
+ * (developer.android.com/health-and-fitness/health-services/active-data).
+ */
+data class WorkoutClock(val activeMs: Long, val atMs: Long, val paused: Boolean) {
+
+  /** The epoch time at which a stopwatch of the active time reads zero. */
+  val zeroMs: Long get() = atMs - activeMs
+
+  /** The same zero on the elapsedRealtime clock, which the ongoing activity counts on. */
+  fun zeroElapsed(nowEpoch: Long, nowElapsed: Long): Long = nowElapsed - (nowEpoch - zeroMs)
+
+  /** The elapsedRealtime value at which that stopwatch stands still; null while the workout runs. */
+  fun pausedElapsed(nowEpoch: Long, nowElapsed: Long): Long? =
+    if (paused) zeroElapsed(nowEpoch, nowElapsed) + activeMs else null
+
+  /** This clock paused or running from `nowMs`, for an update that carries no checkpoint. */
+  fun turned(paused: Boolean, nowMs: Long): WorkoutClock = when {
+    paused == this.paused -> this
+    paused -> WorkoutClock(maxOf(0L, nowMs - zeroMs), nowMs, true)
+    else -> WorkoutClock(activeMs, nowMs, false)
+  }
+
+  /**
+   * Whether the notification that shows `shown` has to be posted again: the
+   * workout was paused or resumed, or the time is off by a second or more.
+   * The system counts the time in between.
+   */
+  fun differsFrom(shown: WorkoutClock): Boolean {
+    if (paused != shown.paused) return true
+    val shift = if (paused) activeMs - shown.activeMs else zeroMs - shown.zeroMs
+    return Math.abs(shift) >= 1000L
+  }
+}
+
+/**
+ * What a workout's Live Update carries, as plain values the JVM tests can
+ * read; WearWorkoutService applies them to the builder.
+ */
+data class WorkoutLiveUpdatePlan(
+  val text: String,
+  /** The notification counts the time with the chronometer, without updates from the app. */
+  val usesChronometer: Boolean,
+  /** `when` in epoch milliseconds: where the active time reads zero; null for no time. */
+  val whenMs: Long?,
+  /** The text of the status chip; null leaves the chip to the chronometer. */
+  val shortCriticalText: String?,
+)
+
+object WorkoutNotification {
+  /** Wear OS 7 is Android 17, API level 37 (developer.android.com/training/wearables/versions/7/changes). */
+  const val LIVE_UPDATE_SDK = 37
+
+  /**
+   * True when the notification is a Live Update: API 37 or higher and the app
+   * may post promoted notifications. False means the Ongoing Activity. The
+   * sessions plugin decides the same way; each plugin installs alone, so each
+   * has the rule.
+   */
+  fun usesLiveUpdate(sdkInt: Int, canPostPromoted: Boolean): Boolean =
+    sdkInt >= LIVE_UPDATE_SDK && canPostPromoted
+
+  fun text(paused: Boolean): String = if (paused) "Workout paused" else "Workout in progress"
+
+  /**
+   * The Live Update of a workout. A chronometer cannot stand still, so a paused
+   * workout shows its time as text, in the notification and in the chip.
+   */
+  fun liveUpdate(clock: WorkoutClock): WorkoutLiveUpdatePlan =
+    if (clock.paused) {
+      val time = duration(clock.activeMs)
+      WorkoutLiveUpdatePlan("${text(true)} \u00b7 $time", usesChronometer = false, whenMs = null, shortCriticalText = time)
+    } else {
+      WorkoutLiveUpdatePlan(text(false), usesChronometer = true, whenMs = clock.zeroMs, shortCriticalText = null)
+    }
+
+  /** `12:05`, or `1:02:05` from an hour on. */
+  fun duration(ms: Long): String {
+    val seconds = maxOf(0L, ms) / 1000
+    val two = { value: Long -> value.toString().padStart(2, '0') }
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    return if (hours > 0) "$hours:${two(minutes)}:${two(seconds % 60)}" else "$minutes:${two(seconds % 60)}"
+  }
+}
+
+/**
  * The last value the platform delivered for each daily metric, with the day
  * it belongs to. A data point is placed by the local day of its own end time,
  * so a value for an earlier day is never reported for today, and when the day

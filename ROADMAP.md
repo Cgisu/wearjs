@@ -364,7 +364,8 @@ keeps alive. In this order:
    (self care, mindfulness, physical therapy) must fit the app's purpose
    and limits it to 10 minutes or an hour, and a foreground service on Wear OS, where the system shows the elapsed
    time or the countdown without the script: a Live Update on Wear OS 7 and
-   higher, an Ongoing Activity below that. Workouts stay in the health plugin.
+   higher, an Ongoing Activity below that. Workouts stay in the health plugin,
+   which shows them the same way.
    The Wear OS side has run on an emulator: the foreground service with its
    Ongoing Activity, the end of a countdown and `end`; on a Wear OS 7.1
    emulator the session's notification was promoted (`PROMOTED_ONGOING`).

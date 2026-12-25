@@ -4,7 +4,7 @@
   "capabilities": [
     {
       "key": "health",
-      "description": "Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required in a project with watchOS). On Wear OS it adds the Health Services dependency, a foreground service for workouts and the permissions for the target API."
+      "description": "Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required in a project with watchOS). On Wear OS it adds the Health Services dependency, a foreground service for workouts, whose notification is a Live Update or an ongoing activity, and the permissions for the target API."
     }
   ],
   "config": [
@@ -71,7 +71,16 @@
       { "from": "native/wearos/WearHealthModel.kt" },
       { "from": "native/wearos/WearHealth.kt" }
     ],
-    "tests": [{ "from": "native/wearos/tests/WearHealthModelTest.kt" }],
+    "tests": [
+      { "from": "native/wearos/tests/WearHealthModelTest.kt" },
+      { "from": "native/wearos/tests/WearWorkoutNotificationTest.kt" }
+    ],
+    "resources": [
+      {
+        "from": "native/wearos/res/drawable/wearjs_workout.xml",
+        "to": "drawable/wearjs_workout.xml"
+      }
+    ],
     "permissions": [
       {
         "$comment": "BODY_SENSORS up to API 35 and READ_HEART_RATE from API 36, ACTIVITY_RECOGNITION for steps and energy, and the foreground service permissions a workout needs.",
@@ -93,6 +102,11 @@
         "when": {
           "not": { "targetSdkAtLeast": 36 }
         }
+      },
+      { "name": "android.permission.POST_NOTIFICATIONS" },
+      {
+        "name": "android.permission.POST_PROMOTED_NOTIFICATIONS",
+        "comment": "Lets the notification of a workout or a session be a Live Update on Wear OS 7 and higher; a manifest permission, not a runtime one (developer.android.com/develop/ui/compose/notifications/live-update)."
       }
     ],
     "components": [
@@ -113,6 +127,14 @@
       {
         "$comment": "Health Services returns Guava's ListenableFuture and brings Guava at run time; this is the same version, declared so the type is on the compile classpath as well.",
         "notation": "com.google.guava:guava:31.1-android"
+      },
+      {
+        "notation": "androidx.core:core:1.19.1",
+        "comment": "Health plugin: the Live Update of a workout on Wear OS 7 (androidx.core 1.17.0 and higher)."
+      },
+      {
+        "notation": "androidx.wear:wear-ongoing:1.1.0",
+        "comment": "Health plugin: the ongoing activity of a workout on the watch face and in Recents."
       }
     ]
   }

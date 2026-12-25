@@ -223,9 +223,27 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
 - `startWorkout` → the capabilities of the activity are checked, then a
   foreground service of the `health` type starts and calls
   `ExerciseClient.startExerciseAsync` with the data types the device supports
-  and the granted permissions cover. The service shows the notification a
-  foreground service needs; there is no ongoing-activity entry on the watch
-  face (the sessions plugin owns long-running task UI).
+  and the granted permissions cover.
+- The notification of that service leads back to the app and shows the
+  workout's active time, which stands still while the workout is paused. On
+  Wear OS 7 (API 37) and higher, when
+  `NotificationManagerCompat.canPostPromotedNotifications()` is true, it is a
+  [Live Update](https://developer.android.com/training/wearables/notifications/live-updates)
+  that counts with the chronometer; a paused workout shows its time as text.
+  Otherwise it is an
+  [ongoing activity](https://developer.android.com/training/wearables/notifications/ongoing-activity)
+  on the watch face and in Recents, with a static icon and a stopwatch that is
+  paused with the workout. The time is the `activeDurationCheckpoint` of the
+  exercise updates; the notification is posted again when the workout is
+  paused or resumed, or when the time it shows is off by a second or more, not
+  with each update.
+- A workout and a session of `@wearjs/plugin-sessions` that run at the same
+  time are two services with a notification each, and each ends with its own
+  task. Which of them the watch face shows is the system's choice, by the
+  notification's category
+  ([priority](https://developer.android.com/training/wearables/notifications/ongoing-activity#additional-customizations)):
+  a workout is `CATEGORY_WORKOUT`, a countdown `CATEGORY_ALARM`, and elapsed
+  time `CATEGORY_STOPWATCH`.
 - `endWorkout` → `ExerciseClient.endExerciseAsync`; the ended state stops the
   service.
 - `pauseWorkout` / `resumeWorkout` → `ExerciseClient.pauseExerciseAsync` /
@@ -239,8 +257,15 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
   `MeasureClient.registerMeasureCallback(DataType.HEART_RATE_BPM, …)` after a
   capability check, and only while the app is in front.
 
+- Recovery → the service ends with its process. When the app finds an exercise
+  of its own that has none, it starts the service again, if a sensor permission
+  is still granted.
+
 Generated sources use `androidx.health:health-services-client` 1.1.0, which
 is built with Kotlin 2.1. The generated project compiles with Kotlin 2.1.
+The notification uses `androidx.core` 1.19.1 and `androidx.wear:wear-ongoing`,
+and the manifest declares `POST_NOTIFICATIONS` and
+`POST_PROMOTED_NOTIFICATIONS` (a manifest permission, not a runtime one).
 
 ## Opt-in
 

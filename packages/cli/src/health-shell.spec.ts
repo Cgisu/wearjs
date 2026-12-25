@@ -139,12 +139,15 @@ describe('health capability off', () => {
       'FOREGROUND_SERVICE',
       '<service',
       'foregroundServiceType',
+      'POST_NOTIFICATIONS',
+      'POST_PROMOTED_NOTIFICATIONS',
     ]) {
       expect(manifest).not.toContain(key)
     }
     const gradle = text(wear, GRADLE)
     expect(gradle).not.toContain('health-services-client')
     expect(gradle).not.toContain('com.google.guava')
+    expect(gradle).not.toContain('wear-ongoing')
     expect(gradle).not.toContain('skip-metadata-version-check')
     expect(find(wear, 'WearHealth.kt')).toBeUndefined()
     expect(find(wear, 'WearHealthModel.kt')).toBeUndefined()
@@ -435,6 +438,35 @@ describe('health capability on, Wear OS', () => {
     expect(source).toContain('DataType.CALORIES_TOTAL')
     expect(text(files, 'WearHealthModel.kt')).toContain(
       '"android.permission.health.READ_HEART_RATE"',
+    )
+  })
+
+  it('shows the workout as a Live Update on Wear OS 7 and an ongoing activity below that', () => {
+    expect(manifest).toContain('android.permission.POST_NOTIFICATIONS" />')
+    expect(manifest).toContain('android.permission.POST_PROMOTED_NOTIFICATIONS" />')
+    expect(gradle).toContain("implementation 'androidx.wear:wear-ongoing:1.1.0'")
+    expect(gradle).toContain("implementation 'androidx.core:core:1.19.1'")
+    expect(text(files, 'res/drawable/wearjs_workout.xml')).toContain('<vector')
+    // The plugin works without the sessions plugin: nothing of it is generated.
+    expect(files.filter(file => /Session|wearjs_session/.test(file.path))).toEqual([])
+    const source = text(files, 'WearHealth.kt')
+    expect(source).not.toContain('wearjs_session')
+    expect(source).toContain('NotificationManagerCompat.from(this).canPostPromotedNotifications()')
+    expect(source).toContain('.setRequestPromotedOngoing(true)')
+    expect(source).toContain('.setStaticIcon(R.drawable.wearjs_workout)')
+    expect(source).toContain('ongoing.setTouchIntent(open)')
+    // The active time comes from Health Services and stands still in a pause.
+    expect(source).toContain('update.activeDurationCheckpoint')
+    expect(source).toContain('Status.StopwatchPart(zero, paused)')
+    expect(source).toContain('if (!time.differsFrom(shown)) return')
+    expect(text(files, 'WearWorkoutNotificationTest.kt')).toContain('usesLiveUpdate(37, true)')
+  })
+
+  it('starts the service again for a recovered workout that has none', () => {
+    const source = text(files, 'WearHealth.kt')
+    const recover = source.slice(source.indexOf('private fun recoverOwnedExercise()'))
+    expect(recover.slice(0, recover.indexOf('\n  }\n'))).toContain(
+      'if (!WearWorkoutService.running && HealthPermissionSet.mayRunHealthService(',
     )
   })
 

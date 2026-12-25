@@ -51,6 +51,8 @@ if (heartRate === 'granted') {
 - On watchOS a refused read permission is reported as `granted`, and the metric delivers no samples.
 - On Wear OS, live `steps` and `activeEnergy` are available only during a workout, and energy
   includes the resting rate.
+- On Wear OS, the notification of a running workout is a Live Update or an ongoing activity with
+  the active time.
 
 [REFERENCE.md](REFERENCE.md) covers units, recovery after a relaunch, and the native behavior on
 each platform.
