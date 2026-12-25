@@ -39,7 +39,7 @@ export default scenario({
 })
 ```
 
-A scenario file is code of the app, not of the test runner. It is bundled as the app is, through the same stages, and runs inside the engine of the run, after the scripted shell and before the app. It can use the language and the library the watch engines have, and the build check that guards the app's bundle guards it too. It cannot import Node's modules or a test runner's API; the bundler's error for such an import is followed by this sentence:
+A scenario file is code of the app, not of the test runner. It is bundled as the app is, through the same stages, and runs inside the engine of the run, after the scripted shell and before the app. It can use the language and the library the watch engines have. It cannot import Node's modules or a test runner's API; the bundler's error for such an import is followed by this sentence:
 
 ```text message
 A scenario file runs inside the watch engine, beside the app: it imports what the app can import, such as @wearjs/testing and the app's own modules, and not Node's modules or a test runner's API.
@@ -239,7 +239,7 @@ The exit code is 1 when a scenario fails, and when the project has no scenario f
 
 ## What a run on Node shows
 
-A run shows the app's logic against the bridge as the shells speak it, on the script the platform's shell loads, with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `structuredClone` fails the run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. Syntax an engine refuses when it parses a script is reported by the build check before the run. A run on Node does not cover the native side; the shells' interaction tests do.
+A run shows the app's logic against the bridge as the shells speak it, on the script the platform's shell loads, with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `structuredClone` fails the run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. A run on Node does not cover the native side; the shells' interaction tests do.
 
 ## In a watch engine
 

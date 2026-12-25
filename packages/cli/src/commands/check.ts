@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import type { Message } from 'esbuild'
 import { CONFIG_FILE } from '../config'
-import type { EngineFinding, EngineName } from '../engine-facts'
+import type { EngineName } from '../engine-facts'
 import { lockIsStale, LOCK_FILE } from '../plugins/lock'
 import { buildDeviceBundleDetailed, projectEngineCheck } from './sync'
 import type { DeviceBundleBuild } from './sync'
@@ -87,9 +87,6 @@ export type BundleBuilder = (
   },
 ) => DeviceBundleBuild
 
-/** A finding of the engine check as a problem of the check: the level becomes the list it is in. */
-const problemFromFinding = ({ level: _level, ...problem }: EngineFinding): BundleProblem => problem
-
 /**
  * The record of the plugins from other packages, which "wear sync" would
  * rewrite, as an error; none for a project without `wear.config.json`, whose
@@ -128,17 +125,9 @@ export function checkBundle(
       dev: options.dev,
       ...projectEngineCheck(projectDir),
     })
-    const engine = result.engine ?? []
-    const lock = lockProblems(projectDir)
     return {
-      errors: [
-        ...engine.filter(finding => finding.level === 'error').map(problemFromFinding),
-        ...lock,
-      ],
-      warnings: [
-        ...(result.warnings ?? []).map(problemFromMessage),
-        ...engine.filter(finding => finding.level === 'warning').map(problemFromFinding),
-      ],
+      errors: lockProblems(projectDir),
+      warnings: [...(result.warnings ?? []).map(problemFromMessage), ...(result.engine ?? [])],
     }
   } catch (error) {
     if (isBuildFailure(error)) {

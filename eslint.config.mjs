@@ -37,46 +37,13 @@ const engineFacts = () => {
   throw new Error('ENGINE_FACTS not found in packages/cli/src/engine-facts.ts')
 }
 
-/** Rules that keep the code bundled into every watch app off what the engines lack. */
-const engineRules = () => {
-  const facts = engineFacts()
-  const of = kind => facts.filter(fact => fact.kind === kind)
-  const label = { quickjs: 'QuickJS (watchOS)', rhino: 'Rhino (Wear OS)' }
-  const lacking = fact =>
-    `${fact.missing.map(engine => label[engine]).join(' and ')} lack${fact.missing.length === 1 ? 's' : ''} it`
-  const syntaxPattern = {
-    'named-group': String.raw`\(\?<[^=!]`,
-    lookbehind: String.raw`\(\?<[=!]`,
-  }
-  return {
-    'no-restricted-globals': [
-      'error',
-      ...of('global').map(fact => ({ name: fact.name, message: `${lacking(fact)}.` })),
-    ],
-    'no-restricted-properties': [
-      'error',
-      ...of('static').map(fact => {
-        const [object, property] = fact.name.split('.')
-        return { object, property, message: `${lacking(fact)}.` }
-      }),
-    ],
-    'no-restricted-syntax': [
-      'error',
-      ...of('method').map(fact => ({
-        selector: `CallExpression > MemberExpression.callee[property.name='${fact.name}']`,
-        message: `${lacking(fact)}: the built-in ${fact.name} method.`,
-      })),
-      ...of('regexp-flag').map(fact => ({
-        selector: `Literal[regex.flags=/${fact.name}/]`,
-        message: `${lacking(fact)}: the "${fact.name}" flag of regular expressions.`,
-      })),
-      ...of('regexp-syntax').map(fact => ({
-        selector: `Literal[regex.pattern=/${syntaxPattern[fact.name]}/]`,
-        message: `${lacking(fact)}: ${fact.name.replace('-', ' ')}s in regular expressions.`,
-      })),
-    ],
-  }
-}
+/** The rule that keeps the code bundled into every watch app off what the engine lacks. */
+const engineRules = () => ({
+  'no-restricted-globals': [
+    'error',
+    ...engineFacts().map(fact => ({ name: fact.name, message: 'The watch engine lacks it.' })),
+  ],
+})
 
 export default [
   {

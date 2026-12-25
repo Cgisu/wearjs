@@ -106,7 +106,6 @@ describe('the device bundle', () => {
     })
     expect(build.engine).toEqual([
       expect.objectContaining({
-        level: 'warning',
         file: 'app/app.js',
         line: 3,
         message: expect.stringContaining('QuickJS (Wear OS) has no queueMicrotask'),

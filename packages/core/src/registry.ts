@@ -161,11 +161,8 @@ export function registerPlugin<T extends object>(
     return implementations[platform] ?? options.fallback
   }
 
-  // Rhino (Wear OS) has no ES2015 Proxy. In development, where Proxy exists,
-  // the implementation is resolved lazily, so an async factory (a lazy dev
-  // import) can be awaited. The use of Proxy stays inside the branch that
-  // tests for it, so `wear sync` does not report it for a Wear OS bundle.
-  // eslint-disable-next-line no-restricted-globals -- feature test for the lazy path
+  // In development, where Proxy exists, the implementation is resolved
+  // lazily, so an async factory (a lazy dev import) can be awaited.
   if (getPlatform() === 'dev' && typeof Proxy !== 'undefined') {
     const redacted = options.redact ?? []
     let resolved: Promise<T> | undefined
@@ -180,7 +177,6 @@ export function registerPlugin<T extends object>(
       return resolved
     }
 
-    // eslint-disable-next-line no-restricted-globals -- guarded by the typeof test above
     return new Proxy({} as T, {
       get(_target, prop) {
         // Without a `then`, `await Plugin` resolves to the API instead of

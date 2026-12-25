@@ -6,49 +6,30 @@ import { buildDeviceBundleDetailed } from './commands/sync'
 import {
   checkEngineSupport,
   ENGINE_FACTS,
-  ENGINE_MEMORY,
   ENGINE_MEMORY_MESSAGE,
   engineLabels,
   enginesFor,
   formatEngineFinding,
   PLATFORM_ENGINES,
   QUICKJS_MEMORY_LIMIT_BYTES,
-  regexpSyntaxOf,
 } from './engine-facts'
 import type { EngineFinding } from './engine-facts'
 
 const root = path.resolve(__dirname, '../../..')
 
-const check = (code: string, engines: ('quickjs' | 'rhino')[] = ['rhino']): EngineFinding[] =>
-  checkEngineSupport(code, { engines })
+const check = (code: string): EngineFinding[] => checkEngineSupport(code, { engines: ['quickjs'] })
 const messages = (code: string): string[] => check(code).map(finding => finding.message)
 
 describe('ENGINE_FACTS', () => {
   // The facts the probes of the conformance set measured; conformance.spec.ts
   // checks each entry against the probe results (expected/facts.*.json).
   it('holds what the probes showed missing', () => {
-    expect(ENGINE_FACTS.map(fact => `${fact.kind} ${fact.name}`)).toEqual([
-      'global Proxy',
-      'global Reflect',
-      'global queueMicrotask',
-      'global structuredClone',
-      'global Intl',
-      'global TextEncoder',
-      'global URL',
-      'static Symbol.asyncIterator',
-      'static Promise.any',
-      'method findLast',
-      'method matchAll',
-      'regexp-flag u',
-      'regexp-syntax named-group',
-      'regexp-syntax lookbehind',
-    ])
-    const lackedByEach = ['queueMicrotask', 'structuredClone', 'Intl', 'TextEncoder', 'URL']
-    for (const fact of ENGINE_FACTS) {
-      expect(fact.missing).toEqual(
-        lackedByEach.includes(fact.name) ? ['quickjs', 'rhino'] : ['rhino'],
-      )
-    }
+    expect(ENGINE_FACTS).toEqual(
+      ['queueMicrotask', 'structuredClone', 'Intl', 'TextEncoder', 'URL'].map(name => ({
+        name,
+        missing: ['quickjs'],
+      })),
+    )
   })
 
   it('maps each platform to the engine of its shell', () => {
@@ -62,11 +43,6 @@ describe('ENGINE_FACTS', () => {
     expect(engineLabels(['watchos', 'wearos'])).toEqual({
       quickjs: 'QuickJS (watchOS, Wear OS)',
     })
-    const labelled = checkEngineSupport('[1].findLast(function (n) { return n > 0 })', {
-      engines: ['rhino'],
-      labels: { rhino: 'Rhino (Wear OS)' },
-    })
-    expect(labelled.map(entry => entry.message).join('\n')).toContain('Rhino (Wear OS)')
     const named = checkEngineSupport('queueMicrotask(() => {})', {
       engines: ['quickjs'],
       labels: { quickjs: 'QuickJS (watchOS, Wear OS)' },
@@ -75,13 +51,12 @@ describe('ENGINE_FACTS', () => {
   })
 })
 
-describe('ENGINE_MEMORY', () => {
+describe('QUICKJS_MEMORY_LIMIT_BYTES', () => {
   const native = (file: string): string =>
     fs.readFileSync(path.join(__dirname, '..', 'native', file), 'utf8')
 
-  it('states the cap each shell sets', () => {
+  it('is the cap each shell sets', () => {
     expect(QUICKJS_MEMORY_LIMIT_BYTES).toBe(64 * 1024 * 1024)
-    expect(ENGINE_MEMORY.quickjs.rule).toContain('64 MB')
     expect(native('watchos/Sources/WearShim.c')).toContain(
       '#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)',
     )
@@ -100,52 +75,16 @@ describe('ENGINE_MEMORY', () => {
   })
 })
 
-describe('regexpSyntaxOf', () => {
-  it('finds named groups and lookbehind, outside character classes and escapes', () => {
-    expect(regexpSyntaxOf('(?<year>\\d{4})')).toEqual(['named-group'])
-    expect(regexpSyntaxOf('(?<=a)b(?<!c)')).toEqual(['lookbehind'])
-    expect(regexpSyntaxOf('[(?<x>]\\(?<y>(?:z)')).toEqual([])
-    expect(regexpSyntaxOf('a(?=b)(?!c)')).toEqual([])
-  })
-})
-
 describe('checkEngineSupport', () => {
-  it('refuses a regular-expression literal the engine cannot parse', () => {
-    expect(check('var a = /x/gu;')).toEqual([
-      {
-        level: 'error',
-        message:
-          'Rhino (Wear OS) cannot parse the regular expression /x/gu: it uses the "u" flag. The engine refuses the whole script. (line 1 of the bundle before minifying)',
-      },
-    ])
-    expect(check('var a = /(?<y>1)/;')[0]).toMatchObject({ level: 'error' })
-    expect(check('var a = /a\\/(?<y)/g; var b = /[a-z]+/gim;')[0].message).toContain('named groups')
-  })
-
-  it('warns about a RegExp built from a string the engine does not support', () => {
-    expect(
-      check('var a = new RegExp("(?<=a)b"); var b = RegExp("x", "u"); var c = new RegExp(p);'),
-    ).toEqual([
-      expect.objectContaining({
-        level: 'warning',
-        message: expect.stringContaining('does not support lookbehind in regular expressions'),
-      }),
-      expect.objectContaining({
-        level: 'warning',
-        message: expect.stringContaining('the "u" flag'),
-      }),
-    ])
-  })
-
   it('warns about a missing global unless a typeof test guards it or the bundle declares it', () => {
-    expect(messages('var p = new Proxy({}, {});')).toEqual([
-      'Rhino (Wear OS) has no Proxy; this fails when it runs there. Guard it with a typeof test or leave it out. (line 1 of the bundle before minifying)',
+    expect(messages('var u = new URL("x");')).toEqual([
+      'QuickJS has no URL; this fails when it runs there. Guard it with a typeof test or leave it out. (line 1 of the bundle before minifying)',
     ])
     expect(
       check(
         [
-          'if (typeof Proxy !== "undefined") { new Proxy({}, {}) } else { other() }',
-          'var r = typeof Reflect === "object" ? Reflect.ownKeys(o) : Object.keys(o);',
+          'if (typeof URL !== "undefined") { new URL("x") } else { other() }',
+          'var r = typeof Intl === "object" ? Intl.DateTimeFormat() : null;',
           'var q = typeof queueMicrotask === "function" && queueMicrotask(f);',
           'var o = { URL: 1, Intl: function () {} }; o.URL; o.Intl();',
           'function f(TextEncoder) { return new TextEncoder() }',
@@ -156,33 +95,18 @@ describe('checkEngineSupport', () => {
     expect(check('function URL() {} new URL("x");')).toEqual([])
   })
 
-  it('warns about a missing static unless it is tested first', () => {
-    expect(messages('Promise.any([a, b]);')).toEqual([
-      'Rhino (Wear OS) has no Promise.any; this fails when it runs there. (line 1 of the bundle before minifying)',
-    ])
+  it('checks only the engines it is given', () => {
+    const code = 'new URL("x"); structuredClone({});'
+    expect(checkEngineSupport(code, { engines: [] })).toEqual([])
+    expect(check(code)).toHaveLength(2)
+  })
+
+  it('reports nothing the engine has', () => {
     expect(
       check(
-        [
-          'if (typeof Promise.any === "function") Promise.any([a]);',
-          'if (!Symbol.asyncIterator) throw new TypeError("no");',
-          'var it = Symbol.asyncIterator ? o[Symbol.asyncIterator] : undefined;',
-        ].join('\n'),
+        'var a = /(?<y>x)/u; new Proxy({}, {}); Reflect.ownKeys({}); [].findLast(f); Promise.any([]);',
       ),
     ).toEqual([])
-  })
-
-  it("warns about a call of a missing method, which may be the app's own", () => {
-    expect(messages('list.findLast(f); text.matchAll(re); list.find(f);')).toEqual([
-      'Rhino (Wear OS) has no built-in findLast method; this call fails when it runs there. If this is a method of your own, ignore it. (line 1 of the bundle before minifying)',
-      'Rhino (Wear OS) has no built-in matchAll method; this call fails when it runs there. If this is a method of your own, ignore it. (line 1 of the bundle before minifying)',
-    ])
-  })
-
-  it('checks only the engines it is given', () => {
-    const code = 'var a = /x/u; new Proxy({}, {}); [].findLast(f);'
-    expect(check(code, ['quickjs'])).toEqual([])
-    expect(check(code, [])).toEqual([])
-    expect(check(code, ['quickjs', 'rhino'])).toHaveLength(3)
   })
 
   it('names the module from the bundle comment when there are no maps', () => {
@@ -198,10 +122,10 @@ describe('checkEngineSupport', () => {
   })
 
   it('formats a finding as wear sync prints it', () => {
-    expect(
-      formatEngineFinding({ level: 'error', message: 'm', file: 'app/app.js', line: 2, column: 5 }),
-    ).toBe('app/app.js:2:5: error: m')
-    expect(formatEngineFinding({ level: 'warning', message: 'm' })).toBe('warning: m')
+    expect(formatEngineFinding({ message: 'm', file: 'app/app.js', line: 2, column: 5 })).toBe(
+      'app/app.js:2:5: warning: m',
+    )
+    expect(formatEngineFinding({ message: 'm' })).toBe('warning: m')
   })
 })
 
@@ -250,7 +174,7 @@ describe('the bundles of the starter and the examples', () => {
   it.each([undefined, 'workouts', 'tempo'])('use nothing the engines lack: %s', example => {
     const dir = project(example)
     for (const dev of [false, true]) {
-      const build = buildDeviceBundleDetailed(dir, { dev, engines: ['quickjs', 'rhino'] })
+      const build = buildDeviceBundleDetailed(dir, { dev, engines: ['quickjs'] })
       expect(build.code.length).toBeGreaterThan(20000)
       expect(build.engine).toEqual([])
     }
@@ -260,12 +184,10 @@ describe('the bundles of the starter and the examples', () => {
     const dir = project()
     fs.writeFileSync(
       path.join(dir, 'app', 'app.js'),
-      'const list = [1, 2]\n\nexport const last = list.findLast(n => n > 1)\n',
+      'const list = [1, 2]\n\nexport const copy = structuredClone(list)\n',
     )
-    const build = buildDeviceBundleDetailed(dir, { dev: true, engines: ['rhino'] })
-    expect(build.engine).toEqual([
-      expect.objectContaining({ level: 'warning', file: 'app/app.js', line: 3 }),
-    ])
+    const build = buildDeviceBundleDetailed(dir, { dev: true, engines: ['quickjs'] })
+    expect(build.engine).toEqual([expect.objectContaining({ file: 'app/app.js', line: 3 })])
     expect(buildDeviceBundleDetailed(dir, { dev: true }).engine).toBeUndefined()
   })
 })

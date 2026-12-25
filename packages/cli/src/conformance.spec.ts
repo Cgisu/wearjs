@@ -6,7 +6,7 @@ import * as vm from 'vm'
 import { failureAnswer, type FailureTable } from '@wearjs/core'
 import { buildDeviceBundleDetailed } from './commands/sync'
 import { starterAppJs } from './commands/init'
-import { ENGINE_FACTS, type EngineFact, type EngineName } from './engine-facts'
+import { ENGINE_FACTS } from './engine-facts'
 import { recorderScript, recordingForm } from './commands/dev-record'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
@@ -26,7 +26,7 @@ import {
  * The conformance runs in a Node `vm` context (`runInNode`,
  * src/testing/node-harness.ts): the reviewed oracle whose transcripts are
  * stored in `packages/cli/conformance/expected/`, and which the QuickJS
- * harness (conformance-quickjs.spec.ts) and the Rhino test class
+ * harness (conformance-quickjs.spec.ts) and the test class on a device
  * (WearConformanceTest.kt) must reproduce. `UPDATE_REFERENCE=1` rewrites the
  * stored transcripts of the apps.
  */
@@ -48,31 +48,9 @@ const noteOf = (transcript: Record<string, unknown>[], name: string): Record<str
   return entry[name] as Record<string, string>
 }
 
-const readExpected = (id: string, engine: EngineName): Record<string, unknown>[] | undefined => {
-  const file = expectedFile(id, engine, 'watchos')
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : undefined
-}
-
-const ENGINES: EngineName[] = ['quickjs', 'rhino']
-
-/**
- * Values of the semantics fixture that an engine computes differently from
- * Node, by entry: the engine's value, and why. A difference that is not
- * listed fails, and so does a listed one that is gone. The fixture runs
- * after the shell's bootstrap.js, so a fault that the bootstrap corrects is
- * not a difference: Rhino 1.7.15.1 gives a rejected entry of
- * Promise.allSettled the status " rejected", and the Wear OS bootstrap
- * writes "rejected" (shell-bootstrap.spec.ts).
- */
-const KNOWN_DIFFERENCES: Record<EngineName, Record<string, { value: unknown; why: string }>> = {
-  quickjs: {},
-  rhino: {
-    arraySpecies: {
-      value: { from: true, of: true, map: false, filter: false, slice: false },
-      why: 'Rhino 1.7.15.1 does not use Symbol.species: map, filter and slice of an Array subclass return plain arrays',
-    },
-  },
-}
+/** What the probes of the facts run gave in QuickJS. */
+const engineFacts = (): Record<string, unknown>[] =>
+  JSON.parse(fs.readFileSync(expectedFile('facts', 'quickjs', 'watchos'), 'utf8'))
 
 describe('engine conformance in Node', () => {
   let work = ''
@@ -249,67 +227,21 @@ describe('engine conformance in Node', () => {
     expect(stuck).toMatchObject({ status: 'fail', text: 'the scenario did not finish' })
   })
 
-  it('computes the semantics of the fixture as every engine does', () => {
+  it('computes the semantics of the fixture as the engine does', () => {
     const facts = results.get('facts watchos')!
     expect(facts.status).toBe('done')
     const semantics = noteOf(JSON.parse(facts.text), 'semantics')
     expect(semantics).not.toBeNull()
-    for (const engine of ENGINES) {
-      const stored = readExpected('facts', engine)
-      if (stored === undefined) continue
-      const known = KNOWN_DIFFERENCES[engine]
-      const expected: Record<string, unknown> = { ...semantics }
-      for (const [key, difference] of Object.entries(known)) {
-        expect({ engine, key, node: semantics[key] }).not.toEqual({
-          engine,
-          key,
-          node: difference.value,
-        })
-        expected[key] = difference.value
-      }
-      expect({ engine, semantics: noteOf(stored, 'semantics') }).toEqual({
-        engine,
-        semantics: expected,
-      })
-    }
+    expect(noteOf(engineFacts(), 'semantics')).toEqual(semantics)
   })
 
-  it('states in ENGINE_FACTS what the probes of each engine showed', () => {
-    for (const engine of ENGINES) {
-      const stored = readExpected('facts', engine)
-      expect(stored).toBeDefined()
-      const library = noteOf(stored!, 'library')
-      const regexps = noteOf(stored!, 'regexp')
-      const missing = (fact: EngineFact): boolean => {
-        switch (fact.kind) {
-          case 'global':
-          case 'static':
-            return library[fact.name] === 'undefined'
-          case 'method': {
-            const probes = Object.keys(library).filter(name =>
-              name.endsWith(`.prototype.${fact.name}`),
-            )
-            expect({ fact: fact.name, probes: probes.length > 0 }).toEqual({
-              fact: fact.name,
-              probes: true,
-            })
-            return probes.every(name => library[name] === 'undefined')
-          }
-          case 'regexp-flag':
-            return regexps[`flag ${fact.name}`].startsWith('refused')
-          case 'regexp-syntax':
-            return regexps[fact.name.replace('-', ' ')].startsWith('refused')
-        }
-      }
-      const claimed = ENGINE_FACTS.map(fact => ({
-        fact: `${fact.kind} ${fact.name}`,
-        missing: fact.missing.includes(engine),
-      }))
-      const probed = ENGINE_FACTS.map(fact => ({
-        fact: `${fact.kind} ${fact.name}`,
-        missing: missing(fact),
-      }))
-      expect({ engine, facts: claimed }).toEqual({ engine, facts: probed })
+  it('states in ENGINE_FACTS globals that the probes of the engine showed missing', () => {
+    const library = noteOf(engineFacts(), 'library')
+    for (const fact of ENGINE_FACTS) {
+      expect({ name: fact.name, type: library[fact.name] }).toEqual({
+        name: fact.name,
+        type: 'undefined',
+      })
     }
   })
 })
@@ -448,10 +380,8 @@ describe('probes for the standard library of the runtime packages', () => {
     expect([...methods].filter(method => !covered(method)).sort()).toEqual([])
   })
 
-  it.each(ENGINES)('finds on %s every static and every method the packages use', engine => {
-    const stored = readExpected('facts', engine)
-    expect(stored).toBeDefined()
-    const library = noteOf(stored!, 'library')
+  it('finds in the engine every static and every method the packages use', () => {
+    const library = noteOf(engineFacts(), 'library')
     const absent = [...statics].filter(name => library[name] === 'undefined')
     const absentMethods = [...methods].filter(method =>
       Object.keys(library)

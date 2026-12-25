@@ -67,23 +67,7 @@ defineApp({
 
 `wear sync` parses the script and compares it with the list above, for the engines of the platforms the project has added. The findings name every added platform, also when one platform is synced. The list comes from a set of probes that runs in the engine as the shell creates it (`packages/cli/conformance`); a spec compares the table `wear sync` uses with their results.
 
-| What the script contains                                                                       | Result                                                                                                                               |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| A regular-expression literal with a flag or syntax the engine lacks (`/x/u`)                   | An error: the engine would refuse the whole script. `wear sync` stops and writes nothing.                                            |
-| `new RegExp("…")` with such a pattern or flag                                                  | A warning: the call throws when it runs.                                                                                             |
-| A missing global (`new Proxy(…)`) that the bundle does not declare and no `typeof` test guards | A warning. A reference inside the branches of an `if`, a conditional, `&&` or `\|\|` whose test has `typeof <name>` is not reported. |
-| A missing static (`Promise.any`)                                                               | A warning, unless it is the subject of the test itself (`if (!Symbol.asyncIterator)`) or inside a branch that tests it.              |
-| A call of a missing prototype method (`.findLast(`)                                            | A warning; a method of the app's own with that name is reported too.                                                                 |
-
-esbuild rewrites a regular-expression literal that the ES2017 target cannot express (a named group, a lookbehind, a `\p{…}` class, the `s` flag) into `new RegExp(…)`, so those arrive as warnings; a literal whose only such feature is the `u` flag (`/x/u`) stays a literal and stops the sync. A warning is printed by `wear sync`, `wear build` and `wear run` and does not stop them. A development bundle (`--dev`) gives each finding the file, line and column in the developer's source; a release bundle gives the line of the script before minifying and the module it belongs to. The packages of wear.js keep to the same list: a lint rule in the repository refuses these names in their sources.
-
-```text message
-<engine> cannot parse the regular expression <literal>: it uses <feature>. The engine refuses the whole script.
-```
-
-```text message
-A watch engine cannot parse the bundle; nothing was written.
-```
+The use of a missing global, such as `new URL(…)`, gives a warning when the bundle does not declare that name and no `typeof` test guards the use. A reference inside the branches of an `if`, a conditional, `&&` or `||` whose test has `typeof <name>` is not reported. A warning is printed by `wear sync`, `wear build` and `wear run` and does not stop them. A development bundle (`--dev`) gives each finding the file, line and column in the developer's source; a release bundle gives the line of the script before minifying and the module it belongs to. The packages of wear.js keep to the same list: a lint rule in the repository refuses these names in their sources.
 
 ## Globals the shells define
 

@@ -637,23 +637,15 @@ describe('launchApp', () => {
 })
 
 describe('engineFloorScript', () => {
-  it('removes the globals, statics and methods an engine lacks, and nothing else', () => {
-    const context = vm.createContext({})
-    vm.runInContext(engineFloorScript('rhino'), context)
+  it('removes the globals the engine lacks, and nothing else', () => {
+    // Node's names, which a bare context does not have.
+    const context = vm.createContext({ URL, TextEncoder, queueMicrotask, structuredClone })
+    vm.runInContext(engineFloorScript('quickjs'), context)
     expect(
       vm.runInContext(
-        '[typeof Proxy, typeof Reflect, typeof Promise.any, typeof [].findLast, typeof "".matchAll, typeof [].find]',
+        '[typeof URL, typeof TextEncoder, typeof queueMicrotask, typeof structuredClone, typeof Intl, typeof Proxy]',
         context,
       ),
     ).toEqual(['undefined', 'undefined', 'undefined', 'undefined', 'undefined', 'function'])
-    // Not configurable: the language keeps it.
-    expect(vm.runInContext('typeof Symbol.asyncIterator', context)).toBe('symbol')
-    const quickjs = vm.createContext({})
-    vm.runInContext(engineFloorScript('quickjs'), quickjs)
-    expect(vm.runInContext('[typeof Proxy, typeof Intl, typeof [].findLast]', quickjs)).toEqual([
-      'function',
-      'undefined',
-      'function',
-    ])
   })
 })

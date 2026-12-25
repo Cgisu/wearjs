@@ -3,15 +3,14 @@ import type { EngineName } from '../engine-facts'
 import { engineFloorScript } from './engine-floor'
 
 /**
- * The harness loop of a scripted run in a Node `vm` context: the protocol the
- * QuickJS harness (`testing/quickjs/harness.c`) and the Rhino test class
- * (`testing/rhino/WearConformanceTest.kt`) speak in their engines, in
+ * The harness loop of a scripted run in a Node `vm` context: the protocol
+ * that the harness on the Mac (`testing/quickjs/harness.c`) and the test class
+ * on a device (`testing/quickjs/WearConformanceTest.kt`) speak, in
  * TypeScript. A host function queues each operation the scripts make; a
  * `conformance.call` is a call of a global, as a shell makes it; every other
  * operation goes to the driver's `__conformanceHost`; and the driver's
  * `__conformanceIdle` is called when nothing is queued. The context lacks
- * what the engine of the run lacks (`engineFloorScript`); without an engine,
- * only `Proxy` is removed.
+ * what the engine of the run lacks (`engineFloorScript`).
  *
  * Node reports no unhandled promise rejection here; an engine that reports
  * one adds a `rejection` entry to its transcript, which then differs.
@@ -165,11 +164,9 @@ export class NodeRun {
     }
     // Promise jobs run at the end of each entry, as the shells drain them.
     this.current = vm.createContext({ __wearHost: host }, { microtaskMode: 'afterEvaluate' })
-    const floor =
-      this.input.engine === undefined
-        ? 'delete globalThis.Proxy'
-        : engineFloorScript(this.input.engine)
-    new vm.Script(floor).runInContext(this.current)
+    if (this.input.engine !== undefined) {
+      new vm.Script(engineFloorScript(this.input.engine)).runInContext(this.current)
+    }
     for (const [name, code] of this.input.setup) {
       const error = this.evaluate(code, name)
       if (error !== undefined) throw new Error(`${name} failed: ${error}`)

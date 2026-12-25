@@ -113,8 +113,7 @@ export interface DeviceBundleBuild {
   warnings?: Message[]
   /**
    * With `engines`: what the script uses that one of those engines lacks
-   * (`checkEngineSupport`). An `error` means the engine refuses the script;
-   * the caller decides whether to write it.
+   * (`checkEngineSupport`).
    */
   engine?: EngineFinding[]
 }
@@ -284,16 +283,7 @@ export function syncProject(
     dev: options.dev,
     ...projectEngineCheck(projectDir),
   })
-  const findings = build.engine ?? []
-  if (findings.some(finding => finding.level === 'error')) {
-    throw new Error(
-      [
-        ...findings.map(formatEngineFinding),
-        'A watch engine cannot parse the bundle; nothing was written.',
-      ].join('\n'),
-    )
-  }
-  const engineWarnings = findings.map(formatEngineFinding)
+  const engineWarnings = (build.engine ?? []).map(formatEngineFinding)
   // What the enabled plugins from other packages add, recorded for review.
   const lockChanges = updateLock(projectDir)
 

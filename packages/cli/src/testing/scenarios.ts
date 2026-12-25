@@ -4,7 +4,7 @@ import type * as vm from 'vm'
 import { BUNDLE_ID_LINES, buildDeviceBundleDetailed } from '../commands/sync'
 import { addedPlatforms } from '../commands/add'
 import { CONFIG_FILE, loadConfig } from '../config'
-import { formatEngineFinding, PLATFORM_ENGINES, type EngineName } from '../engine-facts'
+import { PLATFORM_ENGINES } from '../engine-facts'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
 import { inlineSourceMapComment, offsetMap } from '../source-map'
 import { configScript, testRunConfig } from './config'
@@ -72,24 +72,19 @@ export function defaultPlatforms(projectDir: string): TestPlatform[] {
   return added.length > 0 ? added : [...TEST_PLATFORMS]
 }
 
-/** Bundles built in this process, by project, kind and engine. */
+/** Bundles built in this process, by project and kind. */
 const bundles = new Map<string, RunFile>()
 
 /**
- * The app's device bundle for a run on `engine`, built once per process: a
+ * The app's device bundle for a run, built once per process: a
  * development bundle carries one source map inline, so a debugger attached
- * to the process stops in the app's own files. A finding of the engine
- * check that the engine refuses the script stops the run.
+ * to the process stops in the app's own files.
  */
-export function appBundle(projectDir: string, kind: BundleKind, engine: EngineName): RunFile {
-  const key = `${projectDir}\0${kind}\0${engine}`
+export function appBundle(projectDir: string, kind: BundleKind): RunFile {
+  const key = `${projectDir}\0${kind}`
   const cached = bundles.get(key)
   if (cached !== undefined) return cached
-  const build = buildDeviceBundleDetailed(projectDir, {
-    dev: kind === 'dev',
-    engines: [engine],
-  })
-  refuseUnparsable(build.engine ?? [], 'the app')
+  const build = buildDeviceBundleDetailed(projectDir, { dev: kind === 'dev' })
   let code = build.code
   if (build.maps) {
     const map = offsetMap(build.maps.bundle, BUNDLE_ID_LINES)
@@ -101,34 +96,19 @@ export function appBundle(projectDir: string, kind: BundleKind, engine: EngineNa
   return file
 }
 
-function refuseUnparsable(
-  findings: readonly Parameters<typeof formatEngineFinding>[0][],
-  what: string,
-): void {
-  if (findings.some(finding => finding.level === 'error')) {
-    throw new Error(
-      [
-        ...findings.filter(finding => finding.level === 'error').map(formatEngineFinding),
-        `A watch engine cannot parse ${what}.`,
-      ].join('\n'),
-    )
-  }
-}
-
 /**
  * A scenario file through the stages of a device bundle, with `__WEAR_DEV__`
  * false and not minified. An import it cannot have stops it with the
  * bundler's error and the sentence that says why.
  */
-export function scenarioBundle(projectDir: string, file: string, engine: EngineName): RunFile {
+export function scenarioBundle(projectDir: string, file: string): RunFile {
   let build: ReturnType<typeof buildDeviceBundleDetailed>
   try {
-    build = buildDeviceBundleDetailed(projectDir, { entry: file, engines: [engine], minify: false })
+    build = buildDeviceBundleDetailed(projectDir, { entry: file, minify: false })
   } catch (error) {
     throw new Error(`${(error as Error).message}\n${SCENARIO_IMPORT_NOTE}`)
   }
   const relative = path.relative(projectDir, file).split(path.sep).join('/')
-  refuseUnparsable(build.engine ?? [], relative)
   return [relative, build.code]
 }
 
@@ -240,7 +220,7 @@ export function runScenario(
   let setup: RunFile[] = []
   let app: RunFile[] = []
   try {
-    setup = [...setupFiles(projectDir, platform), scenarioBundle(projectDir, file, engine)]
+    setup = [...setupFiles(projectDir, platform), scenarioBundle(projectDir, file)]
     const run = new NodeRun({
       id: relative,
       setup,
@@ -254,7 +234,7 @@ export function runScenario(
           )
         }
         if (plan.timeZone !== undefined) process.env.TZ = plan.timeZone
-        app = plan.skipped ? [] : [appBundle(projectDir, options.bundle ?? plan.bundle, engine)]
+        app = plan.skipped ? [] : [appBundle(projectDir, options.bundle ?? plan.bundle)]
         return app
       },
     })
