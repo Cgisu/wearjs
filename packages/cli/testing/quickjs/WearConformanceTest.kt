@@ -22,8 +22,7 @@ import org.junit.runner.RunWith
  * found.
  *
  * The runs are prepared by packages/cli/scripts/conformance-project.mjs of the
- * wear.js repository (`--engine quickjs`); projects that users generate do
- * not have this class.
+ * wear.js repository; projects that users generate do not have this class.
  */
 @RunWith(AndroidJUnit4::class)
 class WearConformanceTest {

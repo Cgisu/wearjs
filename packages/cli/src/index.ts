@@ -506,7 +506,7 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--json', 'print one result object per scenario and platform as JSON and nothing else')
     .option(
       '--engine <engine>',
-      "also run each scenario in a watch engine, against Node's transcript: quickjs or rhino",
+      "also run each scenario in a watch engine, against Node's transcript: quickjs",
     )
     .option(
       '--target <platform>',

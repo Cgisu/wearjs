@@ -140,7 +140,7 @@ Run the app's scenario files on Node, once for each platform.
 | `--bundle <bundle>`     |         | the bundle every scenario runs: dev (the default) or release                                                |
 | `--update`              |         | rewrite the stored snapshots                                                                                |
 | `--json`                |         | print one result object per scenario and platform as JSON and nothing else                                  |
-| `--engine <engine>`     |         | also run each scenario in a watch engine, against Node's transcript: quickjs or rhino                       |
+| `--engine <engine>`     |         | also run each scenario in a watch engine, against Node's transcript: quickjs                                |
 | `--target <platform>`   |         | also run each scenario in the app on a simulator or emulator (watchos \| wearos), against Node's transcript |
 
 ### `wear replay [recording]`

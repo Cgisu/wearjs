@@ -111,38 +111,13 @@ __scenario({ name: 'state', steps: [function (t) { t.state() }] })
     )
   })
 
-  it('refuses an unknown engine, an engine of another platform, and Rhino without the Wear OS project', () => {
-    expect(() => runTests(project, { engine: 'v8' })).toThrow(
-      '--engine is one of quickjs, rhino, not "v8"',
+  it('refuses an unknown engine and an engine of another platform', () => {
+    for (const engine of ['v8', 'rhino']) {
+      expect(() => runTests(project, { engine })).toThrow(`--engine is quickjs, not "${engine}"`)
+    }
+    expect(() => runTests(project, { engine: 'quickjs', platform: 'wearos' })).toThrow(
+      '--engine quickjs runs the scenarios of watchos, not of wearos',
     )
-    expect(() => runTests(project, { engine: 'rhino', platform: 'watchos' })).toThrow(
-      '--engine rhino runs the scenarios of wearos, not of watchos',
-    )
-    expect(runTests(project, { engine: 'rhino' })).toEqual({
-      lines: [
-        '--engine rhino runs the scenarios in a test of the Wear OS project: run "wear add wearos" first',
-      ],
-      exitCode: 2,
-      results: [],
-    })
-    // A Wear OS shell that runs QuickJS has no Rhino to run them in.
-    fs.mkdirSync(path.join(project, 'platforms', 'wearos'), { recursive: true })
-    fs.writeFileSync(
-      path.join(project, 'wear.config.json'),
-      JSON.stringify({
-        appId: 'com.example.starter',
-        appName: 'Starter',
-        appDir: 'app',
-        wearos: { engine: 'quickjs' },
-      }),
-    )
-    expect(runTests(project, { engine: 'rhino' })).toEqual({
-      lines: [
-        'The Wear OS shell of this project runs QuickJS (wearos.engine), so it has no Rhino: run --engine quickjs',
-      ],
-      exitCode: 2,
-      results: [],
-    })
   })
 
   it('is a command of the program with its flags', () => {

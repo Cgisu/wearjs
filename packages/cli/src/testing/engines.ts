@@ -2,13 +2,10 @@ import { spawnSync } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { addedPlatforms } from '../commands/add'
 import { buildQuickJsProgram, nativeUnavailable } from '../native-build'
-import { GRADLE_WRAPPER_ARGS } from '../platforms/wearos'
 import { JS_THREAD_STACK_BYTES } from '../platforms/watchos-policy'
 import type { RunFile } from './node-harness'
 import {
-  projectEngine,
   runScenario,
   settleSnapshots,
   type RunRecord,
@@ -18,27 +15,24 @@ import {
 } from './scenarios'
 
 /**
- * Scenarios in the engines of the watches, outside a device: QuickJS, built
- * with the watchOS shell's shim as a debug build compiles it, and Rhino,
- * through the Wear OS shell's own engine code in a JVM test of a scratch copy
- * of the project's Wear OS platform. Each run is the Node run's files in a
- * folder (`order.txt`: the setup files, `--`, the app files), served by the
- * harness of the engine (`testing/quickjs/harness.c`,
- * `testing/rhino/WearConformanceTest.kt`), which writes the transcript.
+ * Scenarios in the engine of the watches, outside a device: QuickJS, built
+ * with the watchOS shell's shim as a debug build compiles it. Each run is the
+ * Node run's files in a folder (`order.txt`: the setup files, `--`, the app
+ * files), served by the harness of the engine (`testing/quickjs/harness.c`),
+ * which writes the transcript.
  */
 
 /** An engine a scenario runs in besides Node. */
-export type TestEngine = 'quickjs' | 'rhino'
+export type TestEngine = 'quickjs'
 
-export const TEST_ENGINES: readonly TestEngine[] = ['quickjs', 'rhino']
+export const TEST_ENGINES: readonly TestEngine[] = ['quickjs']
 
 /** The platform whose shell runs each engine. */
 export const ENGINE_PLATFORMS: Record<TestEngine, TestPlatform> = {
   quickjs: 'watchos',
-  rhino: 'wearos',
 }
 
-export const ENGINE_NAMES: Record<TestEngine, string> = { quickjs: 'QuickJS', rhino: 'Rhino' }
+export const ENGINE_NAMES: Record<TestEngine, string> = { quickjs: 'QuickJS' }
 
 /** The folder of the scripted shell's files, shipped with the CLI. */
 const TESTING = path.resolve(__dirname, '..', '..', 'testing')
@@ -56,21 +50,12 @@ export interface EngineRun {
 /** What an engine made of a run: its transcript, or why it stopped. */
 export type EngineOutcome = { status: 'done'; text: string } | { status: 'fail'; text: string }
 
-/** Why the engine cannot run scenarios for this project here, or undefined. */
-export function engineUnavailable(engine: TestEngine, projectDir: string): string | undefined {
-  if (engine === 'quickjs') {
-    const reason = nativeUnavailable([['--find', 'clang']])
-    return reason === undefined
-      ? undefined
-      : `--engine quickjs builds QuickJS with Xcode's clang: ${reason}`
-  }
-  if (!addedPlatforms(projectDir).includes('wearos')) {
-    return '--engine rhino runs the scenarios in a test of the Wear OS project: run "wear add wearos" first'
-  }
-  if (projectEngine(projectDir, 'wearos') !== 'rhino') {
-    return 'The Wear OS shell of this project runs QuickJS (wearos.engine), so it has no Rhino: run --engine quickjs'
-  }
-  return undefined
+/** Why the engine cannot run scenarios here, or undefined. */
+export function engineUnavailable(): string | undefined {
+  const reason = nativeUnavailable([['--find', 'clang']])
+  return reason === undefined
+    ? undefined
+    : `--engine quickjs builds QuickJS with Xcode's clang: ${reason}`
 }
 
 /** Writes each run into `<dir>/<id>/`: its files under their own names, and `order.txt`. */
@@ -140,106 +125,17 @@ function runInQuickJs(runs: readonly EngineRun[], work: string): Map<string, Eng
   return outcomes
 }
 
-/** The files of the Wear OS platform at `root` a copy needs: not its build output. */
-const copyable =
-  (root: string) =>
-  (source: string): boolean =>
-    !/(^|[\\/])(build|\.gradle|\.idea|\.cxx)([\\/]|$)/.test(path.relative(root, source))
-
-/**
- * Runs the runs in Rhino: a scratch copy of the project's Wear OS platform
- * gets them as test resources and the harness as a JVM test, and Gradle runs
- * that test; the project's own platform folder is not changed.
- */
-function runInRhino(
-  runs: readonly EngineRun[],
-  projectDir: string,
-  work: string,
-  log: (line: string) => void,
-): Map<string, EngineOutcome> {
-  const outcomes = new Map<string, EngineOutcome>()
-  for (const [zone, group] of byZone(runs)) {
-    const copy = path.join(work, 'wearos')
-    fs.rmSync(copy, { recursive: true, force: true })
-    const platform = path.join(projectDir, 'platforms', 'wearos')
-    fs.cpSync(platform, copy, { recursive: true, filter: copyable(platform) })
-    const resources = path.join(copy, 'app', 'src', 'test', 'resources', 'conformance', 'wearos')
-    writeRunFolders(resources, group)
-    // The harness compares each transcript with expected.json; this run
-    // compares them itself, so each folder expects its own outcome.
-    for (const run of group) fs.writeFileSync(path.join(resources, run.id, 'expected.json'), '[]')
-    const tests = path.join(copy, 'app', 'src', 'test', 'java', 'wearjs', 'shell')
-    fs.mkdirSync(tests, { recursive: true })
-    fs.copyFileSync(
-      path.join(TESTING, 'rhino', 'WearConformanceTest.kt'),
-      path.join(tests, 'WearConformanceTest.kt'),
-    )
-    const env = { ...process.env, TZ: zone }
-    let output = ''
-    const run = (command: string, args: string[]): number => {
-      const result = spawnSync(command, args, {
-        cwd: copy,
-        env,
-        encoding: 'utf8',
-        timeout: 1_800_000,
-        maxBuffer: 64 * 1024 * 1024,
-      })
-      output += `$ ${command} ${args.join(' ')}\n${result.stdout ?? ''}${result.stderr ?? ''}`
-      return result.status ?? 1
-    }
-    const tail = (): string => output.trimEnd().split('\n').slice(-30).join('\n')
-    if (!fs.existsSync(path.join(copy, 'gradlew'))) {
-      log('Gradle: the wrapper of the pinned version')
-      if (run('gradle', GRADLE_WRAPPER_ARGS) !== 0) {
-        throw new Error(`gradle wrapper failed:\n${tail()}`)
-      }
-    }
-    log('Gradle: the scenarios in a JVM test of a copy of platforms/wearos')
-    // No daemon stays behind the run: the copy is removed afterwards.
-    run('./gradlew', [
-      'testDebugUnitTest',
-      '--tests',
-      'wearjs.shell.WearConformanceTest',
-      '--console=plain',
-      '--no-daemon',
-    ])
-    const written = (id: string): string =>
-      path.join(copy, 'app', 'build', 'conformance', 'wearos', `${id}.json`)
-    if (!group.some(item => fs.existsSync(written(item.id)))) {
-      throw new Error(`the JVM test of the scenarios did not run:\n${tail()}`)
-    }
-    for (const item of group) {
-      if (!fs.existsSync(written(item.id))) {
-        outcomes.set(item.id, { status: 'fail', text: 'the JVM test wrote no transcript for it' })
-        continue
-      }
-      const text = fs.readFileSync(written(item.id), 'utf8')
-      // A transcript starts with `[`; anything else is the harness's failure.
-      outcomes.set(
-        item.id,
-        text.trimStart().startsWith('[')
-          ? { status: 'done', text }
-          : { status: 'fail', text: text.replace(/^scenario: /, '') },
-      )
-    }
-  }
-  return outcomes
-}
-
 /**
  * Runs `runs` in `engine` and gives each run's outcome by id. The work
  * happens in a temporary folder, removed afterwards.
  */
 export function runOnEngine(
   engine: TestEngine,
-  projectDir: string,
   runs: readonly EngineRun[],
-  options: { log?: (line: string) => void } = {},
 ): Map<string, EngineOutcome> {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `wear-test-${engine}-`))
-  const log = options.log ?? (() => undefined)
   try {
-    return engine === 'quickjs' ? runInQuickJs(runs, work) : runInRhino(runs, projectDir, work, log)
+    return runInQuickJs(runs, work)
   } finally {
     fs.rmSync(work, { recursive: true, force: true })
   }
@@ -276,7 +172,7 @@ export function runScenarioFilesInEngine(
   projectDir: string,
   files: readonly string[],
   engine: TestEngine,
-  options: Omit<ScenarioRunOptions, 'platforms'> & { log?: (line: string) => void } = {},
+  options: Omit<ScenarioRunOptions, 'platforms'> = {},
 ): ScenarioResult[] {
   const platform = ENGINE_PLATFORMS[engine]
   const pairs: { node: ScenarioResult; record?: RunRecord }[] = []
@@ -303,7 +199,7 @@ export function runScenarioFilesInEngine(
           },
         ],
   )
-  const outcomes = runs.length > 0 ? runOnEngine(engine, projectDir, runs, options) : new Map()
+  const outcomes = runs.length > 0 ? runOnEngine(engine, runs) : new Map()
   return pairs.flatMap(({ node, record }, index) => {
     const base: ScenarioResult = {
       ...node,

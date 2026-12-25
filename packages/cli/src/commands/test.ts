@@ -37,11 +37,11 @@ export interface TestCommandOptions {
   bundle?: string
   update?: boolean
   json?: boolean
-  /** Runs each scenario in a watch engine too, after Node: `quickjs` or `rhino`. */
+  /** Runs each scenario in a watch engine too, after Node: `quickjs`. */
   engine?: string
   /** Runs each scenario in the app on a simulator or an emulator too, after Node. */
   target?: string
-  /** Lines of progress, such as the steps of a Gradle run. */
+  /** Lines of progress of a run on a device. */
   log?: (line: string) => void
   /** A missing snapshot fails instead of being written; the `CI` variable sets it. */
   ci?: boolean
@@ -101,7 +101,7 @@ function prepare(
   }
   const engine = options.engine as TestEngine | undefined
   if (engine !== undefined && !TEST_ENGINES.includes(engine)) {
-    throw new Error(`--engine is one of ${TEST_ENGINES.join(', ')}, not "${options.engine}"`)
+    throw new Error(`--engine is ${TEST_ENGINES.join(' or ')}, not "${options.engine}"`)
   }
   if (
     engine !== undefined &&
@@ -113,7 +113,7 @@ function prepare(
     )
   }
   const project = findProject(cwd)
-  const unavailable = engine === undefined ? undefined : engineUnavailable(engine, project)
+  const unavailable = engine === undefined ? undefined : engineUnavailable()
   if (unavailable !== undefined) return { run: { lines: [unavailable], exitCode: 2, results: [] } }
   const files =
     options.files && options.files.length > 0
@@ -178,10 +178,7 @@ export function runTests(cwd: string, options: TestCommandOptions = {}): TestRun
           platforms:
             options.platform === undefined ? undefined : [options.platform as TestPlatform],
         })
-      : runScenarioFilesInEngine(project, files, engine, {
-          ...sharedOptions(options),
-          log: options.log,
-        }),
+      : runScenarioFilesInEngine(project, files, engine, sharedOptions(options)),
   )
   return summarize(results, options)
 }

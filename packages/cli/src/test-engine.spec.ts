@@ -9,8 +9,7 @@ import { transcriptDifference } from './testing/engines'
  * `wear test --engine quickjs`: the scenarios run on Node and then in
  * QuickJS, built with the watchOS shell's shim. A scenario passes in the
  * engine when its transcript there equals Node's. Elsewhere than macOS, or
- * without Xcode, the engine case is skipped. The Rhino run needs Gradle and
- * a Wear OS project and is not run by this spec.
+ * without Xcode, the engine case is skipped.
  */
 
 const reason = nativeUnavailable([['--find', 'clang']])

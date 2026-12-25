@@ -213,7 +213,7 @@ wear test [files…]
 | `--bundle <bundle>`     | The bundle every scenario runs, `dev` or `release`, over its own.           |
 | `--update`              | Rewrite the stored snapshots.                                               |
 | `--json`                | Print one result object per scenario and platform as JSON and nothing else. |
-| `--engine <engine>`     | Also run each scenario in a watch engine, `quickjs` or `rhino` (below).     |
+| `--engine <engine>`     | Also run each scenario in a watch engine, `quickjs` (below).                |
 | `--target <platform>`   | Also run each scenario in the app on a simulator or an emulator (below).    |
 
 Without files it runs every scenario file under the app folder. It prints one line per scenario and platform, `pass`, `fail` or `skip` (a platform the scenario does not name), and for a failure the step and the message, the screen as text at that moment, and the last plugin calls:
@@ -243,7 +243,7 @@ A run shows the app's logic against the bridge as the shells speak it, on the sc
 
 ## In a watch engine
 
-`wear test --engine quickjs` runs each scenario on Node for watchOS and then in QuickJS, compiled from the watchOS shell's engine code with Xcode's clang on macOS. `wear test --engine rhino` runs each scenario on Node for Wear OS and then in Rhino, in a JVM test that Gradle runs in a copy of `platforms/wearos`; the project needs `wear add wearos`, with `wearos.engine` set to `rhino`. A project whose Wear OS shell runs QuickJS (the default) tests that engine with `--engine quickjs`, which runs the same QuickJS code as its shell. A scenario passes in the engine when its transcript there (the renders, the plugin calls, the requests, the warnings and errors, in their order) equals the one on Node. A difference prints as the entries that differ, the one on Node first:
+`wear test --engine quickjs` runs each scenario on Node for watchOS and then in QuickJS, compiled from the watchOS shell's engine code with Xcode's clang on macOS. The Wear OS shell runs the same QuickJS code. A scenario passes in the engine when its transcript there (the renders, the plugin calls, the requests, the warnings and errors, in their order) equals the one on Node. A difference prints as the entries that differ, the one on Node first:
 
 ```text
 pass  app/app.scenario.js  watchOS  a workout opens its detail screen
@@ -256,14 +256,10 @@ fail  app/app.scenario.js  watchOS, QuickJS  a workout opens its detail screen
 A scenario that fails or is skipped on Node does not run in the engine. When the engine cannot run on the machine, `wear test` says why and exits with 2:
 
 ```text message
---engine rhino runs the scenarios in a test of the Wear OS project: run "wear add wearos" first
+--engine quickjs builds QuickJS with Xcode's clang: <reason>
 ```
 
-```text message
-The Wear OS shell of this project runs QuickJS (wearos.engine), so it has no Rhino: run --engine quickjs
-```
-
-A run in an engine shows the engine itself: its parser, its library and how it formats numbers, dates and text, with the stack size of the watchOS shell's engine thread for QuickJS. It does not show the watch's build of the engine, the shells' memory limits, or the native side.
+A run in an engine shows the engine itself: its parser, its library and how it formats numbers, dates and text, with the stack size of the watchOS shell's engine thread. It does not show the watch's build of the engine, the shells' memory limits, or the native side.
 
 ## On a simulator or an emulator
 
