@@ -10,7 +10,9 @@ import { runSuite } from './lib/suite.mjs'
 import { chooseOption, previewTitle } from './lib/inspector.mjs'
 
 // Every handler counts the actions it receives; the first line shows the
-// count and the values the app holds.
+// count and the values the app holds. The handlers read the count with
+// `getState()`: a group's confirm can send two actions to the handlers of one
+// render, whose `state` is the same.
 const APP = `import { defineApp, WScreen, WPicker, WPickerGroup, WText } from '@wearjs/ui'
 
 const sports = [
@@ -22,7 +24,7 @@ const sports = [
 defineApp({
   state: { sport: 'run', minutes: 5, h: 1, m: 30, actions: 0 },
   screens: {
-    home: ({ state, set }) =>
+    home: ({ state, set, getState }) =>
       WScreen({
         title: 'Pickers',
         body: [
@@ -34,7 +36,7 @@ defineApp({
             label: 'Sport',
             options: sports,
             value: state.sport,
-            onChange: sport => set({ sport, actions: state.actions + 1 }),
+            onChange: sport => set({ sport, actions: getState().actions + 1 }),
           }),
           WPicker({
             key: 'minutes',
@@ -44,7 +46,7 @@ defineApp({
             minDigits: 2,
             wrap: true,
             value: state.minutes,
-            onChange: minutes => set({ minutes, actions: state.actions + 1 }),
+            onChange: minutes => set({ minutes, actions: getState().actions + 1 }),
           }),
           WPickerGroup({
             key: 'time',
@@ -57,7 +59,7 @@ defineApp({
                 min: 0,
                 max: 23,
                 value: state.h,
-                onChange: h => set({ h, actions: state.actions + 1 }),
+                onChange: h => set({ h, actions: getState().actions + 1 }),
               }),
               WPicker({
                 key: 'm',
@@ -66,7 +68,7 @@ defineApp({
                 max: 59,
                 minDigits: 2,
                 value: state.m,
-                onChange: m => set({ m, actions: state.actions + 1 }),
+                onChange: m => set({ m, actions: getState().actions + 1 }),
               }),
             ],
           }),
