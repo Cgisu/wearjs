@@ -3,7 +3,7 @@
 ## Setup
 
 ```sh
-git clone https://github.com/cgisu/wearjs.git
+git clone https://github.com/Cgisu/wearjs.git
 cd wearjs
 pnpm install
 pnpm test

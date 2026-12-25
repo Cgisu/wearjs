@@ -1,6 +1,6 @@
 # @wearjs/plugin-phone-link
 
-Messages and shared state between a [wear.js](https://github.com/cgisu/wearjs) app and its phone
+Messages and shared state between a [wear.js](https://github.com/Cgisu/wearjs) app and its phone
 app, over WatchConnectivity on watchOS and the Data Layer on Wear OS.
 
 ## Install

@@ -210,8 +210,8 @@ describe('the packaged files', () => {
 describe('vsce package', () => {
   it('reads the README links of the package folder, not of the repository root', () => {
     expect(readmeBaseUrls(manifest.repository)).toEqual({
-      content: 'https://github.com/cgisu/wearjs/blob/HEAD/packages/vscode-extension',
-      images: 'https://github.com/cgisu/wearjs/raw/HEAD/packages/vscode-extension',
+      content: 'https://github.com/Cgisu/wearjs/blob/HEAD/packages/vscode-extension',
+      images: 'https://github.com/Cgisu/wearjs/raw/HEAD/packages/vscode-extension',
     })
     expect(readmeBaseUrls('https://github.com/owner/repo')).toEqual({
       content: 'https://github.com/owner/repo/blob/HEAD',
@@ -335,7 +335,7 @@ describe('packaging with vsce', () => {
     // The README's relative links point into the package's folder.
     const readme = zipEntry(fs.readFileSync(result.file), 'extension/readme.md').toString()
     expect(readme).toContain(
-      '](https://github.com/cgisu/wearjs/blob/HEAD/packages/vscode-extension/LICENSE)',
+      '](https://github.com/Cgisu/wearjs/blob/HEAD/packages/vscode-extension/LICENSE)',
     )
     expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).toBe(trackedManifest)
   }, 120_000)

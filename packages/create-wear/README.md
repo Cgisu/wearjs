@@ -1,6 +1,6 @@
 # create-wear
 
-Creates a [wear.js](https://github.com/cgisu/wearjs) app.
+Creates a [wear.js](https://github.com/Cgisu/wearjs) app.
 
 ```sh
 npm create wear@next my-app

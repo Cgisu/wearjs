@@ -1,6 +1,6 @@
 # @wearjs/plugin-secure-storage
 
-Encrypted key-value storage for [wear.js](https://github.com/cgisu/wearjs), kept in the Keychain
+Encrypted key-value storage for [wear.js](https://github.com/Cgisu/wearjs), kept in the Keychain
 on watchOS and protected by an Android Keystore key on Wear OS.
 
 ## Install

@@ -83,6 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.7.0 and `androidx.test.ext:junit` 1.3.0. The Espresso that
   `ui-test-junit4` brought before failed there with `NoSuchMethodException`
   for `InputManager.getInstance`.
+- Every package names its repository with the account's own spelling,
+  `Cgisu/wearjs`: npm compares the address case-sensitively when a package is
+  published with provenance.
 
 ## [0.2.0-alpha.2] - 2026-12-14
 

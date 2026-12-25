@@ -1,6 +1,6 @@
 # @wearjs/plugin-attestation
 
-App attestation for [wear.js](https://github.com/cgisu/wearjs): evidence for your server that a
+App attestation for [wear.js](https://github.com/Cgisu/wearjs): evidence for your server that a
 request comes from your app on a genuine device. It uses App Attest on watchOS and the Play
 Integrity API on Wear OS.
 

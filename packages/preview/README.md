@@ -1,6 +1,6 @@
 # @wearjs/preview
 
-Draws [wear.js](https://github.com/cgisu/wearjs) screens in a browser, in a watchOS or Wear OS style.
+Draws [wear.js](https://github.com/Cgisu/wearjs) screens in a browser, in a watchOS or Wear OS style.
 `wear dev` uses it for its preview page.
 
 The preview approximates the native renderers. Check layout, fonts and motion on a simulator, an

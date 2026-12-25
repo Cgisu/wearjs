@@ -1,6 +1,6 @@
 # wear.js for Visual Studio Code
 
-Build, preview, inspect and run [wear.js](https://github.com/cgisu/wearjs) apps from the editor.
+Build, preview, inspect and run [wear.js](https://github.com/Cgisu/wearjs) apps from the editor.
 
 > Not on the Marketplace yet. [DEVELOPMENT.md](DEVELOPMENT.md) describes how to build and install it.
 

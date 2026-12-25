@@ -4,14 +4,14 @@
   "description": "wear.js testing kit: scenarios that drive a watch app on Node, in a test runner or with wear test",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "homepage": "https://github.com/Cgisu/wearjs#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cgisu/wearjs.git",
+    "url": "git+https://github.com/Cgisu/wearjs.git",
     "directory": "packages/testing"
   },
   "bugs": {
-    "url": "https://github.com/cgisu/wearjs/issues"
+    "url": "https://github.com/Cgisu/wearjs/issues"
   },
   "keywords": [
     "smartwatch",

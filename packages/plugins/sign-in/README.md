@@ -1,6 +1,6 @@
 # @wearjs/plugin-sign-in
 
-Sign-in for [wear.js](https://github.com/cgisu/wearjs): Sign in with Apple on watchOS, Credential
+Sign-in for [wear.js](https://github.com/Cgisu/wearjs): Sign in with Apple on watchOS, Credential
 Manager on Wear OS, and OAuth on each.
 
 ## Install

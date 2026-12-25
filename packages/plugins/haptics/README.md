@@ -1,6 +1,6 @@
 # @wearjs/plugin-haptics
 
-Haptic feedback for [wear.js](https://github.com/cgisu/wearjs), from `WKHapticType` on watchOS and
+Haptic feedback for [wear.js](https://github.com/Cgisu/wearjs), from `WKHapticType` on watchOS and
 `VibrationEffect` on Wear OS.
 
 ## Install

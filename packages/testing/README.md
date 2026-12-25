@@ -1,6 +1,6 @@
 # @wearjs/testing
 
-Scenario tests for [wear.js](https://github.com/cgisu/wearjs) apps. A scenario runs the app's device
+Scenario tests for [wear.js](https://github.com/Cgisu/wearjs) apps. A scenario runs the app's device
 bundle on Node, answers its plugin calls, taps its controls and reads its screens.
 
 ## Install

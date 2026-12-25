@@ -5,14 +5,14 @@
   "description": "Browser DevTools panel for the wear.js inspector (Manifest V3, no permissions)",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "homepage": "https://github.com/Cgisu/wearjs#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cgisu/wearjs.git",
+    "url": "git+https://github.com/Cgisu/wearjs.git",
     "directory": "packages/chrome-extension"
   },
   "bugs": {
-    "url": "https://github.com/cgisu/wearjs/issues"
+    "url": "https://github.com/Cgisu/wearjs/issues"
   },
   "scripts": {
     "build": "node scripts/build.mjs",

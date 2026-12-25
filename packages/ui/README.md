@@ -1,6 +1,6 @@
 # @wearjs/ui
 
-UI components, app model and navigation for [wear.js](https://github.com/cgisu/wearjs).
+UI components, app model and navigation for [wear.js](https://github.com/Cgisu/wearjs).
 Screens are drawn with SwiftUI on watchOS and Compose on Wear OS.
 
 ## Install

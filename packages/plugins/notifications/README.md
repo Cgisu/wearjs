@@ -1,6 +1,6 @@
 # @wearjs/plugin-notifications
 
-Local and push notifications for [wear.js](https://github.com/cgisu/wearjs), from
+Local and push notifications for [wear.js](https://github.com/Cgisu/wearjs), from
 UserNotifications on watchOS and `NotificationManager` on Wear OS.
 
 ## Install

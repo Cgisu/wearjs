@@ -1,6 +1,6 @@
 # @wearjs/plugin-speech
 
-Spoken text and short cue sounds for [wear.js](https://github.com/cgisu/wearjs), from
+Spoken text and short cue sounds for [wear.js](https://github.com/Cgisu/wearjs), from
 `AVSpeechSynthesizer` on watchOS and `TextToSpeech` on Wear OS.
 
 ## Install

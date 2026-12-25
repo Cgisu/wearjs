@@ -1,6 +1,6 @@
 # @wearjs/plugin-storage
 
-Key-value storage for [wear.js](https://github.com/cgisu/wearjs), kept in UserDefaults on watchOS
+Key-value storage for [wear.js](https://github.com/Cgisu/wearjs), kept in UserDefaults on watchOS
 and SharedPreferences on Wear OS.
 
 ## Install

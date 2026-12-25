@@ -1,6 +1,6 @@
 # @wearjs/plugin-location
 
-The watch's position for [wear.js](https://github.com/cgisu/wearjs), from Core Location on watchOS
+The watch's position for [wear.js](https://github.com/Cgisu/wearjs), from Core Location on watchOS
 and the fused location provider on Wear OS.
 
 ## Install

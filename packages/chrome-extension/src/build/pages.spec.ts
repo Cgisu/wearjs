@@ -2,11 +2,11 @@ import { GUIDE_PATH, PANEL_CSS, guideUrl, panelHtml } from './pages'
 
 describe('the panel page', () => {
   it('derives the guide address from a GitHub repository URL', () => {
-    const expected = `https://github.com/cgisu/wearjs/blob/main/${GUIDE_PATH}#chrome-extension`
-    expect(guideUrl('git+https://github.com/cgisu/wearjs.git')).toBe(expected)
-    expect(guideUrl('https://github.com/cgisu/wearjs')).toBe(expected)
-    expect(guideUrl('git@github.com:cgisu/wearjs.git')).toBeUndefined()
-    expect(guideUrl('https://example.com/cgisu/wearjs.git')).toBeUndefined()
+    const expected = `https://github.com/Cgisu/wearjs/blob/main/${GUIDE_PATH}#chrome-extension`
+    expect(guideUrl('git+https://github.com/Cgisu/wearjs.git')).toBe(expected)
+    expect(guideUrl('https://github.com/Cgisu/wearjs')).toBe(expected)
+    expect(guideUrl('git@github.com:Cgisu/wearjs.git')).toBeUndefined()
+    expect(guideUrl('https://example.com/Cgisu/wearjs.git')).toBeUndefined()
     expect(guideUrl(undefined)).toBeUndefined()
   })
 

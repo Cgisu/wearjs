@@ -1,6 +1,6 @@
 # @wearjs/devtools
 
-The inspector for [wear.js](https://github.com/cgisu/wearjs) apps: screens, state, navigation, plugin
+The inspector for [wear.js](https://github.com/Cgisu/wearjs) apps: screens, state, navigation, plugin
 calls, requests, logs and performance of a running app.
 
 `wear dev`, the Chrome extension and the Visual Studio Code extension include it. Install this package

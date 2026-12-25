@@ -1,6 +1,6 @@
 # @wearjs/plugin-buttons
 
-Presses of a watch's multifunction buttons for [wear.js](https://github.com/cgisu/wearjs) on Wear
+Presses of a watch's multifunction buttons for [wear.js](https://github.com/Cgisu/wearjs) on Wear
 OS. watchOS gives apps no hardware buttons.
 
 ## Install

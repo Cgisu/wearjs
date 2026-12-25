@@ -1,6 +1,6 @@
 # @wearjs/plugin-motion
 
-Accelerometer, gyroscope, steps and altitude for [wear.js](https://github.com/cgisu/wearjs), from
+Accelerometer, gyroscope, steps and altitude for [wear.js](https://github.com/Cgisu/wearjs), from
 Core Motion on watchOS and `SensorManager` on Wear OS.
 
 ## Install

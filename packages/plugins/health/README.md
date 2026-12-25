@@ -1,6 +1,6 @@
 # @wearjs/plugin-health
 
-Heart rate, steps, energy and workouts for [wear.js](https://github.com/cgisu/wearjs), from
+Heart rate, steps, energy and workouts for [wear.js](https://github.com/Cgisu/wearjs), from
 HealthKit on watchOS and Health Services on Wear OS.
 
 ## Install

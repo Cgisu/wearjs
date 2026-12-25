@@ -1,6 +1,6 @@
 # @wearjs/cli
 
-The `wear` command of [wear.js](https://github.com/cgisu/wearjs): create, preview, test, build and
+The `wear` command of [wear.js](https://github.com/Cgisu/wearjs): create, preview, test, build and
 run watch apps.
 
 ## Install

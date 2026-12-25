@@ -1,6 +1,6 @@
 # @wearjs/core
 
-The runtime of [wear.js](https://github.com/cgisu/wearjs): platform detection, plugin registration,
+The runtime of [wear.js](https://github.com/Cgisu/wearjs): platform detection, plugin registration,
 typed errors and the bridge to the native app.
 
 ## Install

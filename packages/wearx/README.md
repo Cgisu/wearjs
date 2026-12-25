@@ -1,6 +1,6 @@
 # @wearjs/wearx
 
-State management for [wear.js](https://github.com/cgisu/wearjs): stores with computed values and
+State management for [wear.js](https://github.com/Cgisu/wearjs): stores with computed values and
 actions. A screen re-renders when a value it read changes.
 
 ## Install

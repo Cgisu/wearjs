@@ -4,14 +4,14 @@
   "description": "wear.js secure storage plugin: string values kept by the platform keystore on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "homepage": "https://github.com/Cgisu/wearjs#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cgisu/wearjs.git",
+    "url": "git+https://github.com/Cgisu/wearjs.git",
     "directory": "packages/plugins/secure-storage"
   },
   "bugs": {
-    "url": "https://github.com/cgisu/wearjs/issues"
+    "url": "https://github.com/Cgisu/wearjs/issues"
   },
   "keywords": [
     "smartwatch",
