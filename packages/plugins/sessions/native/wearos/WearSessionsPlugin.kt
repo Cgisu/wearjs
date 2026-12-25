@@ -12,6 +12,7 @@ object WearSessionsPlugin {
     val source = WearSessionsSource(
       runtime.context,
       { event, dataJson -> runtime.emitPluginEvent("Sessions", event, dataJson) },
+      { WearPermissions.askForNotifications(runtime) },
     )
     runtime.onPhase(source::onPhase)
     runtime.onShutdown(source::detach)

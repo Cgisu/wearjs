@@ -117,6 +117,10 @@ export const wearSnapshotKt = (packageName: string = SHELL_PACKAGE): string =>
 export const wearOpenKt = (packageName: string = SHELL_PACKAGE, links = false): string =>
   withKotlinPackage(renderNativeFile('wearos/main/WearOpen.kt', { flags: { links } }), packageName)
 
+/** The request for the notification permission, which a workout or a session makes when it starts. */
+export const wearPermissionsKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/main/WearPermissions.kt'), packageName)
+
 /**
  * Links of the app's schemes (`links.schemes`), read from a VIEW intent into
  * an open request of the source `url`; only in a project with schemes. Plain

@@ -7,7 +7,8 @@ package wearjs.shell
  * replaced; events leave through emitPluginEvent. Readings run while the
  * activity is in front, which the runtime's phase tells it, and stop with
  * the activity; a running workout stays with its foreground service. The
- * permissions are asked for through the activity's launcher.
+ * permissions are asked for through the activity's launcher; the one to show
+ * the workout's notification when a workout has started.
  */
 object WearHealthPlugin {
   fun register(runtime: WearRuntime) {
@@ -16,6 +17,7 @@ object WearHealthPlugin {
       { event, dataJson -> runtime.emitPluginEvent("Health", event, dataJson) },
       runtime::requestPermissions,
       runtime::log,
+      { WearPermissions.askForNotifications(runtime) },
     )
     runtime.onPhase(source::onPhase)
     runtime.onShutdown(source::detach)

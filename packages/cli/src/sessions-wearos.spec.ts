@@ -174,6 +174,22 @@ describe('sessions capability on, Wear OS', () => {
     expect(source).toContain('import wearjs.app.R')
   })
 
+  it('asks for the notification permission after the session has started', () => {
+    const source = text(files, `${SRC}WearSessions.kt`)
+    const start = source.slice(
+      source.indexOf('private fun start('),
+      source.indexOf('private fun update('),
+    )
+    // After the answer to start: a refusal changes nothing for the session.
+    expect(start.indexOf('askForNotifications()')).toBeGreaterThan(
+      start.indexOf('complete(WearResult.json(state.toJson().toString()))'),
+    )
+    expect(source).toContain('WearSessionService.current?.showOnceAllowed()')
+    expect(text(files, `${SRC}WearSessionsPlugin.kt`)).toContain(
+      'WearPermissions.askForNotifications(runtime)',
+    )
+  })
+
   it('rejects with the messages of the contract', () => {
     const source = text(files, `${SRC}WearSessions.kt`)
     expect(source).toContain('Sessions.start failed: the app must be in front')
@@ -193,6 +209,19 @@ describe('sessions capability on, Wear OS', () => {
 })
 
 describe('sessions with notifications', () => {
+  it('shares the record of the asked permission with the notifications plugin', () => {
+    const files = generate({
+      ...withSessions,
+      capabilities: { sessions: true, notifications: true },
+    })
+    const shell = text(files, `${SRC}WearPermissions.kt`)
+    const plugin = text(files, `${SRC}WearNotifications.kt`)
+    expect(shell).toContain('RECORD = "wearjs_notifications"')
+    expect(plugin).toContain('getSharedPreferences("wearjs_notifications", Context.MODE_PRIVATE)')
+    expect(shell).toContain('ASKED = "asked"')
+    expect(plugin).toContain('const val ASKED = "asked"')
+  })
+
   it('declares POST_NOTIFICATIONS once and keeps the notification sources', () => {
     const files = generate({
       ...withSessions,

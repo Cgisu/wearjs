@@ -40,6 +40,7 @@ import {
   wearRuntimeKt,
   wearSnapshotKt,
   wearLinksKt,
+  wearPermissionsKt,
   wearOpenKt,
 } from './wearos-kotlin'
 import { shellConstants, wearGeneratedKt } from './shell-constants'
@@ -1395,6 +1396,10 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
             ]
           : []),
         { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
+        {
+          path: `${sourceDir}/WearPermissions.kt`,
+          content: wearPermissionsKt(),
+        },
         { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
         { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
         { path: `${sourceDir}/WearIconTable.kt`, content: wearIconTableKt(SHELL_PACKAGE) },

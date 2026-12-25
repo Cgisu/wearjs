@@ -237,6 +237,13 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
   exercise updates; the notification is posted again when the workout is
   paused or resumed, or when the time it shows is off by a second or more, not
   with each update.
+- From API 33, the user sees that notification only with the
+  [notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission).
+  The first workout or session that starts asks for it, once per install, after
+  `startWorkout` or `Sessions.start` has resolved, unless the app has asked through
+  `@wearjs/plugin-notifications` before. A refusal does not stop the workout.
+  An app that wants to choose the moment calls
+  `Notifications.requestPermissions()` earlier.
 - A workout and a session of `@wearjs/plugin-sessions` that run at the same
   time are two services with a notification each, and each ends with its own
   task. Which of them the watch face shows is the system's choice, by the

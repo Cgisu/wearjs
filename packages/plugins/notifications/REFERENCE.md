@@ -268,7 +268,10 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
 ### Wear OS (NotificationManager and AlarmManager)
 
 - `requestPermissions` → the `POST_NOTIFICATIONS` runtime permission from
-  API 33; `checkPermissions` also reads `areNotificationsEnabled`.
+  API 33; `checkPermissions` also reads `areNotificationsEnabled`. The first
+  session or workout of the sessions and health plugins asks for the same
+  permission when nothing has asked before; `checkPermissions` then answers
+  `granted` or `denied`, and `requestPermissions` can still ask.
 - Three channels, created before the first notification: one per priority.
 - `schedule` → posts now, or keeps the notification in the app's files and
   arms `AlarmManager.setAndAllowWhileIdle` for `at`. A receiver posts it when

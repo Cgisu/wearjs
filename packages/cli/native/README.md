@@ -18,7 +18,7 @@ installed.
 | `watchos/UnitTests/` | decoder, policy and interval tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift`, `WearPerf.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
 | `watchos/Companion/` | the sample iPhone app; the iPhone side of the phone link is the plugin's (`native/ios/` of `@wearjs/plugin-phone-link`) | `Companion/` |
 | `wearos/quickjs/` | the Kotlin side of the QuickJS engine (`WearEngine.kt`) and its JNI layer (`wear_jni.c`), which `scripts/build-wearos-engine.mjs` compiles into the prebuilt library of `assets/wearos-engine/`; the smoke test of the project's own script (`WearBundleSmokeTest.kt`) and the test of the engine's limits (`WearEngineLimitsTest.kt`), both on a device | `app/src/main/java/wearjs/shell/WearEngine.kt` and `app/src/androidTest/java/wearjs/shell/` (the C file is not written to a project) |
-| `wearos/main/` | activity, runtime, bridge result types, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
+| `wearos/main/` | activity, runtime, bridge result types, render model and screen, icons, policy, snapshot, the request for the notification permission | `app/src/main/java/wearjs/shell/` |
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
 | `wearos/measure/` | the recorder of the measure build type and its JVM tests; `wearos/release/WearMeasure.kt` is the stand-in of the debug and release builds | `app/src/measure/…`, `app/src/testMeasure/…` |
 | `wearos/test/`, `wearos/androidTest/` | JVM tests; the renderer's on-device tests (`RenderShellTest.kt`) and the starter app's interaction test (`RenderInteractionTest.kt`, app-owned and written once) | `app/src/test/…`, `app/src/androidTest/…` |
@@ -157,7 +157,9 @@ in its descriptor's `sources` and named by `plugin`. It uses the runtime's
 plugin API, the same one the app-owned `AppPlugins` files use:
 `registerPlugin`, `emitPluginEvent`, `onScriptReset`, `onPhase`,
 `networkViolation`; on Wear OS also `onShutdown`, `onKeyDown`, `onIntent`,
-`requestPermissions`, `context`, `activity` and `log`. On watchOS, hooks for
+`requestPermissions`, `context`, `activity` and `log`. A Wear OS plugin whose
+foreground service has a notification asks for the permission to show it with
+`WearPermissions.askForNotifications(runtime)`, once per install. On watchOS, hooks for
 the app delegate go to `WearAppEvents` in `launch()`. `WearRuntime`, the app
 entry and the activity hold no plugin code and no capability directive.
 

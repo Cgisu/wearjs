@@ -59,7 +59,9 @@ const heartRatePermission = device =>
     ? 'android.permission.health.READ_HEART_RATE'
     : 'android.permission.BODY_SENSORS'
 
+// The first workout asks for the notification permission; granted, nothing covers the probe.
 const grantHealth = device => {
+  device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`, { allowFail: true })
   for (const permission of [
     heartRatePermission(device),
     'android.permission.ACTIVITY_RECOGNITION',

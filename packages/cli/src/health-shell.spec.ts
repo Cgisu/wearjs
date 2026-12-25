@@ -462,6 +462,19 @@ describe('health capability on, Wear OS', () => {
     expect(text(files, 'WearWorkoutNotificationTest.kt')).toContain('usesLiveUpdate(37, true)')
   })
 
+  it('asks for the notification permission once the workout runs, and shows the notification once allowed', () => {
+    const source = text(files, 'WearHealth.kt')
+    // After the answer to startWorkout: a refusal changes nothing for the workout.
+    expect(source).toMatch(
+      /answer\?\.invoke\(WearResult\.ok\)\n\s*\/\/[^\n]*\n\s*if \(inFront\) askForNotifications\(\)/,
+    )
+    expect(source.match(/askForNotifications\(\)/g)).toHaveLength(1)
+    expect(source).toContain('if (inFront) WearWorkoutService.showOnceAllowed()')
+    expect(text(files, 'WearHealthPlugin.kt')).toContain(
+      'WearPermissions.askForNotifications(runtime)',
+    )
+  })
+
   it('starts the service again for a recovered workout that has none', () => {
     const source = text(files, 'WearHealth.kt')
     const recover = source.slice(source.indexOf('private fun recoverOwnedExercise()'))

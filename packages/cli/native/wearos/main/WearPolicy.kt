@@ -267,6 +267,14 @@ class WearLruCache<K, V>(val capacity: Int = __WEAR_TOKEN_IMAGE_CACHE_CAPACITY__
 fun wearObservesAmbient(alwaysOn: Boolean, deviceSdk: Int, targetSdk: Int): Boolean =
   alwaysOn || (deviceSdk >= 36 && targetSdk >= 36)
 
+/**
+ * Whether a started workout or session asks for the notification permission:
+ * a runtime permission from Android 13 (API 33) on, asked for once per install
+ * and not when the app has it or has asked for it.
+ */
+fun wearAsksForNotifications(deviceSdk: Int, held: Boolean, asked: Boolean): Boolean =
+  deviceSdk >= 33 && !held && !asked
+
 /** What a resumed activity tells the script. */
 enum class WearResumeStep { ACTIVE, WAKE, STAY_DIMMED }
 

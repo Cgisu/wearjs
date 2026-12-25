@@ -61,6 +61,7 @@ class WearHealthSource(
   /** Asks the user for runtime permissions; the callback gets the outcome per permission. */
   private val askPermissions: (Array<String>, () -> Unit) -> Boolean,
   internal val log: (String) -> Unit,
+  private val askForNotifications: () -> Unit,
 ) {
   private val main = Handler(Looper.getMainLooper())
   private val executor: Executor = ContextCompat.getMainExecutor(context)
@@ -121,6 +122,7 @@ class WearHealthSource(
   fun onPhase(phase: String) {
     main.post {
       inFront = phase == "active"
+      if (inFront) WearWorkoutService.showOnceAllowed()
       if (!inFront) {
         stopMeasuring()
         read?.finish(WearResult.json(HealthJson.noReading()))
@@ -644,6 +646,8 @@ class WearHealthSource(
         startAnswer = null
         if (state.started()) emit("workout", HealthJson.workout(state))
         answer?.invoke(WearResult.ok)
+        // The workout runs whatever the user answers.
+        if (inFront) askForNotifications()
       }, { error ->
         exercise.clearUpdateCallbackAsync(updateCallback)
         failStart(error.message ?: error.javaClass.simpleName)
@@ -979,6 +983,7 @@ class WearWorkoutService : Service() {
   }
 
   private fun notification(): Notification {
+    allowed = NotificationManagerCompat.from(this).areNotificationsEnabled()
     val time = clock ?: WorkoutClock(0, System.currentTimeMillis(), false)
     // Creating a channel that exists changes nothing.
     getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -1049,6 +1054,8 @@ class WearWorkoutService : Service() {
 
     // On the main thread only. Both outlast the activity, whose source is made again with it.
     private var current: WearWorkoutService? = null
+    /** Whether the user could see the notification when it was posted last. */
+    private var allowed = false
     /** The workout's active time as the notification shows it; null while no workout has the service. */
     private var clock: WorkoutClock? = null
 
@@ -1068,6 +1075,16 @@ class WearWorkoutService : Service() {
       if (!time.differsFrom(shown)) return
       clock = time
       current?.post()
+    }
+
+    /**
+     * The app is in front again: a notification posted while the app was not
+     * allowed to show one is posted again once it is, after the permission
+     * prompt or a change in the settings.
+     */
+    fun showOnceAllowed() {
+      val service = current ?: return
+      if (clock != null && !allowed && NotificationManagerCompat.from(service).areNotificationsEnabled()) service.post()
     }
 
     fun stop(context: Context) {

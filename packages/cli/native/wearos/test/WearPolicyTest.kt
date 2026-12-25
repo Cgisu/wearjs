@@ -262,6 +262,17 @@ class WearPolicyTest {
   }
 
   @Test
+  fun asksForNotificationsOnceFromAndroid13On() {
+    assertTrue(wearAsksForNotifications(deviceSdk = 33, held = false, asked = false))
+    assertTrue(wearAsksForNotifications(deviceSdk = 37, held = false, asked = false))
+    // Before API 33 there is nothing to ask for.
+    assertFalse(wearAsksForNotifications(deviceSdk = 32, held = false, asked = false))
+    assertFalse(wearAsksForNotifications(deviceSdk = 36, held = true, asked = false))
+    // Asked before, by a workout, a session or the notifications plugin: the answer stands.
+    assertFalse(wearAsksForNotifications(deviceSdk = 36, held = false, asked = true))
+  }
+
+  @Test
   fun aRenderOfAReplacedScriptIsDroppedAndStillAcknowledged() {
     val steps = mutableListOf<String>()
     wearApplyOnMain(

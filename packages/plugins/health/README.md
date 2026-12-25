@@ -52,7 +52,8 @@ if (heartRate === 'granted') {
 - On Wear OS, live `steps` and `activeEnergy` are available only during a workout, and energy
   includes the resting rate.
 - On Wear OS, the notification of a running workout is a Live Update or an ongoing activity with
-  the active time.
+  the active time. The first workout asks for the permission to show notifications; a refusal
+  hides that entry and does not stop the workout.
 
 [REFERENCE.md](REFERENCE.md) covers units, recovery after a relaunch, and the native behavior on
 each platform.

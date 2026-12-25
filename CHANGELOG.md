@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `POST_PROMOTED_NOTIFICATIONS` and uses `androidx.wear:wear-ongoing` 1.1.0
   and `androidx.core` 1.19.1. When the app starts again and finds its workout,
   the plugin starts the workout's service again.
+- On Wear OS from API 33, the first session or workout that starts asks for the
+  permission to show notifications, once per install, unless the app has asked
+  with `Notifications.requestPermissions()`. The call resolves before the user
+  answers, and a refusal does not stop the session or the workout.
 
 ### Changed
 

@@ -62,8 +62,11 @@ not allowed, an ongoing activity whose status the system ticks on the watch face
 and in Recents carries it (a stopwatch, or a timer to `endsAt`). `wearos.sessionDescription` is the special-use subtype text that
 Google Play reviews; the Play Console also asks for a foreground-service
 declaration. From API 33 the notification is shown only with the
-notification permission (ask with `@wearjs/plugin-notifications`); the
-service runs either way. Wear OS has no platform limit, so `expiresAt` is
+notification permission. The first session (or workout of
+`@wearjs/plugin-health`) that starts asks for it, once per install, after
+`start` has resolved, unless the app has asked through
+`@wearjs/plugin-notifications` before; the service runs whatever the user
+answers. Wear OS has no platform limit, so `expiresAt` is
 absent and `expiring` does not fire.
 
 ## Native handler contract
@@ -101,7 +104,7 @@ Rejections: `Sessions.start failed: the app must be in front`,
 
 ### Wear OS (foreground service, Live Update and ongoing activity)
 
-- Manifest: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`,
+- Manifest: `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`,
   `POST_PROMOTED_NOTIFICATIONS` (a manifest permission, not a runtime one), the
   service with `foregroundServiceType="specialUse"` and the
   `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` property from `wearos.sessionDescription`

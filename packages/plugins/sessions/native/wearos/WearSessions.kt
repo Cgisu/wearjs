@@ -125,6 +125,8 @@ class WearSessionService : Service() {
     stopSelf()
   }
   private var generation = -1
+  /** Whether the user could see the notification when it was posted last. */
+  private var allowed = false
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -160,6 +162,15 @@ class WearSessionService : Service() {
     schedule(state)
   }
 
+  /**
+   * The app is in front again: a notification posted while the app was not
+   * allowed to show one is posted again once it is, after the permission
+   * prompt or a change in the settings.
+   */
+  fun showOnceAllowed() {
+    if (!allowed && NotificationManagerCompat.from(this).areNotificationsEnabled()) refresh()
+  }
+
   private fun schedule(state: WearSessionState) {
     main.removeCallbacks(endRunnable)
     val endsAt = state.endsAt
@@ -172,6 +183,7 @@ class WearSessionService : Service() {
   }
 
   private fun show(state: WearSessionState) {
+    allowed = NotificationManagerCompat.from(this).areNotificationsEnabled()
     val manager = getSystemService(NotificationManager::class.java)
     // Creating a channel that exists changes nothing.
     manager.createNotificationChannel(
@@ -290,6 +302,7 @@ class WearSessionAlarmReceiver : BroadcastReceiver() {
 class WearSessionsSource(
   private val context: Context,
   private val emit: (event: String, dataJson: String) -> Unit,
+  private val askForNotifications: () -> Unit,
 ) {
   private val main = Handler(Looper.getMainLooper())
 
@@ -307,6 +320,7 @@ class WearSessionsSource(
   /** The activity's phase; a session starts only while it is "active". */
   fun onPhase(phase: String) {
     WearSessionHost.inFront = phase == "active"
+    if (WearSessionHost.inFront) WearSessionService.current?.showOnceAllowed()
   }
 
   fun handle(method: String, argsJson: String, complete: WearCompletion) {
@@ -354,6 +368,8 @@ class WearSessionsSource(
       return
     }
     complete(WearResult.json(state.toJson().toString()))
+    // The session runs whatever the user answers.
+    askForNotifications()
   }
 
   private fun update(args: JSONObject, complete: WearCompletion) {

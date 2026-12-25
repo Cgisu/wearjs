@@ -378,6 +378,7 @@ class WearNotificationsSource(
   }
 
   private companion object {
+    // WearPermissions reads and sets it as well, for a workout or a session that asks first.
     const val ASKED = "asked"
   }
 }
