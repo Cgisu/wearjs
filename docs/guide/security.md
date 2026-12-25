@@ -4,17 +4,17 @@ This page is for the author of a watch app. It lists what the runtime enforces, 
 
 ## What runs where
 
-- The app is one script, bundled by `wear sync` from `<appDir>/app.js` or `<appDir>/app.ts` and everything it imports, and copied into each platform project as a file (`platforms/watchos/app/app.js`, `platforms/wearos/app/src/main/assets/app/app.js`). A release build of each shell loads only that script; a debug build launched with its development channel can also load one from the development machine ([The development channel](#the-development-channel)). No function of the shells downloads code, but both engines have `eval` and `Function`: text that the script hands to them runs as script, so text from the network must never reach them ([Engines](engines.md#execution-limits)).
-- Release bundles define `__WEAR_DEV__` as `false`, so the developer-tools hook and the code that only development builds take are removed, from the script QuickJS loads and from the one lowered to ES5 for Rhino ([Engines](engines.md#the-bundle-pipeline)).
+- The app is one script, bundled by `wear sync` from `<appDir>/app.js` or `<appDir>/app.ts` and everything it imports, and copied into each platform project as a file (`platforms/watchos/app/app.js`, `platforms/wearos/app/src/main/assets/app/app.js`). A release build of each shell loads only that script; a debug build launched with its development channel can also load one from the development machine ([The development channel](#the-development-channel)). No function of the shells downloads code, but the engine has `eval` and `Function`: text that the script hands to them runs as script, so text from the network must never reach them ([Engines](engines.md#execution-limits)).
+- Release bundles define `__WEAR_DEV__` as `false`, so the developer-tools hook and the code that only development builds take are removed ([Engines](engines.md#the-bundle-pipeline)).
 - The script is the author's own code. It handles untrusted data (network responses, phone messages), and nothing in the runtime inspects that data for it.
 
-## What the engines prevent
+## What the engine prevents
 
-- **No host-language APIs.** The script scope of a Wear OS shell that runs Rhino is its safe standard scope (`initSafeStandardObjects`), which leaves out `java`, `Packages` and `getClass`, and every engine context has a class shutter that hides all Java classes from scripts. Without the shutter, Rhino hands a caught error the Java exception behind it (`e.javaException`, `e.rhinoException`), a Java object a script could call methods on. QuickJS, on watchOS and by default on Wear OS, is built without its own library of system functions (`quickjs-libc`, the `std` and `os` modules), so its script has the standard globals and the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
-- **Execution time.** An entry into the script (its startup, and each call the shell makes into it) that runs longer than 10 seconds is aborted in both engines, and the runtime stays usable.
-- **Memory.** QuickJS, on watchOS and in a Wear OS shell that runs it, has a heap of its own capped at 64 MB. Rhino keeps the script's objects in the app's Java heap and stops an entry that takes that heap above three quarters of what the device allows.
-- **Recursion.** Deep recursion of script functions fails as an error the script can catch in both engines instead of ending the process. QuickJS runs on a thread with a 4 MiB stack and stops at 3 MiB, on watchOS and on Wear OS; Rhino allows 10,000 nested calls.
-- **Nested data.** `JSON.parse` of deeply nested data from the network does not end the process in either engine. In QuickJS it throws a `SyntaxError` the script can catch. In Rhino it runs out of the thread's stack inside the engine's parser, as other recursion inside the engine's own code can: the shell ends that call before the script's `catch` is reached, logs the failure in debug builds, and the app keeps working.
+- **No host-language APIs.** QuickJS, the engine of each shell, is built without its own library of system functions (`quickjs-libc`, the `std` and `os` modules), so the script has the standard globals and the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
+- **Execution time.** An entry into the script (its startup, and each call the shell makes into it) that runs longer than 10 seconds is aborted, and the runtime stays usable.
+- **Memory.** The engine has a heap of its own capped at 64 MB.
+- **Recursion.** Deep recursion of script functions fails as an error the script can catch instead of ending the process. The engine runs on a thread with a 4 MiB stack and stops at 3 MiB.
+- **Nested data.** `JSON.parse` of deeply nested data from the network does not end the process: it throws a `SyntaxError` the script can catch.
 
 The limits are listed with their messages in [Engines](engines.md#execution-limits).
 

@@ -1,9 +1,7 @@
 /**
- * Kotlin sources for the Wear OS host shell: the JS runtime (Rhino, or QuickJS
- * when the project chooses it; see wearos-quickjs.ts) and a
- * Compose for Wear OS renderer for @wearjs/ui render-tree schema v1.
- * Rhino runs interpreted (optimizationLevel -1) — Android has no JVM
- * bytecode generation, and glance-sized apps do not need a JIT.
+ * Kotlin sources for the Wear OS host shell: the JS runtime (its engine is in
+ * wearos-quickjs.ts) and a Compose for Wear OS renderer for the @wearjs/ui
+ * render tree.
  */
 
 import { IMAGE_SRC_PATTERN } from '../assets'
@@ -17,16 +15,6 @@ import {
 
 /** Package of every generated Wear OS source; independent of the application id. */
 export const SHELL_PACKAGE = 'wearjs.shell'
-
-/**
- * Interpreted call frames a script may nest before the engine fails it. Rhino's
- * interpreter keeps script-to-script calls on the heap, so without a bound
- * runaway recursion fills the heap instead of failing.
- */
-export const MAX_INTERPRETER_DEPTH = 10_000
-
-/** The error of an evaluation that ran out of Java stack (native recursion such as JSON.parse). */
-export const STACK_OVERFLOW_MESSAGE = 'script exceeded the stack: recursion or nesting is too deep'
 
 /** \`IMAGE_SRC_PATTERN\` as a Kotlin string literal (\`$\` would start a template). */
 const kotlinImageRule = JSON.stringify(IMAGE_SRC_PATTERN).replace(/\$/g, '\\$')
@@ -47,23 +35,6 @@ export const mainActivityKt = (packageName: string = SHELL_PACKAGE): string =>
  */
 export const wearRuntimeKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(renderNativeFile('wearos/main/WearRuntime.kt'), packageName)
-
-/**
- * The Rhino engine entry points: the context factory with the sandbox and
- * the limits, the evaluation of a script file, the call of a global function
- * by reference, and the drain of promise jobs. No Android class is used, so
- * the JVM tests run the code the app runs.
- */
-export const wearEngineKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(
-    renderNativeFile('wearos/main/WearEngine.kt', {
-      tokens: {
-        MAX_INTERPRETER_DEPTH: String(MAX_INTERPRETER_DEPTH),
-        STACK_OVERFLOW_MESSAGE,
-      },
-    }),
-    packageName,
-  )
 
 /** The result type of plugin handlers and the code of an exception; plain JVM. */
 export const wearBridgeTypesKt = (packageName: string = SHELL_PACKAGE): string =>

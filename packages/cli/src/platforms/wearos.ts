@@ -37,7 +37,6 @@ import {
   renderWearIconsKt,
   SHELL_PACKAGE,
   wearBridgeTypesKt,
-  wearEngineKt,
   wearRuntimeKt,
   wearSnapshotKt,
   wearLinksKt,
@@ -70,7 +69,7 @@ import {
   wearMeasureTestKt,
   wearMeasureTestPath,
 } from './wearos-measure'
-import { SHRINK_RULES_PATH, shrinkRules } from './wearos-shrink'
+import { SHRINK_RULES_PATH } from './wearos-shrink'
 import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
@@ -80,11 +79,8 @@ import {
   wearDevChannelReleaseKt,
 } from './wearos-devchannel'
 import {
-  wearEngineCallTestKt,
-  wearBundleSmokeTestKt,
   wearQuickJsBundleSmokeTestKt,
   wearQuickJsEngineLimitsTestKt,
-  wearEngineTestKt,
   wearPolicyKt,
   wearPolicyTestKt,
 } from './wearos-policy'
@@ -106,13 +102,13 @@ import {
 } from './wearos-phonelink'
 import { readNativeFile } from './native-files'
 import { LINK_HOST, linkSchemes } from '../links'
-import { wearosEngine } from '../engine-facts'
 import {
   engineLibraryProblems,
   quickjsGradleAndroid,
   quickjsGradleDefaultConfig,
   quickjsGradleVerify,
   quickjsNativeFiles,
+  quickjsShrinkRules,
   wearQuickJsEngineKt,
 } from './wearos-quickjs'
 import { readPluginFile, renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
@@ -673,12 +669,11 @@ export const GRADLE_WRAPPER_ARGS = [
  * starts through cmd.exe with checked arguments (exec.ts).
  */
 /**
- * A QuickJS project builds with the prebuilt libraries of the CLI: the build
+ * A project builds with the prebuilt engine libraries of the CLI: the build
  * stops when one under jniLibs is missing or is not the one provenance.json
  * records. `wear sync` restores them.
  */
 const requireEngineLibraries = (ctx: PlatformContext): void => {
-  if (wearosEngine(ctx.config) !== 'quickjs') return
   const problems = engineLibraryProblems(ctx.platformDir)
   if (problems.length > 0) {
     throw new Error(
@@ -851,22 +846,8 @@ const googleServicesContent = (ctx: PlatformContext): string => {
   return text
 }
 
-/**
- * The engine of a Rhino project: pure-JVM Rhino, no NDK, one dependency
- * line. 1.7.15.1 is the patch release of the 1.7.15 line that fixes
- * GHSA-3w8q-xq97-5j7x (slow number formatting).
- */
-const RHINO_DEPENDENCY = `  // JS engine: pure-JVM Rhino, no NDK. The runtime reaches it through
-  // WearScriptEngine (WearEngine.kt); wearos.engine "quickjs" replaces it.
-  // 1.7.15.1 is the patch release of the 1.7.15 line that fixes
-  // GHSA-3w8q-xq97-5j7x (slow number formatting):
-  // github.com/mozilla/rhino/security/advisories/GHSA-3w8q-xq97-5j7x
-  implementation 'org.mozilla:rhino:1.7.15.1'
-`
-
 const appBuildGradle = (ctx: PlatformContext): string => {
   const context = whenContext(ctx)
-  const quickjs = wearosEngine(ctx.config) === 'quickjs'
   const applicationId = applicationIdFor(ctx)
   const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
   const targetSdk = targetSdkFor(ctx.config)
@@ -884,7 +865,7 @@ android {
   // wearjs.app.R; the application id below is the app's identity.
   namespace = '${APP_PACKAGE}'
   compileSdk = ${compileSdkFor(targetSdk)}
-${quickjs ? quickjsGradleAndroid : ''}
+${quickjsGradleAndroid}
   defaultConfig {
     applicationId = '${applicationId}'
     minSdk = ${minSdk}
@@ -892,7 +873,7 @@ ${quickjs ? quickjsGradleAndroid : ''}
     versionCode = ${versionCode}
     versionName = '${versionName}'
     testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
-${quickjs ? quickjsGradleDefaultConfig() : ''}  }
+${quickjsGradleDefaultConfig()}  }
 
 ${SIGNING_CONFIGS}
 
@@ -904,7 +885,7 @@ ${SIGNING_CONFIGS}
     release {
       manifestPlaceholders = [usesCleartextTraffic: 'false']
       // R8 shrinks the code and the resources (developer.android.com/build/shrink-code).
-      // The keep rules of the ${quickjs ? 'QuickJS' : 'Rhino'} engine are in proguard-rules.pro.
+      // The keep rules of the QuickJS engine are in proguard-rules.pro.
       minifyEnabled = true
       shrinkResources = true
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -934,7 +915,7 @@ ${SIGNING_CONFIGS}
     targetCompatibility = JavaVersion.VERSION_17
   }
 }
-${quickjs ? quickjsGradleVerify : ''}
+${quickjsGradleVerify}
 dependencies {
   implementation 'androidx.activity:activity-compose:1.9.3'
   // Splash screen showing the app icon on black (Wear OS quality WO-V15):
@@ -956,7 +937,7 @@ dependencies {
   // before the release build shrinks it); never the extended set:
   // developer.android.com/jetpack/androidx/releases/compose-material
   implementation 'androidx.compose.material:material-icons-core:1.7.8'
-${quickjs ? '' : RHINO_DEPENDENCY}
+
 ${pluginDependencies(context)}  // Local JVM tests for the render-tree parser (no emulator needed).
   // org.json overrides the android.jar stub so JSONObject works off-device.
   testImplementation 'junit:junit:4.13.2'
@@ -1292,7 +1273,6 @@ export const wearosPlatform: PlatformDefinition = {
     // A capability the configuration turns on needs its plugin package.
     requirePluginPackages(ctx.config, ctx.plugins, cliVersion())
     const context = whenContext(ctx)
-    const rhino = wearosEngine(ctx.config) === 'rhino'
     const schemes = linkSchemes(ctx.config)
     const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
@@ -1372,27 +1352,20 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           path: `${sourceDir}/WearRuntime.kt`,
           content: wearRuntimeKt(SHELL_PACKAGE),
         },
-        { path: SHRINK_RULES_PATH, content: shrinkRules(wearosEngine(ctx.config)) },
-        // The engine (wearos.engine): Rhino, or QuickJS with its native sources.
+        { path: SHRINK_RULES_PATH, content: quickjsShrinkRules },
+        // The engine: QuickJS, with its prebuilt libraries.
+        { path: `${sourceDir}/WearEngine.kt`, content: wearQuickJsEngineKt() },
+        ...quickjsNativeFiles(),
+        // The smoke test of the project's own script and the probe of the
+        // engine's limits, on a device: the library does not run on the JVM.
         {
-          path: `${sourceDir}/WearEngine.kt`,
-          content: rhino ? wearEngineKt() : wearQuickJsEngineKt(),
+          path: `${androidTestDir}/WearBundleSmokeTest.kt`,
+          content: wearQuickJsBundleSmokeTestKt(),
         },
-        ...(rhino ? [] : quickjsNativeFiles()),
-        // The smoke test of the project's own script: on the JVM for Rhino, on a device for QuickJS,
-        // and the probe of the QuickJS limits on a device.
-        ...(rhino
-          ? []
-          : [
-              {
-                path: `${androidTestDir}/WearBundleSmokeTest.kt`,
-                content: wearQuickJsBundleSmokeTestKt(),
-              },
-              {
-                path: `${androidTestDir}/WearEngineLimitsTest.kt`,
-                content: wearQuickJsEngineLimitsTestKt(),
-              },
-            ]),
+        {
+          path: `${androidTestDir}/WearEngineLimitsTest.kt`,
+          content: wearQuickJsEngineLimitsTestKt(),
+        },
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },
         {
           path: `${sourceDir}/WearPlugins.kt`,
@@ -1434,14 +1407,6 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${testDir}/WearOpenTest.kt`, content: wearOpenTestKt() },
         { path: `${testDir}/WearDisplayTest.kt`, content: wearDisplayTestKt() },
         { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
-        // The tests that run the engine on the JVM: Rhino only.
-        ...(rhino
-          ? [
-              { path: `${testDir}/WearEngineTest.kt`, content: wearEngineTestKt() },
-              { path: `${testDir}/WearEngineCallTest.kt`, content: wearEngineCallTestKt() },
-              { path: `${testDir}/WearBundleSmokeTest.kt`, content: wearBundleSmokeTestKt() },
-            ]
-          : []),
         // The enabled plugins' sources, tests and resources, and the files of the
         // host features they ask for; `wear sync` deletes them when a capability
         // is turned off again. The phone's MainActivity is the app's and stays.
@@ -1456,7 +1421,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           path: devChannelPath('release', packagePath),
           content: wearDevChannelReleaseKt(SHELL_PACKAGE),
         },
-        { path: devChannelTestPath(packagePath), content: devChannelTestKt(SHELL_PACKAGE, rhino) },
+        { path: devChannelTestPath(packagePath), content: devChannelTestKt(SHELL_PACKAGE) },
         // The measure variant has the recorder and, like release, no development channel.
         { path: wearMeasurePath('measure', packagePath), content: wearMeasureKt(SHELL_PACKAGE) },
         {
@@ -1681,7 +1646,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
     { command: 'adb', hint: 'Android SDK platform-tools — https://developer.android.com/studio' },
   ],
   notes: [
-    'Wear OS has no WebView, so the shell runs your bundled app in QuickJS, or in Rhino when wear.config.json sets "wearos.engine" to "rhino", and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
+    'Wear OS has no WebView, so the shell runs your bundled app in QuickJS and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
     `The project pins Gradle ${GRADLE_VERSION} and its checksum in gradle/wrapper/gradle-wrapper.properties, and "wear sync" keeps that pin. The first "wear build wearos" or "wear run wearos" creates the wrapper scripts with the system Gradle, at the pinned version and checksum; commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. Builds run the wrapper: ./gradlew, and gradlew.bat on Windows.`,
     'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. "wear build wearos --release" produces a signed app bundle for Google Play once platforms/wearos/keystore.properties describes your upload key; the command prints how when it is missing.',
   ],

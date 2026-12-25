@@ -1,8 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { addPlatform, platformContext } from './commands/add'
-import { checkBundle } from './commands/check'
+import { addPlatform } from './commands/add'
 import { createDeviceFrameResolver } from './commands/dev-frames'
 import { recordingForm } from './commands/dev-record'
 import { initProject } from './commands/init'
@@ -12,10 +11,7 @@ import {
   projectBundlePlan,
   syncProject,
 } from './commands/sync'
-import { loadConfig, writeConfig } from './config'
 import { bundleFormOf, bundleFormsFor } from './engine-facts'
-import { SHELL_FINGERPRINT_PATH, shellFingerprint } from './platforms/shell-fingerprint'
-import { getPlatformDefinition } from './platforms'
 import { composeBuildMaps, parseSourceMap } from './source-map'
 import { installWorkspacePlugins } from '../test/workspace-plugins'
 
@@ -40,21 +36,12 @@ const APP = [
 
 const dirs: string[] = []
 
-const makeProject = (
-  source = APP,
-  engine?: 'rhino' | 'quickjs',
-  platforms: string[] = [],
-): string => {
+const makeProject = (source = APP, platforms: string[] = []): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-form-'))
   dirs.push(dir)
   initProject({ projectDir: dir, appName: 'Form', appId: 'com.example.form' })
   installWorkspacePlugins(dir)
   fs.writeFileSync(path.join(dir, 'app/app.js'), source)
-  if (engine !== undefined) {
-    const config = loadConfig(dir)
-    config.wearos = { ...config.wearos, engine }
-    writeConfig(dir, config)
-  }
   for (const name of platforms) addPlatform(dir, name)
   return dir
 }
@@ -73,47 +60,28 @@ afterAll(() => {
 })
 
 describe('the form of the script of each shell', () => {
-  it('is the lowered one only on Wear OS with Rhino', () => {
+  it("is the bundler's output on each platform", () => {
     expect(bundleFormOf('watchos')).toBe('stage1')
     expect(bundleFormOf('wearos')).toBe('stage1')
-    expect(bundleFormOf('wearos', { wearos: { engine: 'rhino' } })).toBe('es5')
-    expect(bundleFormOf('wearos', { wearos: { engine: 'quickjs' } })).toBe('stage1')
-    expect(bundleFormOf('watchos', { wearos: { engine: 'rhino' } })).toBe('stage1')
-  })
-
-  it('lists each form once, the lowered one first', () => {
-    const quickjs = { wearos: { engine: 'quickjs' as const } }
-    const rhino = { wearos: { engine: 'rhino' as const } }
-    expect(bundleFormsFor(['wearos', 'watchos'], quickjs)).toEqual(['stage1'])
     expect(bundleFormsFor(['wearos', 'watchos'])).toEqual(['stage1'])
-    expect(bundleFormsFor(['wearos', 'watchos'], rhino)).toEqual(['es5', 'stage1'])
-    expect(bundleFormsFor(['wearos'], rhino)).toEqual(['es5'])
-    expect(bundleFormsFor([], quickjs)).toEqual([])
+    expect(bundleFormsFor([])).toEqual([])
   })
 
   it('is planned from the platforms a project has added', () => {
-    const none = makeProject(APP, 'quickjs')
-    expect(projectBundlePlan(none)).toEqual({ formOf: {}, forms: ['es5'], checkForm: 'es5' })
-    const wearos = makeProject(APP, 'quickjs', ['wearos'])
-    expect(projectBundlePlan(wearos)).toEqual({
+    expect(projectBundlePlan(makeProject())).toEqual({
+      formOf: {},
+      forms: ['es5'],
+      checkForm: 'es5',
+    })
+    expect(projectBundlePlan(makeProject(APP, ['wearos']))).toEqual({
       formOf: { wearos: 'stage1' },
       forms: ['stage1'],
       checkForm: 'stage1',
     })
-    const both = makeProject(APP, 'quickjs', ['watchos', 'wearos'])
-    expect(projectBundlePlan(both)).toEqual({
+    expect(projectBundlePlan(makeProject(APP, ['watchos', 'wearos']))).toEqual({
       formOf: { watchos: 'stage1', wearos: 'stage1' },
       forms: ['stage1'],
       checkForm: 'stage1',
-    })
-    // A project that does not set wearos.engine.
-    expect(projectBundlePlan(makeProject(APP, undefined, ['wearos'])).forms).toEqual(['stage1'])
-    // Rhino is the only shell that loads the lowered script, and it is the one the check reads.
-    const rhino = makeProject(APP, 'rhino', ['watchos', 'wearos'])
-    expect(projectBundlePlan(rhino)).toEqual({
-      formOf: { watchos: 'stage1', wearos: 'es5' },
-      forms: ['es5', 'stage1'],
-      checkForm: 'es5',
     })
   })
 })
@@ -217,9 +185,9 @@ describe('the stage 1 form of the device bundle', () => {
   })
 })
 
-describe('wear sync with the forms', () => {
-  it('writes the script of stage 1 to watchOS and to Wear OS with QuickJS, the same one', () => {
-    const dir = makeProject(APP, 'quickjs', ['watchos', 'wearos'])
+describe('wear sync', () => {
+  it('writes the same script to each shell', () => {
+    const dir = makeProject(APP, ['watchos', 'wearos'])
     const results = syncProject(dir)
     expect(read(dir, WATCHOS_APP)).toMatch(/class \w+|=>/)
     expect(read(dir, WEAROS_APP)).toBe(read(dir, WATCHOS_APP))
@@ -229,64 +197,22 @@ describe('wear sync with the forms', () => {
     ])
   })
 
-  it('writes the lowered script to a Rhino shell alone', () => {
-    const dir = makeProject(APP, 'rhino', ['watchos', 'wearos'])
-    const [watchos, wearos] = syncProject(dir)
-    expect(read(dir, WATCHOS_APP)).toMatch(/class \w+|=>/)
-    expect(read(dir, WEAROS_APP)).not.toMatch(/\bclass\b|=>|`/)
-    expect(wearos.bundleBytes).toBeGreaterThan(watchos.bundleBytes)
-  })
-
-  it('writes the script of stage 1 for a Wear OS sync alone, and the check still reads both engines', () => {
+  it('names every added platform in the findings of a sync of one', () => {
     const dir = makeProject(
       'globalThis.found = [1].findLast(n => n)\nglobalThis.t = queueMicrotask\n',
-      'quickjs',
       ['watchos', 'wearos'],
     )
     const [result] = syncProject(dir, 'wearos')
-    // Only QuickJS is among the engines: findLast exists there, queueMicrotask does not.
+    // findLast exists in QuickJS, queueMicrotask does not.
     expect(result.engineWarnings).toEqual([
       expect.stringContaining('QuickJS (watchOS, Wear OS) has no queueMicrotask'),
     ])
     expect(read(dir, WEAROS_APP)).toContain('findLast')
   })
 
-  it('reports a class of the lowering only for a project that has a lowered shell', () => {
+  it('reports nothing for a class that extends a built-in', () => {
     const source = 'class Day extends Date {}\nglobalThis.day = new Day()\n'
-    const wearosOnly = makeProject(source, 'quickjs', ['wearos'])
-    expect(syncProject(wearosOnly)[0].engineWarnings).toEqual([])
-    const both = makeProject(source, 'quickjs', ['watchos', 'wearos'])
-    expect(syncProject(both)[0].engineWarnings).toEqual([])
-    const rhino = makeProject(source, 'rhino', ['watchos', 'wearos'])
-    expect(syncProject(rhino)[0].engineWarnings).toEqual([expect.stringContaining('extends Date')])
-  })
-
-  it('stops for an engine error found in the checked script, and writes nothing', () => {
-    const dir = makeProject('globalThis.re = /x/u\n', 'rhino', ['wearos'])
-    expect(() => syncProject(dir)).toThrow(/cannot parse the regular expression/)
-    expect(fs.existsSync(path.join(dir, WEAROS_APP))).toBe(false)
-    const quickjs = makeProject('globalThis.re = /x/u\n', 'quickjs', ['wearos'])
-    expect(() => syncProject(quickjs)).not.toThrow()
-  })
-
-  it('checks the script of the form the project loads (wear sync --check)', () => {
-    const rhino = makeProject('globalThis.found = [1].findLast(n => n)\n', 'rhino', ['wearos'])
-    expect(checkBundle(rhino).warnings).toEqual([
-      expect.objectContaining({ message: expect.stringContaining('Rhino (Wear OS) has no') }),
-    ])
-    const quickjs = makeProject('globalThis.found = [1].findLast(n => n)\n', 'quickjs', ['wearos'])
-    expect(checkBundle(quickjs)).toEqual({ errors: [], warnings: [] })
-  })
-
-  it('gives the two engines different shell fingerprints', () => {
-    const fingerprint = (engine: 'rhino' | 'quickjs'): string => {
-      const dir = makeProject(APP, engine, ['wearos'])
-      const definition = getPlatformDefinition('wearos')
-      const files = definition.generate(platformContext(dir, definition))
-      expect(files.some(file => file.path === SHELL_FINGERPRINT_PATH.wearos)).toBe(true)
-      return shellFingerprint(files, 'wearos')
-    }
-    expect(fingerprint('rhino')).not.toBe(fingerprint('quickjs'))
+    expect(syncProject(makeProject(source, ['wearos']))[0].engineWarnings).toEqual([])
   })
 })
 

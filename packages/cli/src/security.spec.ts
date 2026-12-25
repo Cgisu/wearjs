@@ -8,13 +8,9 @@ import {
   wearPolicySwift,
 } from './platforms/watchos-policy'
 import { wearShimC } from './platforms/watchos-shim'
-import { readRepoPluginFile } from './platforms/native-files'
-import {
-  MAX_INTERPRETER_DEPTH,
-  STACK_OVERFLOW_MESSAGE,
-  wearEngineKt,
-  wearRuntimeKt,
-} from './platforms/wearos-kotlin'
+import { readNativeFile, readRepoPluginFile } from './platforms/native-files'
+import { wearRuntimeKt } from './platforms/wearos-kotlin'
+import { wearQuickJsEngineKt } from './platforms/wearos-quickjs'
 import {
   wearGeneratedKt,
   wearGeneratedSwift,
@@ -66,130 +62,52 @@ const fileContent = (files: ReturnType<typeof generate>, suffix: string): string
 
 describe('wearos engine sandbox and limits', () => {
   const kt = wearRuntimeKt('com.example.a')
-  // The context factory and the one entry into the engine (WearEngine.kt).
-  const engine = wearEngineKt('com.example.a')
+  const engine = wearQuickJsEngineKt('com.example.a')
 
-  it('uses the safe standard objects', () => {
-    expect(engine).toContain('scope = cx.initSafeStandardObjects()')
-    expect(`${kt}\n${engine}`).not.toContain('initStandardObjects()')
-  })
-
-  it('sets a deny-all class shutter and a call depth on every context it makes', () => {
-    const declaration =
-      'class WearContextFactory(\n  private val limitNanos: Long = EVAL_LIMIT_NANOS,\n' +
-      '  private val overBudget: () -> Boolean = WearHeapBudget()::exceeded,\n) : ContextFactory()'
-    expect(engine.indexOf(declaration)).toBeGreaterThanOrEqual(0)
-    const factory = engine.slice(
-      engine.indexOf(declaration),
-      engine.indexOf('override fun observeInstructionCount'),
-    )
-    expect(factory).toContain('override fun makeContext(): RhinoContext {')
-    expect(factory).toContain('cx.setClassShutter(ClassShutter { false })')
-    expect(factory).toContain('cx.maximumInterpreterStackDepth = MAX_INTERPRETER_DEPTH')
-    expect(engine).toContain(`const val MAX_INTERPRETER_DEPTH = ${MAX_INTERPRETER_DEPTH}`)
-    expect(engine).toContain('import org.mozilla.javascript.ClassShutter')
-    // Contexts come from this factory only.
-    expect(`${kt}\n${engine}`.match(/\S*enterContext\(\)/g)?.sort()).toEqual([
-      'factory.enterContext()',
-      'factory.enterContext()',
+  it('gives the script no object of the host: one function takes and returns text', () => {
+    // Text crosses the JNI layer as bytes; the script reaches no Java class.
+    expect(engine).toContain('fun host(op: ByteArray, payloads: Array<ByteArray>): ByteArray? {')
+    expect(engine).toContain('private val host: (String, List<String>) -> String?,')
+    // The globals the shim adds beside the language are pinned by engine-surface.spec.ts.
+    const jni = readNativeFile('wearos/quickjs/wear_jni.c')
+    expect(jni).not.toMatch(/\bJS_/)
+    expect(jni.match(/FindClass\([^)]*\)/g)).toEqual([
+      'FindClass(env, WEAR_JNI_CLASS)',
+      'FindClass(env, "[B")',
     ])
-    expect(engine).toContain('val cx = factory.enterContext()')
-    expect(engine).toContain(
-      'private val factory = WearContextFactory().also { it.onUnhandledRejection = onUnhandledRejection }',
-    )
   })
 
-  it('has an instruction-count watchdog that is caught at the evaluation boundary', () => {
-    expect(engine).toContain('class WearContextFactory(\n  private val limitNanos')
-    expect(engine).toContain('override fun observeInstructionCount')
-    expect(engine).toContain('cx.instructionObserverThreshold = 10000')
-    expect(engine).toContain('class WearScriptTimeout(message: String) : Error(message)')
-    // Each promise job starts a top call, which checks the same deadline.
-    expect(engine).toContain(
-      '  ): Any? {\n    checkLimits()\n    return super.doTopCall(callable, cx, scope, thisObj, args)',
-    )
-    const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
-    expect(boundary).toContain('catch (failure: WearScriptTimeout)')
-    expect(boundary.indexOf('factory.beginEvaluation()')).toBeGreaterThanOrEqual(0)
-    expect(boundary.indexOf('factory.beginEvaluation()')).toBeLessThan(
-      boundary.indexOf('body(RhinoContext.getCurrentContext())'),
-    )
-    expect(engine).toContain(
-      '): String? = wearEnter(factory) { cx -> cx.evaluateString(scope, code, filename, 1, null) }',
-    )
-    // Every evaluation and every call goes through that boundary.
-    expect(`${kt}\n${engine}`.match(/\.evaluateString\(/g)).toHaveLength(1)
-    // The runtime enters only through the engine's two functions, which use that boundary.
+  it('makes every engine with the time and heap limits of the shim', () => {
+    expect(engine).toContain('const val EVAL_LIMIT_NANOS = 10_000_000_000L')
+    expect(engine).toContain('const val MEMORY_LIMIT_BYTES = 64L * 1024 * 1024')
+    expect(engine.match(/WearQuickJs\.newEngine\(/g)).toHaveLength(1)
+    expect(engine).toContain('handle = WearQuickJs.newEngine(evalLimitNanos, memoryLimitBytes)')
+    // The shell takes the defaults: only a test makes an engine with other limits.
+    expect(kt.match(/WearScriptEngine\(/g)).toHaveLength(1)
+    expect(kt).not.toMatch(/evalLimitNanos|memoryLimitBytes/)
+  })
+
+  it('enters the script only through a whole-file evaluation and a call by name', () => {
+    expect(engine.match(/WearQuickJs\.eval\(/g)).toHaveLength(1)
+    expect(engine.match(/WearQuickJs\.callInvoke\(/g)).toHaveLength(1)
     expect(kt).toContain('enter(filename, context) { engine.evaluate(code, filename) }')
     expect(kt).toContain('enter(name) { engine.call(name, args) }')
-    expect(engine).toContain(
-      'fun evaluate(code: String, filename: String): String? = wearEvaluate(factory, scope, code, filename)',
-    )
-    expect(engine).toContain(
-      'fun call(name: String, args: List<WearArg>): String? = wearCall(factory, scope, name, args)',
-    )
-    expect(engine).toContain(
-      '): String? = wearEnter(factory) { cx ->\n  val target = ScriptableObject.getProperty(scope, name)',
-    )
+    expect(kt).not.toContain('WearQuickJs')
   })
 
-  it('reports running out of Java stack as a script error', () => {
-    const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
-    expect(boundary).toContain(
-      'catch (failure: StackOverflowError) {\n    renewContext(factory)\n    return STACK_OVERFLOW_MESSAGE',
-    )
-    // The same in the drain of the promise jobs that follows the entry.
-    expect(boundary).toContain(
-      'catch (failure: StackOverflowError) {\n      renewContext(factory)\n      return error ?: STACK_OVERFLOW_MESSAGE',
-    )
-    // A failure outside the script's own errors replaces the context.
-    expect(boundary).toContain(
-      'catch (failure: RhinoException) {\n    error = failure.message ?: failure.javaClass.simpleName',
-    )
-    expect(engine).toContain(`const val STACK_OVERFLOW_MESSAGE = "${STACK_OVERFLOW_MESSAGE}"`)
-  })
-
-  it('stops a script over its heap budget where the deadline is checked, as the time limit', () => {
-    const limits = engine.slice(engine.indexOf('private fun checkLimits()'))
-    expect(limits).toContain('if (overBudget()) throw WearScriptMemory()')
-    expect(engine).toContain('class WearScriptMemory : Error(MEMORY_MESSAGE)')
-    // Three quarters of the most the heap may grow to, read after a collection.
-    expect(engine).toContain('val limitBytes: Long = Runtime.getRuntime().maxMemory() / 4 * 3,')
-    expect(engine).toContain('runtime.gc()')
-    const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
-    for (const kind of ['WearScriptMemory', 'OutOfMemoryError']) {
-      // The entry, and the drain of the promise jobs that follows it, replace
-      // the context, which drops the queued jobs.
-      expect(boundary).toContain(
-        `catch (failure: ${kind}) {\n    renewContext(factory)\n    return MEMORY_MESSAGE`,
-      )
-      expect(boundary).toContain(
-        `catch (failure: ${kind}) {\n      renewContext(factory)\n      return error ?: MEMORY_MESSAGE`,
-      )
+  it('ships device tests of the limits and JVM tests of the policy', () => {
+    const files = generate('wearos')
+    const limits = files.find(file => file.path.endsWith('/WearEngineLimitsTest.kt'))
+    // The engine is a native library, which does not run on the JVM.
+    expect(limits?.path).toContain('app/src/androidTest/')
+    for (const test of [
+      'deepRecursionIsAnErrorTheScriptCatches',
+      'anEndlessLoopStopsAtTheTimeLimit',
+      'anEndlessAllocationStopsAtTheHeapLimit',
+      'deeplyNestedJsonIsASyntaxErrorTheScriptCatches',
+    ]) {
+      expect(limits?.content).toContain(`fun ${test}()`)
     }
-    // A rejection whose reason cannot be read for want of memory is reported without it.
-    expect(engine).toContain(
-      'failure is VirtualMachineError && failure !is StackOverflowError && failure !is OutOfMemoryError',
-    )
-  })
-
-  it('ships JVM tests of the sandbox, the limits and the policy', () => {
-    // The tests of the sandbox run Rhino on the JVM: a QuickJS shell has none.
-    const files = getPlatformDefinition('wearos').generate({
-      plugins: workspacePlugins(),
-      projectDir: '/p',
-      platformDir: '/p/platforms/wearos',
-      config: { ...base, wearos: { engine: 'rhino' } },
-    })
-    expect(generate('wearos').some(file => file.path.endsWith('/WearEngineTest.kt'))).toBe(false)
-    const engine = fileContent(files, '/WearEngineTest.kt')
-    expect(engine).toContain('fun aCaughtErrorCarriesNoJavaObjects()')
-    expect(engine).toContain('e.javaException')
-    expect(engine).toContain('e.rhinoException')
-    expect(engine).toContain('typeof java, typeof Packages, typeof getClass')
-    expect(engine).toContain('fun deeplyNestedJsonIsAScriptErrorAndTheEngineStaysUsable()')
-    expect(engine).toContain('fun runawayRecursionIsAScriptErrorTheScriptCanCatch()')
-    expect(engine).toContain('File("src/main/assets/bootstrap.js")')
     expect(fileContent(files, '/WearPolicyTest.kt')).toContain(
       'fun aReleaseBuildLogsNoScriptText()',
     )

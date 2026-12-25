@@ -151,9 +151,6 @@ class WearMeasureRecorder(
 
 /** The recorder of the measure build, on the clock and the logcat tag of the process. */
 object WearMeasure {
-  /** Whether the engine has a heap of its own (QuickJS); it stays so for the process. */
-  @Volatile private var ownHeap = false
-
   /** Reads the bytes of the engine's own heap, or -1 without a reading; set by the running WearRuntime. */
   @Volatile private var engineBytes: (() -> Long)? = null
 
@@ -165,17 +162,9 @@ object WearMeasure {
       write = { line -> Log.i("wear.perf", "[wear perf] $line") },
       schedule = { delay, task -> main.postDelayed(task, delay) },
       sample = {
-        // QuickJS: the bytes of its own heap, as on watchOS, or no reading
-        // (no runtime, or no answer in time); never the Java heap. Rhino has
-        // no heap of its own: the Java heap after a collection, which holds
-        // the whole app, Rhino included.
-        val heap = if (ownHeap) {
-          engineBytes?.invoke()?.takeIf { it >= 0 }
-        } else {
-          System.gc()
-          val runtime = Runtime.getRuntime()
-          runtime.totalMemory() - runtime.freeMemory()
-        }
+        // The bytes of the engine's own heap, as on watchOS, or no reading
+        // (no runtime, or no answer in time); never the Java heap.
+        val heap = engineBytes?.invoke()?.takeIf { it >= 0 }
         WearMeasureSample(
           footprintKilobytes = Debug.getPss(),
           heapKilobytes = heap?.let { it / 1024 },
@@ -202,11 +191,10 @@ object WearMeasure {
   fun background() = recorder.background()
 
   /**
-   * How a sample reads the engine's own heap: set by a runtime whose engine
-   * has one when it starts, and cleared (null) when it shuts down.
+   * How a sample reads the engine's own heap: set by a runtime when it
+   * starts, and cleared (null) when it shuts down.
    */
   fun engineMemory(read: (() -> Long)?) {
-    if (read != null) ownHeap = true
     engineBytes = read
   }
 }

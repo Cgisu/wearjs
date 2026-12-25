@@ -110,7 +110,7 @@ describe('a plugin package outside the built-in table', () => {
       descriptor.wearos.permissions = [{ name: 'android.permission.INTERNET' }]
       descriptor.wearos.dependencies = [
         { notation: 'com.example:lib:latest' },
-        { notation: 'org.mozilla:rhino:1.7.14' },
+        { notation: 'androidx.wear:wear:1.3.0' },
         { notation: 'com.example:other' },
       ]
     })
@@ -118,7 +118,7 @@ describe('a plugin package outside the built-in table', () => {
       'wearos.resources[0].to: a resource name starts with the plugin\'s "resourcePrefix"',
       'wearos.permissions[0]: the shell declares android.permission.INTERNET',
       'wearos.dependencies[0]: "com.example:lib:latest" needs an exact version (a library of a bill of materials of the plugin may leave it out)',
-      'wearos.dependencies[1]: the shell or a built-in plugin declares org.mozilla:rhino',
+      'wearos.dependencies[1]: the shell or a built-in plugin declares androidx.wear:wear',
       'wearos.dependencies[2]: "com.example:other" needs an exact version (a library of a bill of materials of the plugin may leave it out)',
     ])
   })

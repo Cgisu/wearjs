@@ -5,7 +5,6 @@ import * as vm from 'vm'
 import * as ts from 'typescript'
 import { typecheckProject } from '../test/typecheck'
 import { addPlatform } from './commands/add'
-import { loadConfig, writeConfig } from './config'
 import {
   PROJECT_DEPENDENCIES,
   TYPESCRIPT_RANGE,
@@ -217,18 +216,11 @@ __WEAR_HOST__.render({
 })
 `
 
-/** Chooses the Rhino shell for Wear OS, whose script is the one that is lowered to ES5. */
-const useRhino = (dir: string): void => {
-  const config = loadConfig(dir)
-  writeConfig(dir, { ...config, wearos: { ...config.wearos, engine: 'rhino' } })
-}
-
 const bundleOf = (entry: string, source: string, dev: boolean): string => {
   const dir = makeDir()
   initProject({ projectDir: dir, appName: 'Equivalence', appId: 'com.example.equivalence' })
   fs.rmSync(path.join(dir, 'app/app.js'))
   put(dir, entry, source)
-  useRhino(dir)
   addPlatform(dir, 'wearos')
   syncProject(dir, 'wearos', { dev })
   return fs.readFileSync(path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'), 'utf8')
@@ -248,28 +240,15 @@ const firstRender = (bundle: string): unknown => {
   return payloads[0]
 }
 
-/** The syntax kinds the Rhino 1.7.15 parser rejects or that ES5 engines do not have. */
-const ES2015_KINDS: Partial<Record<ts.SyntaxKind, string>> = {
-  [ts.SyntaxKind.ArrowFunction]: 'arrow function',
-  [ts.SyntaxKind.ClassDeclaration]: 'class',
-  [ts.SyntaxKind.ClassExpression]: 'class',
-  [ts.SyntaxKind.TemplateExpression]: 'template literal',
-  [ts.SyntaxKind.NoSubstitutionTemplateLiteral]: 'template literal',
-  [ts.SyntaxKind.SpreadElement]: 'spread',
-  [ts.SyntaxKind.SpreadAssignment]: 'spread',
-  [ts.SyntaxKind.ObjectBindingPattern]: 'destructuring',
-  [ts.SyntaxKind.ArrayBindingPattern]: 'destructuring',
-  [ts.SyntaxKind.ForOfStatement]: 'for-of',
-  [ts.SyntaxKind.ShorthandPropertyAssignment]: 'shorthand property',
-  [ts.SyntaxKind.ComputedPropertyName]: 'computed property',
-  [ts.SyntaxKind.YieldExpression]: 'yield',
-  [ts.SyntaxKind.AwaitExpression]: 'await',
+/** Syntax of the entry that is newer than ES2017, the syntax a device bundle has. */
+const LATER_KINDS: Partial<Record<ts.SyntaxKind, string>> = {
+  [ts.SyntaxKind.SpreadAssignment]: 'object spread',
   [ts.SyntaxKind.QuestionDotToken]: 'optional chaining',
   [ts.SyntaxKind.QuestionQuestionToken]: 'nullish coalescing',
-  [ts.SyntaxKind.AsteriskAsteriskToken]: 'exponent operator',
+  [ts.SyntaxKind.PropertyDeclaration]: 'class field',
 }
 
-const es2015Syntax = (code: string): string[] => {
+const laterSyntax = (code: string): string[] => {
   const file = ts.createSourceFile(
     'bundle.js',
     code,
@@ -279,21 +258,9 @@ const es2015Syntax = (code: string): string[] => {
   )
   const found = new Set<string>()
   const visit = (node: ts.Node): void => {
-    const name = ES2015_KINDS[node.kind]
+    const name = LATER_KINDS[node.kind]
     if (name) {
       found.add(name)
-    }
-    if (
-      ts.isVariableDeclarationList(node) &&
-      (node.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0
-    ) {
-      found.add('let or const')
-    }
-    if (ts.isParameter(node) && (node.initializer || node.dotDotDotToken)) {
-      found.add('default or rest parameter')
-    }
-    if (ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent)) {
-      found.add('method shorthand')
     }
     ts.forEachChild(node, visit)
   }
@@ -302,12 +269,14 @@ const es2015Syntax = (code: string): string[] => {
 }
 
 describe('a TypeScript entry', () => {
-  it('has no syntax of ES2015 or later in the device bundle, in release and in development', () => {
-    // The checker itself must be able to fail: the unlowered text has all of it.
-    expect(es2015Syntax(PLAIN)).toEqual(expect.arrayContaining(['class', 'arrow function']))
+  it('has no types and no syntax later than ES2017 in the device bundle, in release and in development', () => {
+    // The checker itself must be able to fail: the source has such syntax.
+    expect(laterSyntax(PLAIN)).toEqual(
+      expect.arrayContaining(['optional chaining', 'nullish coalescing']),
+    )
     for (const dev of [false, true]) {
       const bundle = bundleOf('app/app.ts', TYPED, dev)
-      expect({ dev, syntax: es2015Syntax(bundle) }).toEqual({ dev, syntax: [] })
+      expect({ dev, syntax: laterSyntax(bundle) }).toEqual({ dev, syntax: [] })
       expect(bundle).not.toMatch(/\binterface\b|: string\b|\bRoutes\b|\bHandler\b/)
     }
   })
@@ -337,7 +306,6 @@ describe('a TypeScript entry', () => {
     const dir = makeDir()
     initProject({ projectDir: dir, appName: 'Same', appId: 'com.example.same', typescript: true })
     fs.writeFileSync(path.join(dir, 'app/app.ts'), TYPED)
-    useRhino(dir)
     addPlatform(dir, 'wearos')
     addPlatform(dir, 'watchos')
     syncProject(dir, undefined, { dev: true })
@@ -346,9 +314,9 @@ describe('a TypeScript entry', () => {
       'utf8',
     )
     const watchos = fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
-    // Each shell gets the form it loads: Rhino on Wear OS the lowered script, watchOS the bundler's output.
-    expect(wearos).toBe(buildDeviceBundleDetailed(dir, { dev: true }).code)
-    expect(watchos).toBe(buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' }).code)
+    const built = buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' }).code
+    expect(wearos).toBe(built)
+    expect(watchos).toBe(built)
   })
 
   it('maps a device position to the line of app/app.ts, not to the line of the bundle', () => {
@@ -411,7 +379,6 @@ const starterBundle = (typescript: boolean): string => {
   stagePackage(dir, 'core', 'core')
   stagePackage(dir, 'wearx', 'wearx')
   stagePackage(dir, 'ui', 'ui')
-  useRhino(dir)
   addPlatform(dir, 'wearos')
   syncProject(dir, 'wearos')
   return fs.readFileSync(path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'), 'utf8')
@@ -615,7 +582,7 @@ describe('wear init', () => {
       expect(typed).toBeDefined()
       expect(JSON.stringify(typed)).toContain('Workouts')
       expect(typed).toEqual(plain)
-      expect(es2015Syntax(starterBundle(true))).toEqual([])
+      expect(laterSyntax(starterBundle(true))).toEqual([])
     },
     SLOW,
   )

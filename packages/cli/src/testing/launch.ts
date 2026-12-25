@@ -1,12 +1,6 @@
+import { PLATFORM_ENGINES } from '../engine-facts'
 import { NodeRun, type RunOutcome } from './node-harness'
-import {
-  appBundle,
-  findProject,
-  projectEngine,
-  setupFiles,
-  type BundleKind,
-  type TestPlatform,
-} from './scenarios'
+import { appBundle, findProject, setupFiles, type BundleKind, type TestPlatform } from './scenarios'
 
 /** Where and how {@link launchApp} runs the app. */
 export interface LaunchOptions {
@@ -204,7 +198,7 @@ export class LaunchedApp {
 export function launchApp(definition: object, options: LaunchOptions = {}): LaunchedApp {
   const project = options.project ?? findProject()
   const platform = options.platform ?? 'watchos'
-  const engine = projectEngine(project, platform)
+  const engine = PLATFORM_ENGINES[platform]
   const run = new NodeRun({
     id: 'launch',
     setup: setupFiles(project, platform),

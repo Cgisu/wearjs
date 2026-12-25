@@ -138,54 +138,34 @@ describe('wear sync keeps the shell current', () => {
     expect(result.refreshed).toEqual(['app/build.gradle', SHELL_FINGERPRINT_PATH.wearos])
   })
 
-  it('changes the engine of the Wear OS shell both ways and leaves no file of the other', () => {
+  it('removes the files of the engine that a shell of an earlier version could run', () => {
     const dir = makeProject()
     addPlatform(dir, 'wearos')
     syncProject(dir, 'wearos')
-    const main = 'platforms/wearos/app/src/main'
-    // The default is QuickJS: the prebuilt libraries and no Rhino file.
-    const quickjsFiles = Object.keys(walk(path.join(dir, 'platforms/wearos/app/src'))).sort()
-    // The prebuilt libraries and no native sources: the build needs no NDK.
-    for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
-      expect(exists(dir, `${main}/jniLibs/${abi}/libwearjs.so`)).toBe(true)
+    const root = 'platforms/wearos'
+    const before = Object.keys(walk(path.join(dir, root, 'app/src'))).sort()
+    // What such a sync wrote beside the files of today, unchanged since, with
+    // the record of it.
+    const record = path.join(dir, root, '.wear/generated.json')
+    const recorded = JSON.parse(fs.readFileSync(record, 'utf8')) as {
+      files: string[]
+      hashes: Record<string, string>
     }
-    expect(exists(dir, 'platforms/wearos/app/engine/provenance.json')).toBe(true)
-    expect(exists(dir, `${main}/cpp`)).toBe(false)
-    expect(read(dir, `${main}/java/wearjs/shell/WearEngine.kt`)).toContain('WearQuickJs')
-    expect(read(dir, 'platforms/wearos/app/build.gradle')).not.toContain('org.mozilla:rhino')
-    // A device runs the smoke test of the project's own script; the JVM tests of Rhino are gone.
-    const smoke = 'platforms/wearos/app/src/androidTest/java/wearjs/shell/WearBundleSmokeTest.kt'
-    expect(exists(dir, smoke)).toBe(true)
-    expect(
-      exists(dir, 'platforms/wearos/app/src/test/java/wearjs/shell/WearBundleSmokeTest.kt'),
-    ).toBe(false)
-    for (const test of ['WearEngineTest.kt', 'WearEngineCallTest.kt']) {
-      expect(exists(dir, `platforms/wearos/app/src/test/java/wearjs/shell/${test}`)).toBe(false)
-    }
-
-    updateConfig(dir, c => {
-      c.wearos = { engine: 'rhino' }
-    })
-    syncProject(dir, 'wearos')
-    const rhinoFiles = Object.keys(walk(path.join(dir, 'platforms/wearos/app/src'))).sort()
-    expect(rhinoFiles.some(file => /^main\/(cpp|jniLibs)\//.test(file))).toBe(false)
-    expect(rhinoFiles).toContain('test/java/wearjs/shell/WearEngineTest.kt')
-    expect(exists(dir, `${main}/jniLibs`)).toBe(false)
-    expect(exists(dir, smoke)).toBe(false)
-    expect(
-      exists(dir, 'platforms/wearos/app/src/test/java/wearjs/shell/WearBundleSmokeTest.kt'),
-    ).toBe(true)
-    expect(exists(dir, 'platforms/wearos/app/engine')).toBe(false)
-    expect(read(dir, `${main}/java/wearjs/shell/WearEngine.kt`)).toContain('org.mozilla.javascript')
-
-    // Back to the default: removing the key gives the first shell again.
-    updateConfig(dir, c => {
-      c.wearos = {}
-    })
-    syncProject(dir, 'wearos')
-    expect(Object.keys(walk(path.join(dir, 'platforms/wearos/app/src'))).sort()).toEqual(
-      quickjsFiles,
+    const old = ['WearEngineTest.kt', 'WearEngineCallTest.kt', 'WearBundleSmokeTest.kt'].map(
+      name => `app/src/test/java/wearjs/shell/${name}`,
     )
+    for (const file of old) {
+      const content = `// ${file}\n`
+      fs.mkdirSync(path.dirname(path.join(dir, root, file)), { recursive: true })
+      fs.writeFileSync(path.join(dir, root, file), content)
+      recorded.files.push(file)
+      recorded.hashes[file] = createHash('sha256').update(content).digest('hex')
+    }
+    fs.writeFileSync(record, JSON.stringify(recorded))
+
+    syncProject(dir, 'wearos')
+    for (const file of old) expect(exists(dir, `${root}/${file}`)).toBe(false)
+    expect(Object.keys(walk(path.join(dir, root, 'app/src'))).sort()).toEqual(before)
   })
 
   it('keeps files the user created in the platform directory', () => {

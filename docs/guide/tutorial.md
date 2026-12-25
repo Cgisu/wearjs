@@ -663,5 +663,5 @@ npx wear run watchos
 
 - Each step renders payloads that pass `validatePayload`, and the last render is the home screen.
 - The finished app is driven through list selection, the route parameter, back, the toggle, finishing a workout (store, haptic, storage, one render), a store change from outside a handler, and restoring saved data.
-- The example is bundled with the same steps `wear sync` runs (bundle, lower to ES5, minify) for a Rhino Wear OS shell and run in a JavaScript context without `Proxy` and `Reflect`, as with Rhino.
+- The example is bundled with the same steps `wear sync` runs (bundle, minify) and run in a JavaScript context with the bridge of the Wear OS shell.
 - The example's scenario runs as `npm test` runs it, on each platform.

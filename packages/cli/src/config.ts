@@ -59,12 +59,6 @@ export interface WearConfig {
     applicationId?: string
     minSdkVersion?: number
     targetSdkVersion?: number
-    /**
-     * The engine the Wear OS shell runs the script in: `quickjs` (default),
-     * the engine of the watchOS shell, as a prebuilt library of
-     * the CLI (the app build needs no NDK), or `rhino`, which is planned for removal before 1.0.
-     */
-    engine?: 'rhino' | 'quickjs'
     /** Firebase google-services.json for push on Wear OS (relative to the project, or `~/…`). */
     googleServicesFile?: string
     /** Special-use subtype text of the session service; required for the Wear OS shell when `capabilities.sessions` is on. */
@@ -530,12 +524,17 @@ export function validateConfig(raw: unknown, options: ValidateOptions = {}): Wea
       ['push', 'fcmServiceAccountPath'],
     )
   }
-  const engine = config.wearos?.engine as unknown
-  const engines = CONFIG_SPEC.wearos.fields.engine.enum as readonly string[]
-  if (engine !== undefined && (typeof engine !== 'string' || !engines.includes(engine))) {
+  // Earlier versions chose the engine with `wearos.engine`. A leftover
+  // "quickjs" says what the shell does and is an unknown key like any other.
+  const engine = (config.wearos as { engine?: unknown } | undefined)?.engine
+  if (engine !== undefined && engine !== 'quickjs') {
     throw new ConfigError(
-      `wearos.engine "${String(engine)}" must be one of ${engines.join(', ')}`,
+      `wearos.engine "${String(engine)}" is not supported: the engine is no longer a setting, and the Wear OS shell runs the app in QuickJS. Remove "engine" under "wearos" in wear.config.json, then run "wear sync".`,
       ['wearos', 'engine'],
+      {
+        fix: 'Remove "engine" under "wearos" in wear.config.json, then run "wear sync".',
+        edits: [{ path: ['wearos', 'engine'], remove: true }],
+      },
     )
   }
   const phoneApp = config.phoneLink?.phoneApp as unknown

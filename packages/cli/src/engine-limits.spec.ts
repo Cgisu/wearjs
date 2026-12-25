@@ -14,7 +14,7 @@ import {
 import { wearQuickJsC, wearShimC, wearShimH } from './platforms/watchos-shim'
 import { QUICKJS_DIR, buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
-import { wearEngineKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { wearRuntimeKt } from './platforms/wearos-kotlin'
 import { wearQuickJsEngineKt } from './platforms/wearos-quickjs'
 import { workspacePlugins } from '../test/workspace-plugins'
 
@@ -631,7 +631,7 @@ describe('engine memory', () => {
     expect(wearShimC).toContain(
       'strcmp(message, "InternalError: out of memory") == 0 ? WEAR_MEMORY_MESSAGE : message',
     )
-    expect(wearEngineKt()).toContain(`const val MEMORY_MESSAGE = "${text}"`)
+    expect(wearQuickJsEngineKt()).toContain(`const val MEMORY_MESSAGE = "${text}"`)
     expect(wearShimC).toContain('#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)')
   })
 

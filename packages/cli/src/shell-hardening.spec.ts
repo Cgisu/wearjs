@@ -10,7 +10,7 @@ import { APP_YML, releaseBundleCheckScript } from './platforms/watchos'
 import { readRepoPluginFile, renderRepoPluginFile } from './platforms/native-files'
 import { renderTreeViewSwift, wearRuntimeSwift } from './platforms/watchos-swift'
 import { ACTIVITY_CONFIG_CHANGES, APP_GRADLE, APP_MANIFEST } from './platforms/wearos'
-import { mainActivityKt, wearEngineKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { mainActivityKt, wearRuntimeKt } from './platforms/wearos-kotlin'
 import { bundleIdLine } from './commands/sync'
 import { STORAGE_FAILURES } from '../../plugins/storage/src/failures'
 import { workspacePlugins } from '../test/workspace-plugins'
@@ -252,7 +252,7 @@ describe('script text is never built from data', () => {
   const kotlin = sources.filter(f => f.path.endsWith('.kt'))
   const swiftRuntime = text(generate('watchos', config, FIXTURE), 'WearRuntime.swift')
   const kotlinRuntime = text(generate('wearos', config, FIXTURE), 'WearRuntime.kt')
-  const engine = wearEngineKt()
+  const engine = text(generate('wearos', config, FIXTURE), 'WearEngine.kt')
 
   it('evaluates only whole script files, never text with an interpolated value', () => {
     expect(swiftRuntime).not.toMatch(/evaluateScript\("[^\n]*\\\(/)
@@ -306,9 +306,7 @@ describe('script text is never built from data', () => {
         '  private fun callGlobal(name: String, args: List<WearArg>, forGeneration: Int? = null) {\n    jsHandler.post {\n',
       ),
     ).toBe(true)
-    expect(engine).toContain(
-      'target.call(cx, scope, scope, Array(args.size) { args[it].toScript() })',
-    )
+    expect(engine).toContain('val call = WearQuickJs.callBegin(handle, name)')
   })
 })
 

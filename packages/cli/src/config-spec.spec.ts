@@ -18,12 +18,12 @@ import { FULL_CONFIG } from './config-spec.type-test'
 import {
   alwaysOnFor,
   configWarnings,
+  ConfigError,
   loadConfig,
   phoneAppGenerated,
   validateConfig,
   writeConfig,
 } from './config'
-import { wearosEngine } from './engine-facts'
 import { linkSchemeProblem, linkSchemes } from './links'
 import { normalizeAllowList } from './network-policy'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
@@ -206,13 +206,6 @@ describe('config spec defaults', () => {
       expect(gradle()).toContain(
         `compileSdk = ${compileSdkFor(def('wearos.targetSdkVersion') as number)}`,
       )
-    },
-    'wearos.engine': () => {
-      expect(def('wearos.engine')).toBe('quickjs')
-      expect(wearosEngine(validateConfig(MINIMAL))).toBe(def('wearos.engine'))
-      expect(gradle()).not.toContain('org.mozilla:rhino')
-      expect(gradle()).toContain("abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'")
-      expect(gradle()).not.toContain('externalNativeBuild')
     },
     'capabilities.haptics': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).haptics).toBe(
@@ -406,6 +399,31 @@ describe('unknown keys', () => {
     expect(unknownConfigKeys({ $schema: 'x', watchos: 'nope' })).toEqual([])
     expect(unknownConfigKeys(null)).toEqual([])
     expect(unknownConfigKeys([1])).toEqual([])
+  })
+
+  it('refuses an engine other than QuickJS, with the change that removes the key', () => {
+    const refusal = (engine: unknown): ConfigError => {
+      try {
+        validateConfig(withValue('wearos.engine', engine))
+      } catch (error) {
+        if (error instanceof ConfigError) return error
+      }
+      throw new Error(`wearos.engine ${String(engine)} was not refused`)
+    }
+    const error = refusal('rhino')
+    expect(error.message).toBe(
+      'wearos.engine "rhino" is not supported: the engine is no longer a setting, and the Wear OS shell runs the app in QuickJS. Remove "engine" under "wearos" in wear.config.json, then run "wear sync".',
+    )
+    expect(error.path).toEqual(['wearos', 'engine'])
+    expect(error.edits).toEqual([{ path: ['wearos', 'engine'], remove: true }])
+    expect(refusal('v8').message).toContain('wearos.engine "v8" is not supported')
+    expect(refusal(null).message).toContain('wearos.engine "null" is not supported')
+  })
+
+  it('loads a leftover wearos.engine "quickjs", which it reports as an unknown key', () => {
+    const config = withValue('wearos.engine', 'quickjs')
+    expect(() => validateConfig(config)).not.toThrow()
+    expect(unknownConfigKeys(config).map(key => key.path)).toEqual(['wearos.engine'])
   })
 
   it('stays tolerant when loading, and warns through configWarnings', () => {

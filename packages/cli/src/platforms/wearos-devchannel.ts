@@ -21,7 +21,7 @@
  *   settings for the rest of the process.
  * - Cleartext HTTP is allowed in debug builds only, by the manifest
  *   placeholder in app/build.gradle (usesCleartextTraffic).
- * - Rhino contexts are bound to one thread, so network work runs on its own
+ * - The engine is bound to one thread, so network work runs on its own
  *   threads and commands are handed to the engine thread through the runtime.
  *
  * Reload: the server sends an instruction, {"channel":"reload","bundle":"<id>"},

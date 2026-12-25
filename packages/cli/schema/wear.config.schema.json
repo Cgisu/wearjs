@@ -138,13 +138,6 @@
           "default": 36,
           "examples": [36]
         },
-        "engine": {
-          "type": "string",
-          "description": "The engine the shell runs the app in. `quickjs` is the engine of the watchOS shell, as a prebuilt native library that the CLI ships for each ABI. `rhino` runs on the JVM and is planned for removal before 1.0.",
-          "enum": ["rhino", "quickjs"],
-          "default": "quickjs",
-          "examples": ["quickjs"]
-        },
         "googleServicesFile": {
           "type": "string",
           "description": "The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project.",

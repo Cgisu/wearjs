@@ -310,14 +310,4 @@ describe('the engine libraries of a generated project', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
-
-  it('does not check a Rhino project', () => {
-    const { dir, ctx } = generated()
-    try {
-      const rhino = { ...ctx, config: { ...ctx.config, wearos: { engine: 'rhino' as const } } }
-      expect(() => gradleSteps(rhino, ['assembleDebug'])).not.toThrow()
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
 })

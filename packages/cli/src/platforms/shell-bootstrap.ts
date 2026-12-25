@@ -1,6 +1,6 @@
 /**
  * bootstrap.js — evaluated in the shell's JS engine (QuickJS on watchOS,
- * Rhino on Wear OS) before app code. Provides the small web-standard
+ * and on Wear OS) before app code. Provides the small web-standard
  * surface @wearjs packages expect, all multiplexed through the single
  * native funnel `__wearHost(op, ...payloads)`, and the entry points the
  * shell calls by reference (`__wearTimerFire`, `__wearFetchDone`,

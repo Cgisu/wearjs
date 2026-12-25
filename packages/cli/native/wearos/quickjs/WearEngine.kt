@@ -82,9 +82,6 @@ class WearScriptEngine(
 ) {
   private var handle = 0L
 
-  /** QuickJS has a heap of its own, which [memoryUsed] reads. */
-  val hasOwnHeap: Boolean get() = true
-
   /** Replaces the engine, and with it every global of the script, by a new one. */
   fun reset() {
     close()

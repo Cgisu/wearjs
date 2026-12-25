@@ -177,16 +177,14 @@ const SOURCE_MAP_COMMENT = /\/\/# sourceMappingURL=[^\r\n]*\s*$/
 
 /**
  * The engines the bundle is checked against: those of the platforms the
- * project has added, as its configuration chooses them (`wearos.engine`),
- * with the name of each in the findings.
+ * project has added, with the name of each in the findings.
  */
 export function projectEngineCheck(projectDir: string): {
   engines: EngineName[]
   labels: Partial<Record<EngineName, string>>
 } {
   const platforms = addedPlatforms(projectDir)
-  const config = loadConfig(projectDir)
-  return { engines: enginesFor(platforms, config), labels: engineLabels(platforms, config) }
+  return { engines: enginesFor(platforms), labels: engineLabels(platforms) }
 }
 
 /** The forms of the script that the shells of a project load. */
@@ -204,13 +202,12 @@ export interface BundlePlan {
   checkForm: BundleForm
 }
 
-/** The forms of the script for the platforms the project has added (`wearos.engine`). */
+/** The forms of the script for the platforms the project has added. */
 export function projectBundlePlan(projectDir: string): BundlePlan {
   const platforms = addedPlatforms(projectDir)
-  const config = loadConfig(projectDir)
-  const forms = bundleFormsFor(platforms, config)
+  const forms = bundleFormsFor(platforms)
   return {
-    formOf: Object.fromEntries(platforms.map(name => [name, bundleFormOf(name, config)])),
+    formOf: Object.fromEntries(platforms.map(name => [name, bundleFormOf(name)])),
     forms: forms.length > 0 ? forms : ['es5'],
     checkForm: forms.includes('stage1') && !forms.includes('es5') ? 'stage1' : 'es5',
   }
@@ -420,9 +417,7 @@ export function buildDeviceBundle(
  * Bundle the app (esbuild, single file), lower it to ES5 where a shell's
  * engine needs it, and copy it into every added platform (or one platform),
  * regenerating the native shell when the CLI or wear.config.json changed it.
- * Each platform gets the form its shell loads (`bundleFormOf`): the Wear OS
- * shell of a Rhino project the lowered script, every other shell the
- * bundler's output as it is.
+ * Each platform gets the form its shell loads (`bundleFormOf`).
  * Watch engines execute plain scripts, so the bundle is an IIFE with all
  * dependencies (including @wearjs/ui) inlined. With `dev`, the bundle is built
  * with `__WEAR_DEV__` true so the runtime emits developer-tools events;
@@ -449,10 +444,8 @@ export function syncProject(
   // whichever platform this sync writes: the check reads one form (the
   // lowered one when a shell loads it), and each platform gets its own.
   const plan = projectBundlePlan(projectDir)
-  const config = loadConfig(projectDir)
-  const formOf = (platform: string): BundleForm => bundleFormOf(platform, config)
   const builds = new Map<BundleForm, DeviceBundleBuild>()
-  for (const form of new Set<BundleForm>([plan.checkForm, ...targets.map(formOf)])) {
+  for (const form of new Set<BundleForm>([plan.checkForm, ...targets.map(bundleFormOf)])) {
     builds.set(
       form,
       buildDeviceBundleDetailed(projectDir, {
@@ -485,7 +478,7 @@ export function syncProject(
 
     const ctx = platformContext(projectDir, definition)
     const shell = applyShell(ctx, definition, { fresh: false })
-    const appJs = (builds.get(formOf(name)) as DeviceBundleBuild).code
+    const appJs = (builds.get(bundleFormOf(name)) as DeviceBundleBuild).code
     writeIfChanged(path.join(platformDir, definition.appAssetDir, 'app.js'), appJs)
 
     results.push({

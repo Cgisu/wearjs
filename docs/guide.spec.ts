@@ -27,12 +27,10 @@ import {
   addPlatform,
   buildProgram,
   initProject,
-  loadConfig,
   specAt,
   syncProject,
   unknownConfigKeys,
   validateConfig,
-  writeConfig,
 } from '@wearjs/cli'
 import { FLAGS as CREATE_WEAR_FLAGS } from '../packages/create-wear/src'
 import { ok, type AnswerRule } from '@wearjs/testing'
@@ -656,7 +654,7 @@ describe('tutorial', () => {
 })
 
 /* ------------------------------------------------------------------ */
-/* The example through the ES5 pipeline                                */
+/* The example through the bundle pipeline                             */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -694,36 +692,10 @@ function stagePackage(project: string, name: string, from: string): void {
 }
 
 describe('the example through "wear sync"', () => {
-  it('bundles for QuickJS on Wear OS without the lowering, and minifies', () => {
-    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-bundle-quickjs-'))
-    try {
-      fs.cpSync(EXAMPLE, project, { recursive: true, filter: s => !/README\.md$/.test(s) })
-      stagePackage(project, 'core', 'core')
-      stagePackage(project, 'wearx', 'wearx')
-      stagePackage(project, 'ui', 'ui')
-      stagePackage(project, 'plugin-haptics', 'plugins/haptics')
-      stagePackage(project, 'plugin-storage', 'plugins/storage')
-      addPlatform(project, 'wearos')
-      syncProject(project, 'wearos')
-      const bundle = fs.readFileSync(
-        path.join(project, 'platforms/wearos/app/src/main/assets/app/app.js'),
-        'utf8',
-      )
-      expect(bundle).toMatch(/=>/)
-      expect(bundle).not.toContain('celebrate')
-      expect(bundle).not.toContain('__WEAR_DEV__')
-    } finally {
-      fs.rmSync(project, { recursive: true, force: true })
-    }
-  })
-
-  it('bundles, lowers and minifies, then runs on a Rhino-like engine', async () => {
+  it('bundles and minifies, then runs against the bridge of the Wear OS shell', async () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-bundle-'))
     try {
       fs.cpSync(EXAMPLE, project, { recursive: true, filter: s => !/README\.md$/.test(s) })
-      // Rhino is chosen on purpose: the lowered script and an engine without Proxy.
-      const config = loadConfig(project)
-      writeConfig(project, { ...config, wearos: { ...config.wearos, engine: 'rhino' } })
       stagePackage(project, 'core', 'core')
       stagePackage(project, 'wearx', 'wearx')
       stagePackage(project, 'ui', 'ui')
@@ -737,8 +709,8 @@ describe('the example through "wear sync"', () => {
         path.join(project, 'platforms/wearos/app/src/main/assets/app/app.js'),
         'utf8',
       )
-      // Lowered to ES5 (no arrow functions) and minified (no development names).
-      expect(bundle).not.toMatch(/=>/)
+      // Minified: no development names.
+      expect(bundle).toMatch(/=>/)
       expect(bundle).not.toContain('celebrate')
       expect(bundle).not.toContain('__WEAR_DEV__')
 
@@ -768,13 +740,9 @@ describe('the example through "wear sync"', () => {
           warn: () => undefined,
           error: (...a: unknown[]) => errors.push(a.join(' ')),
         },
-        // The Wear OS engine has neither.
-        Proxy: undefined,
-        Reflect: undefined,
       }
       sandbox.globalThis = sandbox
       vm.createContext(sandbox)
-      expect(vm.runInContext('typeof Proxy', sandbox)).toBe('undefined')
       try {
         vm.runInContext(bundle, sandbox)
       } catch (error) {

@@ -109,13 +109,6 @@ const CASES: Case[] = [
   { name: 'default', packages: [] },
   { name: 'default-with-plugins' },
   { name: 'all-capabilities', config: fixtureConfig },
-  {
-    name: 'all-capabilities-rhino',
-    config: () => {
-      const fixture = fixtureConfig()
-      return { ...fixture, wearos: { ...fixture.wearos, engine: 'rhino' } }
-    },
-  },
 ]
 
 const makeProject = (c: Case): string => {

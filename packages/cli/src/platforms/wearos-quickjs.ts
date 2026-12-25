@@ -1,9 +1,7 @@
 /**
- * The QuickJS engine of a Wear OS project whose configuration chooses it
- * (`wearos.engine: "quickjs"`): the Kotlin engine with the interface of the
- * Rhino one (`WearScriptEngine`), so the rest of the shell is the same for
- * each engine, and the prebuilt native library under `jniLibs`. The CLI ships
- * the library for each ABI (`assets/wearos-engine/`, built by
+ * The engine of the Wear OS shell, QuickJS: the Kotlin engine
+ * (`WearScriptEngine`) and the prebuilt native library under `jniLibs`. The
+ * CLI ships the library for each ABI (`assets/wearos-engine/`, built by
  * `scripts/build-wearos-engine.mjs` from the vendored sources, the shim of the
  * watchOS shell and the JNI layer) with a provenance file, so building an app
  * needs no NDK and no CMake.

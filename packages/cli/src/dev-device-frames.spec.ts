@@ -220,19 +220,17 @@ describe('the device bundle with its maps', () => {
   })
 
   it('writes the same text with `wear sync --dev` as the server builds, and nothing new with a release sync', () => {
-    // The lowered script is the one of a Rhino shell.
-    const configFile = path.join(dir, 'wear.config.json')
-    const config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
-    fs.writeFileSync(configFile, JSON.stringify({ ...config, wearos: { engine: 'rhino' } }))
     addPlatform(dir, 'wearos')
     const written = path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js')
     syncProject(dir, 'wearos', { dev: true })
     const text = fs.readFileSync(written, 'utf8')
-    const built = buildDeviceBundleDetailed(dir, { dev: true })
+    const built = buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' })
     expect(text).toBe(built.code)
     expect(readBundleId(text)).toBe(built.contentId)
     syncProject(dir, 'wearos')
-    expect(fs.readFileSync(written, 'utf8')).toBe(legacy(false))
+    expect(fs.readFileSync(written, 'utf8')).toBe(
+      buildDeviceBundleDetailed(dir, { form: 'stage1' }).code,
+    )
   })
 
   describe('resolving a position of the bundle', () => {

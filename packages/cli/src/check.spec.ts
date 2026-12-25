@@ -137,36 +137,21 @@ describe('checkBundle', () => {
   })
 
   it('reports what the engines of the added platforms lack', () => {
-    write('app.js', 'const re = /a/u\nconsole.log(re, [1].findLast(n => n))\n')
+    write(
+      'app.js',
+      'const re = /a/u\nconsole.log(re, [1].findLast(n => n))\nqueueMicrotask(() => {})\n',
+    )
+    // No platform, no engine to check against.
     expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
     fs.mkdirSync(path.join(dir, 'platforms', 'watchos'), { recursive: true })
-    // No probe has run in QuickJS, so a watchOS project gets no engine findings.
-    expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
     fs.mkdirSync(path.join(dir, 'platforms', 'wearos'))
-    // The Wear OS shell runs QuickJS unless the project chooses Rhino: it lacks nothing here.
-    expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
-    fs.writeFileSync(
-      path.join(dir, 'wear.config.json'),
-      JSON.stringify({
-        appId: 'com.example.app',
-        appName: 'App',
-        appDir: 'app',
-        wearos: { engine: 'rhino' },
-      }),
-    )
     const check = checkBundle(dir)
-    expect(check.errors).toEqual([
-      {
-        message: expect.stringMatching(
-          /^Rhino \(Wear OS\) cannot parse the regular expression \/a\/u: it uses the "u" flag\./,
-        ),
-      },
-    ])
+    expect(check.errors).toEqual([])
     expect(check.warnings).toEqual([
-      { message: expect.stringContaining('has no built-in findLast method') },
+      { message: expect.stringContaining('QuickJS (watchOS, Wear OS) has no queueMicrotask') },
     ])
     expect(checkBundle(dir, { dev: true }).warnings).toEqual([
-      expect.objectContaining({ file: 'app/app.js', line: 2 }),
+      expect.objectContaining({ file: 'app/app.js', line: 3 }),
     ])
   })
 })

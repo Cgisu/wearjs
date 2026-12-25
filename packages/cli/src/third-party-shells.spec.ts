@@ -252,12 +252,6 @@ describe("the shell's own libraries", () => {
       ].map(match => match[1])
       return [...new Set(declared)].sort()
     }
-    // A Rhino project declares every one of them; a QuickJS project, the default, has no Rhino.
-    expect(declaredBy({ ...base, wearos: { engine: 'rhino' } })).toEqual(
-      [...SHELL_ARTIFACTS].sort(),
-    )
-    expect(declaredBy(base)).toEqual(
-      SHELL_ARTIFACTS.filter(name => name !== 'org.mozilla:rhino').sort(),
-    )
+    expect(declaredBy(base)).toEqual([...SHELL_ARTIFACTS].sort())
   })
 })

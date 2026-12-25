@@ -54,8 +54,7 @@ internal fun wearDisplayEvent(dimmed: WearDimmed?): List<WearArg> =
  * watchOS shell. The shell enters the script only to evaluate a whole script
  * file (bootstrap.js, the transport script, the app bundle) or to call one of
  * its global functions with argument values; no script text is built from
- * data. The engine is the project's choice (WearEngine.kt, wearos.engine in
- * wear.config.json); this file is the same for each.
+ * data. The engine is behind WearScriptEngine (WearEngine.kt).
  */
 class WearRuntime(private val appContext: Context, internal val model: RenderModel) {
 
@@ -125,10 +124,8 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     model.runtime = this
     // The measure build samples the engine's own heap through this; the
     // other builds keep nothing.
-    if (engine.hasOwnHeap) {
-      WearMeasure.engineMemory { engineMemoryUsed() }
-      shutdownHooks.add { WearMeasure.engineMemory(null) }
-    }
+    WearMeasure.engineMemory { engineMemoryUsed() }
+    shutdownHooks.add { WearMeasure.engineMemory(null) }
     registerPlugin("Ui") { method, argsJson, complete ->
       when (method) {
         "render" -> {
@@ -468,13 +465,11 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 
   /**
    * The bytes the engine's own heap uses, read on the engine thread, or -1:
-   * an engine without a heap of its own (Rhino, whose objects are in the Java
-   * heap), a build that does not measure, an engine thread that has ended, or
-   * no reading within two seconds.
+   * a build that does not measure, an engine thread that has ended, or no
+   * reading within two seconds.
    * The caller waits while the engine thread finishes the entry it runs.
    */
   private fun engineMemoryUsed(): Long {
-    if (!engine.hasOwnHeap) return -1L
     if (Looper.myLooper() == jsLooper) return engine.memoryUsed()
     val bytes = AtomicLong(-1L)
     val done = CountDownLatch(1)

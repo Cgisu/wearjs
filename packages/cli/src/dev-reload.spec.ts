@@ -375,9 +375,6 @@ describe('the device bundle of the dev server', () => {
   it(
     'serves each session the script its shell loads, under one build id',
     async () => {
-      const config = JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8'))
-      config.wearos = { engine: 'rhino' }
-      fs.writeFileSync(path.join(dir, 'wear.config.json'), JSON.stringify(config))
       addPlatform(dir, 'watchos')
       addPlatform(dir, 'wearos')
       const running = await start()
@@ -399,23 +396,19 @@ describe('the device bundle of the dev server', () => {
       }
       const watchos = await request(running.port, bundleUrl(running, await hello('watchos')))
       const wearos = await request(running.port, bundleUrl(running, await hello('wearos')))
-      // The script that is not lowered goes to watchOS, the lowered one to the Rhino shell of Wear OS...
+      // Each shell loads the same script, in the syntax of the bundler.
       expect(watchos.body).toMatch(/Greeter = class/)
       expect(watchos.body).toContain('=>')
-      expect(wearos.body.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\bclass\b|=>|`/)
-      expect(wearos.body).toContain('function Greeter(')
-      // ...each with the content id its first line declares, under one build id.
+      expect(wearos.body).toBe(watchos.body)
       expect(watchos.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('1')
       expect(wearos.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('1')
-      expect(watchos.body.split('\n')[0]).not.toBe(wearos.body.split('\n')[0])
       expect(running.deviceBundles.current()?.code).toBe(watchos.body)
-      // A later build replaces both.
+      // A later build replaces it.
       edit(APP.replace("'world'", "'there'"))
       await until(() => running.deviceBundles.current()?.id === '2', 'device build 2')
       const again = await request(running.port, bundleUrl(running, await hello('wearos')))
       expect(again.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('2')
       expect(again.body).toContain('there')
-      expect(again.body).toContain('function Greeter(')
     },
     WAIT,
   )
@@ -887,7 +880,6 @@ describe('wear sync and the exposed device bundling', () => {
       addPlatform(dir, 'watchos')
       for (const dev of [true, false]) {
         for (const name of ['wearos', 'watchos'] as const) {
-          // The form each shell loads: neither is lowered by default (QuickJS).
           const text = buildDeviceBundle(dir, { dev, form: 'stage1' })
           const definition = getPlatformDefinition(name)
           const results = syncProject(dir, name, { dev })
@@ -1326,9 +1318,8 @@ describe('the generated shells: reload exists in debug code only', () => {
     expect(debug?.content).toContain('const val BUNDLE = "/__wear/device/bundle"')
     expect(debug?.content).toContain('const val MAX_BUNDLE_BYTES = 8388608')
     expect(debug?.content).toContain('response.header(DevProtocol.BUNDLE_ID_HEADER) != bundle')
-    // A new global scope for the new script, from the engine of the project.
+    // A new global scope for the new script.
     expect(debug?.content).toContain('        newScope()\n')
-    expect(debug?.content).not.toContain('Rhino')
     expect(debug?.content).toContain('timers.clear()')
     // The release stand-in has no bundle loading, no restart and no reload handling.
     expect(release?.content ?? '').not.toMatch(/reload|bundle|restart|HttpURLConnection|URL\(/i)

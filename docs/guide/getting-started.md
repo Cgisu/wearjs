@@ -1,6 +1,6 @@
 # Getting started
 
-wear.js is a JavaScript runtime for smartwatch apps. An app's logic and a declarative screen description (the Glance UI) are written in JavaScript; a shell for each platform runs that code in an embedded engine and draws the screens with the platform's native toolkit, SwiftUI on Apple watchOS and Compose on Google Wear OS. These platforms provide no web view or general-purpose JavaScript engine to apps, so the shells bundle QuickJS, and the Wear OS shell can run Rhino instead when the project sets `wearos.engine` to `rhino`.
+wear.js is a JavaScript runtime for smartwatch apps. An app's logic and a declarative screen description (the Glance UI) are written in JavaScript; a shell for each platform runs that code in an embedded engine and draws the screens with the platform's native toolkit, SwiftUI on Apple watchOS and Compose on Google Wear OS. These platforms provide no web view or general-purpose JavaScript engine to apps, so the shells bundle QuickJS.
 
 The packages are on npm as an alpha, under the tag `next`, and the commands below install them with `@next`. Inside this repository, build the workspace (`pnpm install`, then `pnpm build`) and run the CLI from `packages/cli/bin/wear.js`. See [ROADMAP.md](../../ROADMAP.md) for what has to be true before 1.0.
 

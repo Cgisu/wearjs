@@ -83,23 +83,15 @@ All seven are required before 1.0.
 Notes for researchers:
 
 - A release build of each shell runs only the script bundled with the app;
-  no function of the shells downloads code. Both engines keep `eval` and
+  no function of the shells downloads code. The engine keeps `eval` and
   `Function`, so text that a script passes to them runs as script.
-- Scripts have no access to host-language APIs. QuickJS, the engine of the
-  watchOS shell and by default of the Wear OS shell, is built without
-  `quickjs-libc` (its `std` and `os` modules): a script has the standard
-  globals and the ones the shells define. A Wear OS shell that runs Rhino
-  (`wearos.engine`) gives the script Rhino's safe standard scope, with a
-  class shutter that hides every Java class, including the Java exception
-  Rhino otherwise attaches to a caught error.
-- Each entry into the script is limited to 10 seconds in both engines, and
-  deep recursion of script functions fails as an error the script can
-  catch. QuickJS has a heap of its own capped at 64 MB, on watchOS and on
-  Wear OS; Rhino keeps the script's objects in the app's Java heap and
-  stops an entry that takes it above three quarters of what the device
-  allows. `JSON.parse` of deeply nested data throws an error the script can
-  catch in QuickJS; in Rhino the shell ends that call instead, and the
-  process keeps running.
+- Scripts have no access to host-language APIs. QuickJS, the engine of each
+  shell, is built without `quickjs-libc` (its `std` and `os` modules): a
+  script has the standard globals and the ones the shells define.
+- Each entry into the script is limited to 10 seconds, and deep recursion of
+  script functions fails as an error the script can catch. The engine has a
+  heap of its own capped at 64 MB. `JSON.parse` of deeply nested data throws
+  an error the script can catch.
 - `fetch` is subject to a network policy enforced by the shell: HTTPS only in
   release builds, with an optional host allow list (`network.allow` in
   `wear.config.json`), applied to every redirect hop and to the
@@ -132,8 +124,7 @@ Notes for researchers:
   framed. A physical Apple Watch has no token on its side: the CLI reads the
   app's console output and copies command files and scripts into the app's
   data container with `devicectl`. The developer-tools hook exists only in
-  development bundles (`__WEAR_DEV__`); release bundles do not contain it,
-  neither the script QuickJS loads nor the one lowered to ES5 for Rhino.
+  development bundles (`__WEAR_DEV__`); release bundles do not contain it.
 - The shells' side of the development channel is compiled into debug
   builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS.
   It is configured at launch, by environment variables on watchOS and on

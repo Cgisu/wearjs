@@ -122,16 +122,6 @@ const CONFIGURATIONS: Configuration[] = [
     packages: ['@wearjs/plugin-haptics', '@wearjs/plugin-storage'],
   },
   { name: 'all-capabilities', config: fixtureConfig() },
-  // The Wear OS shell with Rhino instead of the default QuickJS (wearos.engine).
-  {
-    name: 'rhino-default',
-    config: { ...base(), wearos: { ...base().wearos, engine: 'rhino' } },
-    packages: [],
-  },
-  {
-    name: 'rhino-all-capabilities',
-    config: { ...fixtureConfig(), wearos: { ...fixtureConfig().wearos, engine: 'rhino' } },
-  },
   // Each capability alone (push turns notifications on by itself). The
   // single-key cases also reach the cross cases: motion and sessions without
   // health, sessions without notifications, push without phone link, sign-in

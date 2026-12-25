@@ -191,15 +191,7 @@ describe('a scenario file of the app', () => {
     const library = (platform: 'watchos' | 'wearos') =>
       runScenario(project, file, platform).transcript.find(entry => 'library' in entry)?.library
     expect(library('watchos')).toEqual(['function', 'function', 'function', 'undefined'])
-    // Wear OS runs QuickJS unless the project chooses Rhino.
     expect(library('wearos')).toEqual(['function', 'function', 'function', 'undefined'])
-    const config = path.join(project, 'wear.config.json')
-    fs.writeFileSync(config, JSON.stringify({ ...JSON.parse(CONFIG), wearos: { engine: 'rhino' } }))
-    try {
-      expect(library('wearos')).toEqual(['undefined', 'undefined', 'undefined', 'undefined'])
-    } finally {
-      fs.writeFileSync(config, CONFIG)
-    }
   })
 
   it('sends commands of the tools, opens a screen, and lists nodes and requests', () => {

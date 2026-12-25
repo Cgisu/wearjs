@@ -4,7 +4,12 @@ import type * as vm from 'vm'
 import { BUNDLE_ID_LINES, buildDeviceBundleDetailed } from '../commands/sync'
 import { addedPlatforms } from '../commands/add'
 import { CONFIG_FILE, loadConfig } from '../config'
-import { bundleFormOf, formatEngineFinding, wearosEngine, type EngineName } from '../engine-facts'
+import {
+  bundleFormOf,
+  formatEngineFinding,
+  PLATFORM_ENGINES,
+  type EngineName,
+} from '../engine-facts'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
 import { composeBuildMaps, inlineSourceMapComment } from '../source-map'
 import { configScript, testRunConfig } from './config'
@@ -13,10 +18,6 @@ import { NodeRun, type RunFile, type RunOutcome } from './node-harness'
 
 /** A platform a scenario runs for. */
 export type TestPlatform = 'watchos' | 'wearos'
-
-/** The engine of `platform`'s shell in the project: QuickJS on watchOS, `wearos.engine` on Wear OS. */
-export const projectEngine = (projectDir: string, platform: TestPlatform): EngineName =>
-  platform === 'watchos' ? 'quickjs' : wearosEngine(loadConfig(projectDir))
 
 export const TEST_PLATFORMS: readonly TestPlatform[] = ['watchos', 'wearos']
 
@@ -91,8 +92,8 @@ export function appBundle(
   engine: EngineName,
   platform: TestPlatform,
 ): RunFile {
-  // The form the platform's shell loads: no lowering for QuickJS on Wear OS.
-  const form = bundleFormOf(platform, loadConfig(projectDir))
+  // The form the platform's shell loads.
+  const form = bundleFormOf(platform)
   const key = `${projectDir}\0${kind}\0${engine}\0${form}`
   const cached = bundles.get(key)
   if (cached !== undefined) return cached
@@ -234,7 +235,7 @@ export function runScenario(
     collect?: (record: RunRecord) => void
   } = {},
 ): ScenarioResult {
-  const engine = projectEngine(projectDir, platform)
+  const engine = PLATFORM_ENGINES[platform]
   const relative = path.relative(projectDir, file).split(path.sep).join('/')
   const base: ScenarioResult = {
     file: relative,

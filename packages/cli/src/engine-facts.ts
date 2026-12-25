@@ -1,13 +1,11 @@
 import * as ts from 'typescript'
-import type { WearConfig } from './config'
 import { parseSourceMap } from './source-map'
 import type { SourceMapIndex } from './source-map'
 
 /**
  * What the watch engines lack, and the build-time check of a bundle against
- * it. QuickJS runs the script on watchOS. On Wear OS the project chooses
- * (`wearos.engine`): QuickJS by default, the same sources and shim as on
- * watchOS, or Rhino 1.7.15.1, which is planned for removal before 1.0.
+ * it. QuickJS runs the script on watchOS and on Wear OS, from the same sources
+ * and with the same shim.
  *
  * The table holds what was measured, nothing more: the probes of the
  * conformance set (packages/cli/conformance/probes.js) ran in each engine as
@@ -45,22 +43,11 @@ export const ENGINE_FACTS: readonly EngineFact[] = [
   { kind: 'regexp-syntax', name: 'lookbehind', missing: ['rhino'] },
 ]
 
-/** The engine each platform's shell runs the script in when the configuration chooses none. */
+/** The engine each platform's shell runs the script in. */
 export const PLATFORM_ENGINES: Readonly<Record<string, EngineName>> = {
   watchos: 'quickjs',
   wearos: 'quickjs',
 }
-
-/** The engine of the Wear OS shell: `wearos.engine`, QuickJS when it is not set. */
-export const wearosEngine = (config: Pick<WearConfig, 'wearos'> | undefined): EngineName =>
-  config?.wearos?.engine ?? 'quickjs'
-
-/** The engine `platform`'s shell runs the script in, for a project with `config`. */
-export const platformEngine = (
-  platform: string,
-  config?: Pick<WearConfig, 'wearos'>,
-): EngineName | undefined =>
-  platform === 'wearos' ? wearosEngine(config) : PLATFORM_ENGINES[platform]
 
 /**
  * The form of the script a shell loads. `es5` is esbuild's output lowered to
@@ -69,31 +56,20 @@ export const platformEngine = (
  */
 export type BundleForm = 'es5' | 'stage1'
 
-/**
- * The form of the script `platform`'s shell loads: the Wear OS shell of a
- * project that chooses Rhino (`wearos.engine`) loads `es5`, every other shell
- * (watchOS, Wear OS with QuickJS) `stage1`.
- */
-export const bundleFormOf = (platform: string, config?: Pick<WearConfig, 'wearos'>): BundleForm =>
-  platform === 'wearos' && wearosEngine(config) === 'rhino' ? 'es5' : 'stage1'
+/** The form of the script every shell loads. */
+export const bundleFormOf = (_platform: string): BundleForm => 'stage1'
 
 /** The forms of `platforms`, each once, `es5` first. */
-export const bundleFormsFor = (
-  platforms: readonly string[],
-  config?: Pick<WearConfig, 'wearos'>,
-): BundleForm[] => {
-  const forms = platforms.map(platform => bundleFormOf(platform, config))
+export const bundleFormsFor = (platforms: readonly string[]): BundleForm[] => {
+  const forms = platforms.map(bundleFormOf)
   return (['es5', 'stage1'] as const).filter(form => forms.includes(form))
 }
 
 /** The engines of `platforms`, each once; a platform without a known engine adds none. */
-export const enginesFor = (
-  platforms: readonly string[],
-  config?: Pick<WearConfig, 'wearos'>,
-): EngineName[] => {
+export const enginesFor = (platforms: readonly string[]): EngineName[] => {
   const engines: EngineName[] = []
   for (const platform of platforms) {
-    const engine = platformEngine(platform, config)
+    const engine: EngineName | undefined = PLATFORM_ENGINES[platform]
     if (engine !== undefined && !engines.includes(engine)) engines.push(engine)
   }
   return engines
@@ -131,14 +107,11 @@ const PLATFORM_LABEL: Record<string, string> = { watchos: 'watchOS', wearos: 'We
  * of `platforms` that run it: `QuickJS (watchOS, Wear OS)` for a project whose
  * Wear OS shell runs QuickJS.
  */
-export const engineLabels = (
-  platforms: readonly string[],
-  config?: Pick<WearConfig, 'wearos'>,
-): Partial<Record<EngineName, string>> => {
+export const engineLabels = (platforms: readonly string[]): Partial<Record<EngineName, string>> => {
   const labels: Partial<Record<EngineName, string>> = {}
-  for (const engine of enginesFor(platforms, config)) {
+  for (const engine of enginesFor(platforms)) {
     const names = platforms
-      .filter(platform => platformEngine(platform, config) === engine)
+      .filter(platform => PLATFORM_ENGINES[platform] === engine)
       .map(platform => PLATFORM_LABEL[platform] ?? platform)
     labels[engine] = `${engine === 'quickjs' ? 'QuickJS' : 'Rhino'} (${names.join(', ')})`
   }
