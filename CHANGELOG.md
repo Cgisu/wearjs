@@ -123,6 +123,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It was under `WKBackgroundModes`, and an upload was refused with "The value
   for the key 'WKBackgroundModes' … is invalid". The descriptor of a plugin
   takes only modes that a watch app has.
+- The measure build of a watchOS app also prints `mem.dirty`, the written pages
+  of the process, and `mem.reusable`, its freed pages, and
+  `measure-watchos.mjs` computes `mem.growth` from `mem.dirty`. The footprint
+  that the system reports leaves out memory that was freed and used again until
+  the system counts it, and then rises in one step that is not growth.
 - The measure build of a watchOS app pairs its marks by its own numbers. With
   signposts turned off, as on a watch without a profiling session, every
   signpost id is null, so `start.bundle` read 0 ms and `action.roundTrip` left

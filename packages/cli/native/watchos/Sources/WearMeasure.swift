@@ -36,7 +36,8 @@ final class WearMeasure {
         fputs("[wear perf] \(line)\n", stdout)
         fflush(stdout)
       },
-      sample: WearMeasure.sampleProcess)
+      sample: WearMeasure.sampleProcess,
+      afterRender: { work in DispatchQueue.main.async(execute: work) })
     shared = recorder
     // An observer that is already installed keeps receiving what this one does.
     let earlier = WearPerf.observer
@@ -53,7 +54,13 @@ final class WearMeasure {
 
   /// What a sample reads from the process.
   struct Sample {
+    /// What the system charges the process with. Memory that was freed and then
+    /// used again is missing from it until the system counts those pages again.
     var footprintKilobytes: Int
+    /// The written pages, which hold that memory from the moment it is used.
+    var dirtyKilobytes: Int
+    /// The freed pages the process still maps. They fall when the system counts again.
+    var reusableKilobytes: Int
     var engineKilobytes: Int
     var cpuMilliseconds: Int
   }
@@ -64,6 +71,9 @@ final class WearMeasure {
   /// Reads the process and calls back with the values (the engine's memory
   /// is read on the engine's thread).
   private let sample: (@escaping (Sample) -> Void) -> Void
+  /// Runs work once the render that is being applied is done. A sample takes
+  /// about 40 ms on a watch and would otherwise be part of that render's time.
+  private let afterRender: (@escaping () -> Void) -> Void
   private let lock = NSLock()
   private var begun: [UInt64: UInt64] = [:]
   private var startIntervals: [WearPerfInterval: Double] = [:]
@@ -75,12 +85,14 @@ final class WearMeasure {
 
   init(
     clock: @escaping () -> UInt64, processStart: UInt64, write: @escaping (String) -> Void,
-    sample: @escaping (@escaping (Sample) -> Void) -> Void
+    sample: @escaping (@escaping (Sample) -> Void) -> Void,
+    afterRender: @escaping (@escaping () -> Void) -> Void
   ) {
     self.clock = clock
     self.processStart = processStart
     self.write = write
     self.sample = sample
+    self.afterRender = afterRender
   }
 
   /// A begin, end or abandon of an interval, on any thread.
@@ -126,7 +138,7 @@ final class WearMeasure {
         write(
           WearMeasure.summary("action.roundTrip", progress.trips)
             + " none=\(progress.none) at=progress")
-        report("progress")
+        afterRender { [self] in report("progress") }
       }
       if first {
         DispatchQueue.main.asyncAfter(deadline: .now() + WearMeasure.firstSampleDelay) { [self] in
@@ -166,6 +178,8 @@ final class WearMeasure {
   private func report(_ point: String) {
     sample { [self] value in
       write("mem.footprint_kb=\(value.footprintKilobytes) at=\(point)")
+      write("mem.dirty_kb=\(value.dirtyKilobytes) at=\(point)")
+      write("mem.reusable_kb=\(value.reusableKilobytes) at=\(point)")
       write("mem.engine_kb=\(value.engineKilobytes) at=\(point)")
       write("cpu.total_ms=\(value.cpuMilliseconds) at=\(point)")
     }
@@ -197,7 +211,39 @@ final class WearMeasure {
     return DispatchTime.now().uptimeNanoseconds &- UInt64(age * 1_000_000_000)
   }
 
-  /// The footprint, the engine's memory and the processor time of the process.
+  /// The written pages of every region of the address space, in kilobytes: those
+  /// in memory and those the system has compressed.
+  static func dirtyKilobytes() -> Int {
+    var address: vm_address_t = 0
+    var size: vm_size_t = 0
+    var depth: natural_t = 0
+    var pages = 0
+    while true {
+      var region = vm_region_submap_info_data_64_t()
+      var count = mach_msg_type_number_t(
+        MemoryLayout<vm_region_submap_info_data_64_t>.size / MemoryLayout<natural_t>.size)
+      let status = withUnsafeMutablePointer(to: &region) {
+        $0.withMemoryRebound(to: Int32.self, capacity: Int(count)) {
+          vm_region_recurse_64(mach_task_self_, &address, &size, &depth, $0, &count)
+        }
+      }
+      guard status == KERN_SUCCESS else { break }
+      if region.is_submap != 0 {
+        depth += 1
+        continue
+      }
+      pages += Int(region.pages_dirtied) + Int(region.pages_swapped_out)
+      let next = address &+ size
+      guard next > address else { break }
+      address = next
+    }
+    return pages * Int(vm_kernel_page_size) / 1024
+  }
+
+  /// The processor time that the walks so far took, which the samples leave out (main thread).
+  private static var walkNanoseconds: UInt64 = 0
+
+  /// The memory, the engine's memory and the processor time of the process.
   private static func sampleProcess(_ done: @escaping (Sample) -> Void) {
     var vm = task_vm_info_data_t()
     var vmCount = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
@@ -224,13 +270,20 @@ final class WearMeasure {
     let milliseconds = { (time: time_value_t) -> Int in Int(time.seconds) * 1000 + Int(time.microseconds) / 1000 }
     let cpu = milliseconds(basic.user_time) + milliseconds(basic.system_time)
       + milliseconds(times.user_time) + milliseconds(times.system_time)
-    let footprint = Int(vm.phys_footprint / 1024)
+    var value = Sample(
+      footprintKilobytes: Int(vm.phys_footprint / 1024), dirtyKilobytes: 0,
+      reusableKilobytes: Int(vm.reusable / 1024), engineKilobytes: 0,
+      cpuMilliseconds: cpu - Int(walkNanoseconds / 1_000_000))
+    let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    value.dirtyKilobytes = dirtyKilobytes()
+    walkNanoseconds += clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) &- began
     guard let runtime = WearRuntime.shared else {
-      done(Sample(footprintKilobytes: footprint, engineKilobytes: 0, cpuMilliseconds: cpu))
+      done(value)
       return
     }
     runtime.engineMemoryUsed { bytes in
-      done(Sample(footprintKilobytes: footprint, engineKilobytes: bytes / 1024, cpuMilliseconds: cpu))
+      value.engineKilobytes = bytes / 1024
+      done(value)
     }
   }
 }

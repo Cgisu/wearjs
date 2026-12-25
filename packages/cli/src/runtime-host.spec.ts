@@ -318,18 +318,40 @@ do {
 do {
   var ticks: UInt64 = 0
   var written: [String] = []
+  // What the recorder leaves for after the render, run between two round trips.
+  var waiting: [() -> Void] = []
   let recorder = WearMeasure(
     clock: { ticks += 2_000_000; return ticks }, processStart: 0,
     write: { written.append($0) },
-    sample: { done in done(WearMeasure.Sample(footprintKilobytes: 11, engineKilobytes: 22, cpuMilliseconds: 33)) })
+    sample: { done in done(WearMeasure.Sample(footprintKilobytes: 11, dirtyKilobytes: 12, reusableKilobytes: 13, engineKilobytes: 22, cpuMilliseconds: 33)) },
+    afterRender: { work in waiting.append(work) })
   for round in 1...41 {
     recorder.observe(.renderApply, .begin, UInt64(round))
     recorder.observe(.renderApply, .end, UInt64(round))
     recorder.observe(.actionRoundTrip, .begin, UInt64(1000 + round))
     recorder.observe(.actionRoundTrip, .end, UInt64(1000 + round))
+    if round == 20 { print("[host measure] during render 20 lines \(written.count)") }
+    for work in waiting { work() }
+    waiting = []
     if round == 19 || round == 20 || round == 21 || round == 40 { print("[host measure] round \(round) lines \(written.count)") }
   }
   for line in written { print("[host measure] \(line)") }
+}
+
+// The written pages follow memory that is freed and then used again. The pages
+// are freed the way the allocator does it, and used again without telling the system.
+do {
+  let length = 8 << 20
+  let area = mmap(nil, length, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0)!
+  let before = WearMeasure.dirtyKilobytes()
+  memset(area, 1, length)
+  let written = WearMeasure.dirtyKilobytes()
+  let freed = madvise(area, length, MADV_FREE_REUSABLE)
+  let after = WearMeasure.dirtyKilobytes()
+  memset(area, 2, length)
+  let again = WearMeasure.dirtyKilobytes()
+  munmap(area, length)
+  print("[host pages] \(freed) \(written - before) \(after - before) \(again - before)")
 }
 
 // The intervals the shell marks, in the order they are begun and ended.
@@ -1119,20 +1141,24 @@ describe('watchos runtime executed on the host', () => {
     const lines = host.lines
       .filter(line => line.startsWith('[host measure] '))
       .map(line => line.slice('[host measure] '.length))
-    // Nothing before the 20th round trip, one report of 5 lines at it and at the 40th.
+    // Nothing before the 20th round trip, one report of 7 lines at it and at the 40th.
+    // The sample of the process waits until the render is applied.
+    expect(lines).toContain('during render 20 lines 2')
     expect(lines.filter(line => line.startsWith('round '))).toEqual([
       'round 19 lines 0',
-      'round 20 lines 5',
-      'round 21 lines 5',
-      'round 40 lines 10',
+      'round 20 lines 7',
+      'round 21 lines 7',
+      'round 40 lines 14',
     ])
-    const reports = lines.filter(line => !line.startsWith('round '))
+    const reports = lines.filter(line => !/^(round|during) /.test(line))
     expect(reports).toEqual([
       expect.stringMatching(/^render\.apply_ms p50=\d+\.\d p95=\d+\.\d n=20 at=progress$/),
       expect.stringMatching(
         /^action\.roundTrip_ms p50=\d+\.\d p95=\d+\.\d n=20 none=0 at=progress$/,
       ),
       'mem.footprint_kb=11 at=progress',
+      'mem.dirty_kb=12 at=progress',
+      'mem.reusable_kb=13 at=progress',
       'mem.engine_kb=22 at=progress',
       'cpu.total_ms=33 at=progress',
       expect.stringMatching(/^render\.apply_ms p50=\d+\.\d p95=\d+\.\d n=40 at=progress$/),
@@ -1140,9 +1166,21 @@ describe('watchos runtime executed on the host', () => {
         /^action\.roundTrip_ms p50=\d+\.\d p95=\d+\.\d n=40 none=0 at=progress$/,
       ),
       'mem.footprint_kb=11 at=progress',
+      'mem.dirty_kb=12 at=progress',
+      'mem.reusable_kb=13 at=progress',
       'mem.engine_kb=22 at=progress',
       'cpu.total_ms=33 at=progress',
     ])
+  })
+
+  runIt(named('counts freed memory as written again once it is used again'), () => {
+    const line = host.lines.find(entry => entry.startsWith('[host pages] ')) ?? ''
+    const [status, written, freed, again] = line.split(' ').slice(2).map(Number)
+    // 8 MB of the process, give or take what the other threads write meanwhile.
+    expect(status).toBe(0)
+    expect(written).toBeGreaterThan(7000)
+    expect(freed).toBeLessThan(1500)
+    expect(again).toBeGreaterThan(7000)
   })
 
   runIt(
@@ -1172,6 +1210,8 @@ describe('watchos runtime executed on the host', () => {
       // The engine holds its objects, and the process its footprint and its processor time.
       expect(number(/^mem\.engine_kb=(\d+) at=end$/)).toBeGreaterThan(0)
       expect(number(/^mem\.footprint_kb=(\d+) at=end$/)).toBeGreaterThan(0)
+      expect(number(/^mem\.dirty_kb=(\d+) at=end$/)).toBeGreaterThan(0)
+      expect(number(/^mem\.reusable_kb=(\d+) at=end$/)).toBeGreaterThanOrEqual(0)
       expect(number(/^cpu\.total_ms=(\d+) at=end$/)).toBeGreaterThan(0)
       // Only numbers and the names of the metrics: nothing the script printed.
       expect(lines.every(line => /^[a-zA-Z.]+_(ms|kb)[ =\w.]*$/.test(line))).toBe(true)

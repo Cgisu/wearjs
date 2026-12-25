@@ -68,6 +68,30 @@ function memGrowthKb(text) {
 }
 
 /**
+ * `mem.growth` in kilobytes for the watchOS recorder: `mem.dirty` in the
+ * `at=progress` sample after 600 round trips minus the one after 200. The
+ * footprint is not used, because it leaves out memory that was freed and used
+ * again and rises in one step when the system counts it. The count of round
+ * trips starts again when the app leaves the front, and so does this. Undefined
+ * when either sample is missing.
+ */
+function watchGrowthKb(text) {
+  let samples = new Map()
+  let trips
+  let growth
+  for (const entry of parsePerfLines(text)) {
+    if (entry.metric === 'action.roundTrip') {
+      if (entry.fields?.at !== 'progress') samples = new Map()
+      trips = entry.fields?.at === 'progress' ? entry.fields.n : undefined
+    } else if (entry.metric === 'mem.dirty' && entry.fields?.at === 'progress') {
+      samples.set(trips, entry.value)
+      if (trips === 600 && samples.has(200)) growth = entry.value - samples.get(200)
+    }
+  }
+  return growth
+}
+
+/**
  * What the recorder printed during the sequence of taps. The summaries come
  * from the lines the recorder prints when the app leaves the front (`at=end`
  * is on the sample after them) and, when those did not arrive, from the last
@@ -299,6 +323,7 @@ module.exports = {
   parsePerfLines,
   parseSequence,
   memGrowthKb,
+  watchGrowthKb,
   progressRoundTrips,
   parseFullyDrawn,
   parseAmStart,

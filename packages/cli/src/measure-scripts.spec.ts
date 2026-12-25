@@ -27,6 +27,7 @@ const parse = require('../scripts/measure-parse.cjs') as {
     roundTrips: number
   }
   progressRoundTrips(text: string): number
+  watchGrowthKb(text: string): number | undefined
   parseFullyDrawn(text: string): number | undefined
   parseAmStart(text: string): Record<string, number>
   parseMeminfo(text: string): Record<string, number | undefined>
@@ -108,6 +109,40 @@ describe('mem.growth', () => {
       '[wear perf] mem.footprint_kb=28600 at=render200',
     ].join('\n')
     expect(parse.memGrowthKb(text)).toBeUndefined()
+  })
+})
+
+describe('mem.growth on watchOS', () => {
+  const sample = (trips: number, footprint: number, dirty: number): string[] => [
+    `[wear perf] action.roundTrip_ms p50=2.5 p95=8.3 n=${trips} none=0 at=progress`,
+    `[wear perf] mem.footprint_kb=${footprint} at=progress`,
+    `[wear perf] mem.dirty_kb=${dirty} at=progress`,
+  ]
+  const left = [
+    '[wear perf] action.roundTrip_ms p50=2.5 p95=8.3 n=363 none=0',
+    '[wear perf] mem.dirty_kb=20600 at=end',
+  ]
+
+  it('is the growth of the written pages, which a step of the footprint does not change', () => {
+    const text = [
+      ...sample(180, 18500, 20400),
+      ...sample(200, 18600, 20500),
+      ...sample(380, 21600, 20510),
+      ...sample(600, 21660, 20580),
+      ...sample(620, 21540, 21000),
+    ].join('\n')
+    expect(parse.watchGrowthKb(text)).toBe(80)
+  })
+
+  it('starts again when the app leaves the front', () => {
+    const first = [...sample(200, 18600, 20500), ...left]
+    expect(parse.watchGrowthKb([...first, ...sample(600, 1, 21000)].join('\n'))).toBeUndefined()
+    const second = [...sample(200, 1, 20900), ...sample(600, 1, 21000)]
+    expect(parse.watchGrowthKb([...first, ...second].join('\n'))).toBe(100)
+  })
+
+  it('is undefined with fewer than 600 round trips', () => {
+    expect(parse.watchGrowthKb(sample(200, 18600, 20500).join('\n'))).toBeUndefined()
   })
 })
 

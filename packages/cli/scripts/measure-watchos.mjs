@@ -193,11 +193,13 @@ if (sequenceSeconds > 0) {
   const found = parse.parseSequence(text)
   // The end summary is what the lines say, whichever way the console closed.
   const phase = found.source === 'end' ? 'end' : ended
+  const growthKb = parse.watchGrowthKb(text)
   sequence = {
     'render.apply': found['render.apply'],
     'action.roundTrip': found['action.roundTrip'],
     end: found.end,
     progress: found.progress,
+    'mem.growth': growthKb === undefined ? undefined : { kilobytes: growthKb },
     ended: phase,
     numbersFrom: found.source,
     roundTrips: found.roundTrips,
