@@ -70,7 +70,8 @@
   "files": [
     "dist",
     "!dist/demo",
-    "REFERENCE.md"
+    "REFERENCE.md",
+    "THIRD_PARTY_NOTICES.txt"
   ],
   "sideEffects": false,
   "scripts": {

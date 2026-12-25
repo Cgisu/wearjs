@@ -87,6 +87,7 @@ const makePackage = (): string => {
       fs.readFileSync(path.join(packageDir, 'media', 'walkthrough', file)),
     )
   }
+  write('dist/THIRD_PARTY_NOTICES.txt', 'Third-party notices\n')
   write('dist/extension.js', 'exports.activate = () => {}\n')
   write('dist/extension.js.map', '{}')
   write('dist/icon.png', renderIcon(ICON_SIZE))
@@ -145,6 +146,7 @@ describe('the packaged files', () => {
       '.vscodeignore',
       'LICENSE',
       'README.md',
+      'dist/THIRD_PARTY_NOTICES.txt',
       'dist/extension.js',
       'dist/extension.js.map',
       'dist/icon.png',
@@ -317,6 +319,7 @@ describe('packaging with vsce', () => {
         '[Content_Types].xml',
         'extension.vsixmanifest',
         'extension/LICENSE.txt',
+        'extension/dist/THIRD_PARTY_NOTICES.txt',
         'extension/dist/extension.js',
         'extension/dist/icon.png',
         'extension/dist/inspector/devtools.css',

@@ -86,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every package names its repository with the account's own spelling,
   `Cgisu/wearjs`: npm compares the address case-sensitively when a package is
   published with provenance.
+- `@wearjs/devtools`, the Chrome extension and the Visual Studio Code
+  extension ship `THIRD_PARTY_NOTICES.txt`, with the licenses of the packages
+  bundled into the inspector script (Vue's runtime packages and a helper of
+  `@vitejs/plugin-vue`). A build that bundles a package without a notice
+  fails.
 
 ## [0.2.0-alpha.2] - 2026-12-14
 

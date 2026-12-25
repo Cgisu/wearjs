@@ -61,6 +61,7 @@ export const publisherNote = (publisher: string): string | undefined =>
 export const PACKAGED_FILES: readonly string[] = [
   'LICENSE',
   'README.md',
+  'dist/THIRD_PARTY_NOTICES.txt',
   'dist/extension.js',
   'dist/icon.png',
   'dist/inspector/devtools.css',

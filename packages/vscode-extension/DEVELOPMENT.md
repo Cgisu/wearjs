@@ -197,8 +197,8 @@ pnpm --filter wearjs-vscode package
 
 - The packaged files are staged in `node_modules/.cache/wearjs-vscode/package/`: the
   manifest, `README.md`, `LICENSE`, the build output in `dist/` (the extension, the
-  inspector, the configuration schema, the snippets and the icon) and the walkthrough
-  images in `media/`. Sources, specs, source maps, scripts, tests and the listing kit
+  inspector, the licenses of the packages bundled into it, the configuration schema, the
+  snippets and the icon) and the walkthrough images in `media/`. Sources, specs, source maps, scripts, tests and the listing kit
   stay out, and so does `node_modules`: vsce detects dependencies through npm or yarn;
   the extension is bundled, so the script passes `--no-dependencies` and nothing from
   `node_modules` is packaged.

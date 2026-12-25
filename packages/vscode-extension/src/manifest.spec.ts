@@ -292,6 +292,7 @@ describe('manifest', () => {
         inspectorStyle,
       })
       expect(result.files).toEqual([
+        'THIRD_PARTY_NOTICES.txt',
         'extension.js',
         'icon.png',
         'inspector/devtools.css',
@@ -301,6 +302,9 @@ describe('manifest', () => {
       ])
       expect(fs.readFileSync(path.join(root, 'dist', 'inspector', 'devtools.js'), 'utf8')).toBe(
         'var WearDevtools = {}\n',
+      )
+      expect(fs.readFileSync(path.join(root, 'dist', 'THIRD_PARTY_NOTICES.txt'), 'utf8')).toBe(
+        fs.readFileSync(sibling('devtools', 'THIRD_PARTY_NOTICES.txt'), 'utf8'),
       )
       const referenced = [
         manifest.main,

@@ -10,7 +10,8 @@ pnpm --filter @wearjs/chrome-extension build
 The build needs the inspector build (`@wearjs/devtools`, built first by the
 root `pnpm build`) and fails with a message when it is missing. It writes:
 
-- `dist/`: the unpacked extension (`manifest.json`, pages, scripts, stylesheets, icons).
+- `dist/`: the unpacked extension (`manifest.json`, pages, scripts, stylesheets, icons)
+  and `THIRD_PARTY_NOTICES.txt`, the licenses of the packages bundled into the inspector.
 - `dist/wearjs-devtools-extension.zip`: the same files as a zip, the store upload format.
 
 The icons are generated during the build, so no binary file is tracked: the

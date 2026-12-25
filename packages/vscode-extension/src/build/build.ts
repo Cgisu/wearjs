@@ -4,6 +4,7 @@ import { createRequire } from 'module'
 import { build as bundle } from 'esbuild'
 import { ICON_SIZE, renderIcon } from './icon'
 import { generateSnippets } from './snippets'
+import { NOTICES_FILE, checkNotices } from '../../../../scripts/third-party'
 
 export interface BuildOptions {
   /** The package directory (holds package.json and src). */
@@ -76,6 +77,12 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
   const inspectorStyle =
     options.inspectorStyle ??
     resolveFrom(packageDir, '@wearjs/devtools/devtools.css', inspectorHint)
+  const notices = path.join(
+    path.dirname(
+      resolveFrom(packageDir, '@wearjs/devtools/package.json', 'Install the workspace first'),
+    ),
+    NOTICES_FILE,
+  )
   for (const file of [schemaPath, buildersPath, inspectorScript, inspectorStyle]) {
     if (!fs.existsSync(file)) {
       throw new Error(`${file} does not exist. Build the workspace first: pnpm build`)
@@ -90,10 +97,11 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
   // `vscode` is provided by the editor at run time, never bundled
   // (code.visualstudio.com/api/working-with-extensions/bundling-extension).
   // Node 20 is the runtime of VS Code 1.93, the minimum `engines.vscode`.
-  await bundle({
+  const result = await bundle({
     entryPoints: [path.join(packageDir, 'src', 'extension.ts')],
     outfile: path.join(outDir, 'extension.js'),
     bundle: true,
+    metafile: true,
     platform: 'node',
     format: 'cjs',
     target: 'node20',
@@ -102,6 +110,7 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
     logLevel: 'silent',
     tsconfigRaw: { compilerOptions: {} },
   })
+  checkNotices('extension.js', Object.keys(result.metafile.inputs), notices)
 
   fs.copyFileSync(schemaPath, path.join(outDir, 'schemas', 'wear.config.schema.json'))
   const snippets = generateSnippets(
@@ -116,6 +125,7 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
   // The inspector of the session file panel, the same script the dev page serves.
   fs.copyFileSync(inspectorScript, path.join(outDir, 'inspector', 'devtools.js'))
   fs.copyFileSync(inspectorStyle, path.join(outDir, 'inspector', 'devtools.css'))
+  fs.copyFileSync(notices, path.join(outDir, NOTICES_FILE))
 
   return { files: listFiles(outDir) }
 }

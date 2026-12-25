@@ -7,6 +7,7 @@ import { createManifest } from './manifest'
 import { DEVTOOLS_HTML, PANEL_CSS, guideUrl, panelHtml } from './pages'
 import { createZip } from './zip'
 import type { ZipEntry } from './zip'
+import { NOTICES_FILE, checkNotices } from '../../../../scripts/third-party'
 
 export const ZIP_NAME = 'wearjs-devtools-extension.zip'
 
@@ -48,11 +49,21 @@ const resolveInspector = (packageDir: string, specifier: string): string => {
   return resolved
 }
 
-const bundleEntry = async (packageDir: string, entry: string): Promise<Buffer> => {
+/** The notices of the packages bundled into the inspector, from `@wearjs/devtools`. */
+const resolveNotices = (packageDir: string): string =>
+  path.join(
+    path.dirname(
+      createRequire(path.join(packageDir, 'package.json')).resolve('@wearjs/devtools/package.json'),
+    ),
+    NOTICES_FILE,
+  )
+
+const bundleEntry = async (packageDir: string, entry: string, notices: string): Promise<Buffer> => {
   const result = await bundle({
     entryPoints: [path.join(packageDir, 'src', entry)],
     bundle: true,
     write: false,
+    metafile: true,
     format: 'iife',
     platform: 'browser',
     target: 'es2017',
@@ -60,6 +71,7 @@ const bundleEntry = async (packageDir: string, entry: string): Promise<Buffer> =
     logLevel: 'silent',
     tsconfigRaw: { compilerOptions: {} },
   })
+  checkNotices(entry, Object.keys(result.metafile.inputs), notices)
   const output = result.outputFiles[0]
   if (!output) {
     throw new Error(`esbuild produced no output for ${entry}`)
@@ -86,18 +98,21 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
     }
   }
 
+  const notices = resolveNotices(packageDir)
+
   const entries: ZipEntry[] = [
     {
       name: 'manifest.json',
       data: Buffer.from(JSON.stringify(createManifest(pkg.version), null, 2) + '\n'),
     },
     { name: 'devtools.html', data: Buffer.from(DEVTOOLS_HTML) },
-    { name: 'devtools-page.js', data: await bundleEntry(packageDir, 'devtools-page.ts') },
+    { name: 'devtools-page.js', data: await bundleEntry(packageDir, 'devtools-page.ts', notices) },
     { name: 'panel.html', data: Buffer.from(panelHtml(guideUrl(pkg.repository?.url))) },
     { name: 'panel.css', data: Buffer.from(PANEL_CSS) },
-    { name: 'panel.js', data: await bundleEntry(packageDir, 'panel.ts') },
+    { name: 'panel.js', data: await bundleEntry(packageDir, 'panel.ts', notices) },
     { name: 'inspector.js', data: fs.readFileSync(script) },
     { name: 'inspector.css', data: fs.readFileSync(style) },
+    { name: NOTICES_FILE, data: fs.readFileSync(notices) },
     ...ICON_SIZES.map(size => ({ name: `icons/icon-${size}.png`, data: renderIcon(size) })),
   ]
 

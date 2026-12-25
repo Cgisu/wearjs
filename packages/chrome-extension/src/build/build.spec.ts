@@ -221,6 +221,11 @@ describe('build', () => {
     }
     expect(fs.readFileSync(path.join(outDir, 'inspector.js'), 'utf8')).toContain('WearDevtools')
     expect(first.files).toContain('icons/icon-128.png')
+    const notices = fs.readFileSync(
+      path.join(packageDir, '..', 'devtools', 'THIRD_PARTY_NOTICES.txt'),
+    )
+    expect(fs.readFileSync(path.join(outDir, 'THIRD_PARTY_NOTICES.txt')).equals(notices)).toBe(true)
+    expect(zipBytes.includes('THIRD_PARTY_NOTICES.txt')).toBe(true)
     const entryNames = first.files
     expect(entryNames).not.toContain(ZIP_NAME)
 

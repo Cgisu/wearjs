@@ -40,4 +40,5 @@ file format.
 
 ## License
 
-MIT
+MIT. The licenses of the packages bundled into `devtools.js` are in
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
