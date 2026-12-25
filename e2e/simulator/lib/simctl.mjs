@@ -3,9 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { sleep, waitFor } from '../../lib/env.mjs'
-
-/** The simulator the check runs on unless `--udid` names another. */
-export const DEFAULT_UDID = '94D40101-E854-40EA-98BE-36D1F713E70A'
+import { selectSimulator, watchSimulators } from './select.mjs'
 
 function run(args, { allowFail = false, timeout = 120_000, env, input } = {}) {
   const result = spawnSync('xcrun', ['simctl', ...args], {
@@ -24,39 +22,12 @@ function run(args, { allowFail = false, timeout = 120_000, env, input } = {}) {
   return result.stdout
 }
 
-/** The watch simulators `simctl` lists, as `{ udid, name, state, runtime }`. */
-function listWatches() {
-  const parsed = JSON.parse(run(['list', 'devices', 'available', '--json']))
-  return Object.entries(parsed.devices)
-    .filter(([runtime]) => runtime.includes('watchOS'))
-    .flatMap(([runtime, devices]) =>
-      devices.map(device => ({ ...device, runtime: runtime.split('.').pop() })),
-    )
-}
+/** The watch simulators `simctl` lists, those of the newest watchOS first. */
+const listWatches = () =>
+  watchSimulators(JSON.parse(run(['list', 'devices', 'available', '--json'])))
 
-/**
- * The simulator to run on: `wanted`, or the default, which must be an
- * available watch simulator. `wear run` and `wear dev` pick a booted watch
- * first, so no other watch simulator should be booted.
- */
-export function pickSimulator(wanted = DEFAULT_UDID) {
-  const watches = listWatches()
-  const chosen = watches.find(device => device.udid === wanted)
-  if (!chosen) {
-    throw new Error(
-      `"${wanted}" is not an available watchOS simulator ("xcrun simctl list devices available" lists ${
-        watches.map(device => device.udid).join(', ') || 'none'
-      }).`,
-    )
-  }
-  const others = watches.filter(device => device.udid !== wanted && device.state === 'Booted')
-  if (others.length > 0) {
-    throw new Error(
-      `Another watch simulator is booted (${others.map(device => device.name).join(', ')}). The CLI uses a booted watch when one exists, so shut it down.`,
-    )
-  }
-  return chosen
-}
+/** The simulator to run on: the one `--udid` names, or one that is available (select.mjs). */
+export const pickSimulator = wanted => selectSimulator(listWatches(), wanted)
 
 /** One watch simulator, addressed by udid in every command. */
 export class Simulator {

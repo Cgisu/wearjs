@@ -327,12 +327,12 @@ node e2e/simulator/watchos.mjs --only 18,19    # steps whose names start with th
 ```
 
 Requirements: macOS with Xcode and its watchOS simulator runtime, XcodeGen,
-Node 22, and a watch simulator (the default is set in
-`e2e/simulator/lib/simctl.mjs`; `--udid` names another). No other watch
-simulator should be booted: `wear run` and `wear dev` use a booted watch when
-one exists. The check boots the simulator and shuts it down at the end when it
-started it. `wear run watchos` also opens the simulator viewer of the selected
-Xcode.
+Node 22, and a watch simulator. `--udid <simulator udid>` names the one to run
+on; without it the check takes the booted watch simulator, or else the first
+one of the newest installed watchOS. No other watch simulator should be booted:
+`wear run` and `wear dev` use a booted watch when one exists. The check boots
+the simulator and shuts it down at the end when it started it. `wear run
+watchos` also opens the simulator viewer of the selected Xcode.
 
 Options: `--scratch <dir>` puts the projects there instead of a new temporary
 folder, `--keep` leaves them, and `--reuse` keeps projects that already exist in

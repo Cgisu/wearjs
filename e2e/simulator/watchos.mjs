@@ -6,6 +6,9 @@
 //
 //   node e2e/simulator/watchos.mjs [--udid <simulator udid>] [--only <step prefix>,...] [--keep]
 //     [--scratch <dir>] [--reuse]
+//
+// Without --udid it runs on the booted watch simulator, or else on the first
+// one of the newest installed watchOS.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -40,6 +43,7 @@ if (!fs.existsSync(path.join(repoRoot, 'packages/cli/dist/index.js'))) {
 
 let sim
 try {
+  if (args.includes('--udid') && !option('udid')) throw new Error('--udid needs a simulator udid.')
   sim = new Simulator(pickSimulator(option('udid')))
 } catch (error) {
   console.error(error.message)
