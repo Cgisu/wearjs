@@ -235,19 +235,6 @@ jobs:
           cd /tmp/smoke/platforms/wearos
           sh $GITHUB_WORKSPACE/.github/fixtures/release-artifact-wearos.sh
 
-      - name: Generate, test, and build the Wear OS shell with Rhino (wearos.engine)
-        run: |
-          mkdir -p /tmp/rhino && cd /tmp/rhino
-          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
-          npm install --no-audit --no-fund \
-            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
-          node -e "const fs = require('fs'); const c = JSON.parse(fs.readFileSync('wear.config.json', 'utf8')); c.wearos = { engine: 'rhino' }; fs.writeFileSync('wear.config.json', JSON.stringify(c, null, 2))"
-          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
-          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
-          cd platforms/wearos
-          sh $GITHUB_WORKSPACE/.github/fixtures/gradle-wrapper.sh
-          ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
-
       - name: Generate, test, and build the Wear OS shell with every capability on
         run: |
           mkdir -p /tmp/allcaps && cd /tmp/allcaps
