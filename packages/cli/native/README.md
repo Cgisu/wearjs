@@ -26,7 +26,7 @@ installed.
 | `wearos/app/` | the app-owned plugin file, written once | `app/src/main/java/wearjs/app/` |
 | `wearos/res/` | theme, splash screen, launcher icon | `app/src/main/res/` |
 | `wearos/phone/` | the manifest, the theme and the sample screen of the phone module of the phone link; its phone side is the plugin's (`native/android/` of `@wearjs/plugin-phone-link`) | `phone/src/main/` |
-| `shared/` | `bootstrap.js` and the developer-tools transport, both engines | `Resources/`, `app/src/main/assets/`, or embedded |
+| `shared/` | `bootstrap.js` and the developer-tools transport      | `Resources/`, `app/src/main/assets/`, or embedded |
 
 ## Generated sources
 

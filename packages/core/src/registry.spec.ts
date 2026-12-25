@@ -164,12 +164,12 @@ describe('registerPlugin', () => {
     await expect(plugin.echo('hi')).rejects.toBeInstanceOf(UnimplementedError)
   })
 
-  describe('without Proxy (Rhino / Wear OS)', () => {
+  describe('without Proxy', () => {
     const RealProxy = globalThis.Proxy
     beforeEach(() => {
-      // Rhino 1.7.15 has no ES2015 Proxy; simulate that environment. The
-      // tests assert on awaited values: `.resolves` and `.rejects` of the
-      // test runner's matchers are built on Proxy.
+      // An environment that has no Proxy. The tests assert on awaited values:
+      // `.resolves` and `.rejects` of the test runner's matchers are built on
+      // Proxy.
       ;(globalThis as { Proxy?: unknown }).Proxy = undefined
     })
     afterEach(() => {

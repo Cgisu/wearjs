@@ -24,8 +24,6 @@
  * decimals of the anchor and the step (at most 9) before it is used or sent.
  * A renderer writes the value as plain decimal text with at most 9 decimals
  * and no trailing zeros, in the same way.
- *
- * Only ES5 built-ins are used: the module runs in the watch engines.
  */
 
 /** Relative tolerance for comparing against a bound and for counting steps. */

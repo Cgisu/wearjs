@@ -3,7 +3,7 @@
 // a recording keeps of a call into the script and of an operation it sends
 // out; and a render as text. It runs inside the engine under test, before
 // driver.js, and in a recording on the watch, before recorder.js. It is ES5
-// so that it runs unchanged in QuickJS, in Rhino and in Node.
+// so that it runs unchanged in QuickJS and in Node.
 ;(function (global) {
   'use strict'
 

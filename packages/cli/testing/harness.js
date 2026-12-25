@@ -5,8 +5,8 @@
 // bundle, in that order) after its own bootstrap.js and transport script. It
 // is ES5, like driver.js.
 //
-// It speaks the harness protocol of the QuickJS and Rhino harnesses from
-// inside the script. It keeps the shell's host function as `real`, queues
+// It speaks the harness protocol of the QuickJS harness from inside the
+// script. It keeps the shell's host function as `real`, queues
 // every host operation of the script instead, and handles one queued
 // operation per turn, a timer of the real shell with an id the bootstrap's
 // timers never reach. A `conformance.call` calls the named global; any other

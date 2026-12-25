@@ -21,7 +21,7 @@
 // its turns, and until the next entry begins the recorder notes nothing and
 // Date and Math.random are the ones it found.
 //
-// It is ES5 so that it runs unchanged in QuickJS, in Rhino and in Node.
+// It is ES5 so that it runs unchanged in QuickJS and in Node.
 ;(function (global) {
   'use strict'
 

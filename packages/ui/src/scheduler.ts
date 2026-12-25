@@ -10,11 +10,9 @@ export const MAX_RENDER_PASSES = 10
 export type Defer = (job: () => void) => void
 
 /**
- * Queues a promise job. The watch engines run the pending jobs when an
- * evaluation of the shell returns: QuickJS (watchOS) after every
- * evaluation, Rhino (Wear OS) when a script completes. Browsers and Node run
- * them after each task. An engine without promises gets a timer, and one
- * without either runs the job at once.
+ * Queues a promise job. The shells run the pending jobs after every entry
+ * into the script. Browsers and Node run them after each task. An engine
+ * without promises gets a timer, and one without either runs the job at once.
  */
 export const promiseJob: Defer = job => {
   if (typeof Promise === 'function') {
@@ -47,9 +45,8 @@ export interface RenderTarget<T> {
  * - Any other request marks the app as needing a render and queues a job
  *   (see {@link promiseJob}); the first job that runs renders once for all
  *   the requests made before it. A job is queued per request, so a job the
- *   engine drops (Rhino drops the queue when the shell replaces a stopped
- *   context) delays a render until the next request instead of stopping
- *   every later one.
+ *   shell drops (an entry that reached the time limit drops its queue) delays
+ *   a render until the next request instead of stopping every later one.
  * - A render requested while a render runs (a screen function that sets
  *   state or navigates) makes the running render discard its result and run
  *   the screen function again, up to {@link MAX_RENDER_PASSES} times.

@@ -32,7 +32,6 @@ export interface SecureStoragePlugin {
  */
 export class SecureStorageError extends WearError {
   constructor(message: string) {
-    // WearError keeps the prototype after the ES5 lowering of the bundle.
     super(message, 'INVALID_ARGUMENT', sourceOfMessage(message))
     this.name = 'SecureStorageError'
   }

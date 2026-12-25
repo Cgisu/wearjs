@@ -4,7 +4,7 @@
  * developer-tools hook of @wearjs/core looks for and hands each batch to the
  * shell through the host funnel. Shared by the watchOS and Wear OS shells.
  *
- * The engines run ES5 here (no Proxy), so the script stays ES5, and it holds
+ * The script is ES5, and it holds
  * no `$`, backslash or triple quote because shells embed it in string literals.
  */
 

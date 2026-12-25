@@ -2,7 +2,7 @@
 // The scripted shell of a run: the conformance runs, and the scenarios of an
 // app. It runs inside the engine under test, after bootstrap.js and trace.js
 // and before the scenario and the app bundle, and is ES5 so that it runs
-// unchanged in QuickJS, in Rhino and in Node.
+// unchanged in QuickJS and in Node.
 //
 // A harness hands it every host operation the script makes
 // (__conformanceHost), calls __conformanceIdle when nothing is queued, and
