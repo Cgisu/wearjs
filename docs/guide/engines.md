@@ -25,7 +25,7 @@ Write modern JavaScript. Arrow functions, classes, default and destructured para
 
 The pipeline rewrites syntax. It adds no library functions, so what the engine provides at run time is what the script can call.
 
-A logical assignment to a `super` property (`super.x ||= y`, `&&=`, `??=`) is the exception: stage 1 rewrites it into a form that does not parse. Write it as `super.x = super.x || y`.
+A logical assignment to a `super` property (`super.x ||= y`, `&&=`, `??=`) is the exception: stage 1 rewrites it into a form that does not parse. `wear sync` and `wear dev` refuse such a bundle, and `wear sync --check` reports it as an error. Write it as `super.x = super.x || y`.
 
 A class runs as it is written, a class that extends a built-in such as `Error`, `Map` or `Date` included:
 

@@ -4,6 +4,7 @@ import * as path from 'path'
 import { buildSync, transformSync } from 'esbuild'
 import type { Message } from 'esbuild'
 import { scanAssets } from '../assets'
+import { requireParses } from '../bundle-syntax'
 import { loadConfig } from '../config'
 import { checkEngineSupport, engineLabels, enginesFor, formatEngineFinding } from '../engine-facts'
 import type { EngineFinding, EngineName } from '../engine-facts'
@@ -212,6 +213,7 @@ export function buildDeviceBundleDetailed(
   const maps: DeviceBundleMaps | undefined = dev
     ? { bundle: bundle.outputFiles.find(file => file.path.endsWith('.map'))?.text ?? '' }
     : undefined
+  requireParses(text, maps?.bundle)
   // The text the engine parses (minifying changes no syntax) is checked
   // against what the added platforms' engines lack.
   const found = {

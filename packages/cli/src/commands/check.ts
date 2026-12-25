@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import type { Message } from 'esbuild'
+import { BundleSyntaxError } from '../bundle-syntax'
 import { CONFIG_FILE } from '../config'
 import type { EngineName } from '../engine-facts'
 import { lockIsStale, LOCK_FILE } from '../plugins/lock'
@@ -130,6 +131,7 @@ export function checkBundle(
       warnings: [...(result.warnings ?? []).map(problemFromMessage), ...(result.engine ?? [])],
     }
   } catch (error) {
+    if (error instanceof BundleSyntaxError) return { errors: [error.problem], warnings: [] }
     if (isBuildFailure(error)) {
       return {
         errors: error.errors.map(problemFromMessage),

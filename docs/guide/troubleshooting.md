@@ -138,6 +138,14 @@ A warning: there is no `node_modules` directory in the project or above it (a Pl
 
 A warning, where `<engine>` is for example `QuickJS (watchOS, Wear OS)`: the script parses, and the use fails on the watch when it runs. The list of what the engine lacks is in [What the watch engines support](engines.md#run-time-apis).
 
+### The bundled script does not parse
+
+```text message
+The bundled script does not parse: <reason>
+```
+
+`wear sync` stops before it writes the script, because the watch could not load it. The known cause is a logical assignment to a `super` property (`super.x ||= y`), which the bundler rewrites into a form that is not JavaScript: write `super.x = super.x || y`. The message names the module, and a development bundle (`wear sync --dev`) gives the line of the source file.
+
 ### The bundle cannot resolve a package
 
 ```text message external

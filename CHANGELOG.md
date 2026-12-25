@@ -118,6 +118,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `wear sync`, `wear build` and `wear dev` refuse a bundled script that does
+  not parse, and `wear sync --check` reports it as an error with its module or
+  its source line. The bundler rewrites a logical assignment to a `super`
+  property (`super.x ||= y`) into such a script, which failed on the watch.
 - The on-device Compose tests of a generated Wear OS project
   (`gradle connectedDebugAndroidTest`) run on Android 17 (API 37): the app
   module pins `androidx.test.espresso:espresso-core` 3.7.0, `androidx.test:runner`

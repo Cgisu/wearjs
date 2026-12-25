@@ -109,6 +109,18 @@ export interface EngineCheckOptions {
 const MODULE_COMMENT = /^\s*\/\/ (\S+\.(?:[cm]?[jt]sx?|json))\s*$/
 
 /**
+ * Names a 1-based line of the bundle, with the module that esbuild's comment
+ * names nearest above it, for a problem no map places.
+ */
+export function bundleLine(lines: readonly string[], line: number): string {
+  let module: string | undefined
+  for (let at = line - 1; at >= 0 && module === undefined; at--) {
+    module = MODULE_COMMENT.exec(lines[at] ?? '')?.[1]
+  }
+  return `line ${line} of the bundle before minifying${module === undefined ? '' : `, in ${module}`}`
+}
+
+/**
  * Reports what `code`, the device bundle before minifying, uses that an
  * engine of `engines` lacks: a missing global that the bundle does not declare
  * and that no `typeof` test guards, which fails when it runs.
@@ -275,13 +287,7 @@ function locator(
       }
     }
     lines ??= code.split('\n')
-    let module: string | undefined
-    for (let line = position.line; line >= 0 && module === undefined; line--) {
-      module = MODULE_COMMENT.exec(lines[line] ?? '')?.[1]
-    }
-    return {
-      message: `${message} (line ${position.line + 1} of the bundle before minifying${module === undefined ? '' : `, in ${module}`})`,
-    }
+    return { message: `${message} (${bundleLine(lines, position.line + 1)})` }
   }
 }
 
