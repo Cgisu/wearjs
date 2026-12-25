@@ -9,6 +9,9 @@ import { createMarkdownRenderer } from 'vitepress'
 import config from './.vitepress/config.mts'
 import { repositoryLink, repositoryUrl } from './.vitepress/site'
 
+// The renderer loads its highlighter first, which takes seconds on a busy machine.
+const RENDERER_MS = 60_000
+
 const DOCS = __dirname
 const ROOT = path.resolve(DOCS, '..')
 
@@ -105,35 +108,43 @@ describe('links that leave docs/', () => {
     }
   })
 
-  it('is applied by the markdown renderer of the site', async () => {
-    const md = await createMarkdownRenderer(DOCS, config.markdown, '/')
-    const html = md.render(
-      '[roadmap](../ROADMAP.md) [core](../packages/core) [tutorial](guide/tutorial.md)',
-      { relativePath: 'README.md', path: 'README.md' },
-    )
-    expect(html).toContain(`href="${repository}/blob/main/ROADMAP.md"`)
-    expect(html).toContain(`href="${repository}/tree/main/packages/core"`)
-    expect(html).toContain('href="./guide/tutorial.html"')
-  })
+  it(
+    'is applied by the markdown renderer of the site',
+    async () => {
+      const md = await createMarkdownRenderer(DOCS, config.markdown, '/')
+      const html = md.render(
+        '[roadmap](../ROADMAP.md) [core](../packages/core) [tutorial](guide/tutorial.md)',
+        { relativePath: 'README.md', path: 'README.md' },
+      )
+      expect(html).toContain(`href="${repository}/blob/main/ROADMAP.md"`)
+      expect(html).toContain(`href="${repository}/tree/main/packages/core"`)
+      expect(html).toContain('href="./guide/tutorial.html"')
+    },
+    RENDERER_MS,
+  )
 
-  it('leaves no link of the guide pointing outside docs/ unrewritten', async () => {
-    const md = await createMarkdownRenderer(DOCS, config.markdown, '/')
-    for (const folder of ['', 'guide', 'api']) {
-      for (const name of fs.readdirSync(path.join(DOCS, folder))) {
-        if (!name.endsWith('.md')) continue
-        const relativePath = path.posix.join(folder, name)
-        const html = md.render(fs.readFileSync(path.join(DOCS, relativePath), 'utf8'), {
-          relativePath,
-          path: relativePath,
-        })
-        const outside = [...html.matchAll(/href="(\.\.?\/[^"]*)"/g)]
-          .map(match => match[1])
-          .filter(href => {
-            const target = path.posix.join('docs', path.posix.dirname(relativePath), href)
-            return !target.startsWith('docs/')
+  it(
+    'leaves no link of the guide pointing outside docs/ unrewritten',
+    async () => {
+      const md = await createMarkdownRenderer(DOCS, config.markdown, '/')
+      for (const folder of ['', 'guide', 'api']) {
+        for (const name of fs.readdirSync(path.join(DOCS, folder))) {
+          if (!name.endsWith('.md')) continue
+          const relativePath = path.posix.join(folder, name)
+          const html = md.render(fs.readFileSync(path.join(DOCS, relativePath), 'utf8'), {
+            relativePath,
+            path: relativePath,
           })
-        expect(outside, relativePath).toEqual([])
+          const outside = [...html.matchAll(/href="(\.\.?\/[^"]*)"/g)]
+            .map(match => match[1])
+            .filter(href => {
+              const target = path.posix.join('docs', path.posix.dirname(relativePath), href)
+              return !target.startsWith('docs/')
+            })
+          expect(outside, relativePath).toEqual([])
+        }
       }
-    }
-  })
+    },
+    RENDERER_MS,
+  )
 })
