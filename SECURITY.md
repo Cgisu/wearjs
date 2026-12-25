@@ -179,11 +179,10 @@ Notes for researchers:
   `packages/cli/assets/quickjs/PROVENANCE.md`; engine CVEs are addressed by
   vendoring a patched release. `packages/cli/scripts/engine-currency.mjs`
   compares the vendored release with the releases on bellard.org (the
-  download page and the Changelog), the upstream archive with the checksum
-  PROVENANCE.md records, and the Rhino version of the Wear OS fallback with
-  Maven Central. A scheduled workflow runs it weekly and fails when a newer
-  QuickJS release exists or a record disagrees; a newer Rhino release is a
-  warning. The main CI job runs its `--offline` mode, which checks that
+  download page and the Changelog), and the upstream archive with the
+  checksum PROVENANCE.md records. A scheduled workflow runs it weekly and
+  fails when a newer QuickJS release exists or a record disagrees. The main
+  CI job runs its `--offline` mode, which checks that
   `VERSION`, PROVENANCE.md and the `provenance.json` of the prebuilt Wear OS
   library name the same release, archive checksum and source files. The
   release workflow runs the online comparison on the tagged commit before

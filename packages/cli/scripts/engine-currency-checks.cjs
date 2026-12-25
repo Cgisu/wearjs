@@ -1,16 +1,15 @@
 'use strict'
 // The parsing and the comparisons behind engine-currency.mjs: the upstream
-// QuickJS releases (download page and Changelog), the Rhino versions on Maven
-// Central, and the local records of the vendored engine (VERSION,
-// PROVENANCE.md, the provenance.json of the prebuilt Wear OS library). Pure
-// functions on text, so a spec can run them on saved excerpts of the pages.
+// QuickJS releases (download page and Changelog) and the local records of the
+// vendored engine (VERSION, PROVENANCE.md, the provenance.json of the prebuilt
+// Wear OS library). Pure functions on text, so a spec can run them on saved
+// excerpts of the pages.
 
 const { URL } = require('node:url')
 
 /** Where QuickJS is released; the archives sit beside the page. */
 const QUICKJS_PAGE = 'https://bellard.org/quickjs/'
 const QUICKJS_CHANGELOG = 'https://bellard.org/quickjs/Changelog'
-const RHINO_METADATA = 'https://repo1.maven.org/maven2/org/mozilla/rhino/maven-metadata.xml'
 
 const isDate = text =>
   /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`))
@@ -115,57 +114,6 @@ function quickjsStatus(vendored, releases) {
   return { state: 'current', latest, newer: [] }
 }
 
-/** The `<version>` entries of a Maven metadata file, in the order of the file. */
-function parseMavenVersions(xml) {
-  return [...xml.matchAll(/<version>\s*([^<\s]+)\s*<\/version>/g)].map(match => match[1])
-}
-
-/** The numbers of a release version (`1.7.15.1`); undefined for `-RC1` or `1.7R4`. */
-const versionNumbers = version =>
-  /^\d+(\.\d+)+$/.test(version) ? version.split('.').map(Number) : undefined
-
-/** Numeric order of two release versions; a missing part counts as 0. */
-function compareVersions(a, b) {
-  const left = versionNumbers(a) ?? []
-  const right = versionNumbers(b) ?? []
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0)
-    if (difference !== 0) return difference
-  }
-  return 0
-}
-
-/** The release line of a version: its first two numbers (`1.7`). */
-const lineOf = version => versionNumbers(version)?.slice(0, 2).join('.')
-
-/**
- * The pinned Rhino against the published versions: `newer-patch` when its own
- * line (`1.7`) has a newer release, `current` otherwise, `unknown` when no
- * release version was read. Newer lines are listed either way.
- */
-function rhinoStatus(pinned, versions) {
-  const releases = [...new Set(versions.filter(v => versionNumbers(v)))].sort(compareVersions)
-  if (releases.length === 0) {
-    return { state: 'unknown', reason: 'no release version could be read from Maven Central' }
-  }
-  const line = lineOf(pinned)
-  const inLine = releases.filter(v => lineOf(v) === line)
-  const newerInLine = inLine.filter(v => compareVersions(v, pinned) > 0)
-  const lines = new Map()
-  for (const version of releases) {
-    if (compareVersions(lineOf(version), line) > 0) lines.set(lineOf(version), version)
-  }
-  return {
-    state: newerInLine.length > 0 ? 'newer-patch' : 'current',
-    pinned,
-    line,
-    listed: releases.includes(pinned),
-    latestInLine: inLine.at(-1),
-    newerInLine,
-    newerLines: [...lines].map(([name, latest]) => ({ line: name, latest })),
-  }
-}
-
 /** The release, archive and archive checksum PROVENANCE.md records. */
 function parseProvenanceMd(text) {
   const field = pattern => pattern.exec(text)?.[1]
@@ -176,22 +124,13 @@ function parseProvenanceMd(text) {
   }
 }
 
-/** The Rhino versions a Gradle dependency line in the source pins. */
-function parseRhinoPins(source) {
-  return [
-    ...new Set(
-      [...source.matchAll(/implementation\s+['"]org\.mozilla:rhino:([^'"]+)['"]/g)].map(m => m[1]),
-    ),
-  ]
-}
-
 /**
  * The disagreements between the local records of the vendored engine:
  * VERSION, PROVENANCE.md, the provenance.json of the prebuilt Wear OS library
- * (`provenance`), the source hash computed from the files now, and the Rhino
- * pin. An empty list means they agree.
+ * (`provenance`) and the source hash computed from the files now. An empty
+ * list means they agree.
  */
-function recordProblems({ version, provenanceMd, provenance, sourceHash, rhinoPins }) {
+function recordProblems({ version, provenanceMd, provenance, sourceHash }) {
   const problems = []
   if (!isDate(version)) problems.push(`VERSION is "${version}", not a release date`)
   const md = parseProvenanceMd(provenanceMd)
@@ -231,27 +170,21 @@ function recordProblems({ version, provenanceMd, provenance, sourceHash, rhinoPi
         `(source hash ${sourceHash}, provenance.json ${provenance.sourceHash})`,
     )
   }
-  if (rhinoPins.length !== 1) {
-    problems.push(
-      `the Wear OS generator pins Rhino ${rhinoPins.length === 0 ? 'nowhere' : rhinoPins.join(', ')}; one version expected`,
-    )
-  }
   return problems
 }
 
 /**
  * The exit code: 1 when the vendored engine is behind upstream or a record
- * disagrees, 2 when something could not be checked, 0 otherwise. A newer
- * Rhino is a warning only.
+ * disagrees, 2 when something could not be checked, 0 otherwise.
  */
-function exitCode({ records, quickjs, archive, rhino, failures = [] }) {
+function exitCode({ records, quickjs, archive, failures = [] }) {
   if (records.length > 0 || quickjs?.state === 'behind' || archive?.matches === false) return 1
-  if (failures.length > 0 || quickjs?.state === 'unknown' || rhino?.state === 'unknown') return 2
+  if (failures.length > 0 || quickjs?.state === 'unknown') return 2
   return 0
 }
 
-/** The plain report of one run. `quickjs`, `archive` and `rhino` are absent offline. */
-function formatReport({ version, rhinoPin, records, quickjs, archive, rhino, failures = [] }) {
+/** The plain report of one run. `quickjs` and `archive` are absent offline. */
+function formatReport({ version, records, quickjs, archive, failures = [] }) {
   const out = []
   out.push('QuickJS, the bundled engine')
   out.push(`  vendored: quickjs-${version} (packages/cli/assets/quickjs/VERSION)`)
@@ -298,30 +231,9 @@ function formatReport({ version, rhinoPin, records, quickjs, archive, rhino, fai
         : `  error: the upstream archive's sha256 is ${archive.actual}, PROVENANCE.md has ${archive.expected}`,
     )
   }
-  out.push('')
-  out.push('Rhino, the interim Wear OS fallback (wearos.engine "rhino")')
-  out.push(`  pinned: ${rhinoPin ?? '(not found)'} (packages/cli/src/platforms/wearos.ts)`)
-  if (rhino === undefined) {
-    out.push('  Maven Central: not checked (--offline)')
-  } else if (rhino.state === 'unknown') {
-    out.push(`  error: could not check Maven Central: ${rhino.reason}`)
-  } else {
-    out.push(`  latest of the ${rhino.line} line: ${rhino.latestInLine ?? '(none)'}`)
-    if (rhino.newerLines.length > 0) {
-      out.push(
-        `  newer lines: ${rhino.newerLines.map(l => `${l.line} (latest ${l.latest})`).join(', ')}`,
-      )
-    }
-    if (!rhino.listed) out.push(`  warning: Maven Central does not list ${rhino.pinned}`)
-    out.push(
-      rhino.state === 'newer-patch'
-        ? `  warning: newer release of the ${rhino.line} line: ${rhino.newerInLine.join(', ')}`
-        : `  ok: the pinned version is the latest of the ${rhino.line} line`,
-    )
-  }
   for (const failure of failures) out.push(`error: ${failure}`)
   out.push('')
-  const code = exitCode({ records, quickjs, archive, rhino, failures })
+  const code = exitCode({ records, quickjs, archive, failures })
   out.push(
     code === 0
       ? quickjs === undefined
@@ -337,18 +249,13 @@ function formatReport({ version, rhinoPin, records, quickjs, archive, rhino, fai
 module.exports = {
   QUICKJS_PAGE,
   QUICKJS_CHANGELOG,
-  RHINO_METADATA,
   archiveUrl,
   parseChangelog,
   parseQuickjsPage,
   quickjsReleases,
   securityLines,
   quickjsStatus,
-  parseMavenVersions,
-  compareVersions,
-  rhinoStatus,
   parseProvenanceMd,
-  parseRhinoPins,
   recordProblems,
   exitCode,
   formatReport,

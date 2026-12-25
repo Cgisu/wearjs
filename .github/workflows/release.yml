@@ -48,7 +48,7 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
-      - name: Compare the engines with their upstream releases
+      - name: Compare the engine with its upstream releases
         # The comparison engine-currency.yml runs weekly, on the tagged commit:
         # it fails when the vendored QuickJS is behind the latest release on
         # bellard.org or a record disagrees (exit 1), and when an upstream

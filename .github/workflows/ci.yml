@@ -46,8 +46,7 @@ jobs:
       - name: Check the engine records
         # VERSION, PROVENANCE.md and the provenance.json of the prebuilt Wear
         # OS library name the same QuickJS release, archive checksum and
-        # sources, and the Wear OS generator pins one Rhino version. The
-        # comparison with the upstream releases runs weekly
+        # sources. The comparison with the upstream releases runs weekly
         # (engine-currency.yml).
         run: node packages/cli/scripts/engine-currency.mjs --offline
 

@@ -1,18 +1,18 @@
 /* global process, console, fetch, AbortSignal */
-// Checks the bundled engines against their upstream releases and the local
+// Checks the vendored QuickJS against its upstream releases and the local
 // records against each other (SECURITY.md, control 6).
 //
 // Usage: node packages/cli/scripts/engine-currency.mjs [--offline]
 //   (none)      read the QuickJS page and Changelog (bellard.org), download
 //               the archive of the vendored release to compare its sha256
-//               with PROVENANCE.md, and read Rhino's Maven Central metadata
+//               with PROVENANCE.md
 //   --offline   only the local records: VERSION, PROVENANCE.md, the
-//               provenance.json of the prebuilt Wear OS library, the source
-//               hash of the files it was built from, and the Rhino pin
+//               provenance.json of the prebuilt Wear OS library and the
+//               source hash of the files it was built from
 //
 // Exit code: 1 when the vendored QuickJS is behind the latest upstream
 // release or a record disagrees, 2 when a source could not be read, 0
-// otherwise. A newer Rhino is a warning: Rhino is an interim fallback.
+// otherwise.
 // The requests carry no information about the project.
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -41,15 +41,13 @@ const main = async () => {
   const offline = process.argv.slice(2).includes('--offline')
   const version = read('assets/quickjs/VERSION').trim()
   const provenanceMd = read('assets/quickjs/PROVENANCE.md')
-  const rhinoPins = checks.parseRhinoPins(read('src/platforms/wearos.ts'))
   const records = checks.recordProblems({
     version,
     provenanceMd,
     provenance: JSON.parse(read('assets/wearos-engine/provenance.json')),
     sourceHash: sourceHash(),
-    rhinoPins,
   })
-  const report = { version, rhinoPin: rhinoPins[0], records, failures: [] }
+  const report = { version, records, failures: [] }
 
   if (!offline) {
     try {
@@ -75,15 +73,6 @@ const main = async () => {
         report.archive = { actual, expected: expected.sha256, matches: actual === expected.sha256 }
       } catch (error) {
         report.failures.push(`could not download ${expected.archive}: ${error.message}`)
-      }
-    }
-
-    if (report.rhinoPin !== undefined) {
-      try {
-        const xml = await (await download(checks.RHINO_METADATA)).text()
-        report.rhino = checks.rhinoStatus(report.rhinoPin, checks.parseMavenVersions(xml))
-      } catch (error) {
-        report.rhino = { state: 'unknown', reason: error.message }
       }
     }
   }

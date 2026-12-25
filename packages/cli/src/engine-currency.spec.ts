@@ -17,14 +17,10 @@ const checks = require('../scripts/engine-currency-checks.cjs') as {
   quickjsReleases(input: { page: string; changelog: string; base?: string }): Release[]
   securityLines(text: string | undefined): string[]
   quickjsStatus(vendored: string, releases: Release[]): QuickjsStatus
-  parseMavenVersions(xml: string): string[]
-  compareVersions(a: string, b: string): number
-  rhinoStatus(pinned: string, versions: string[]): RhinoStatus
   parseProvenanceMd(text: string): { release?: string; archive?: string; sha256?: string }
-  parseRhinoPins(source: string): string[]
   recordProblems(input: Records): string[]
   exitCode(report: Report): number
-  formatReport(report: Report & { version: string; rhinoPin?: string }): string
+  formatReport(report: Report & { version: string }): string
 }
 
 interface Archive {
@@ -44,16 +40,6 @@ interface QuickjsStatus {
   newer?: Release[]
   reason?: string
 }
-interface RhinoStatus {
-  state: 'current' | 'newer-patch' | 'unknown'
-  pinned?: string
-  line?: string
-  listed?: boolean
-  latestInLine?: string
-  newerInLine?: string[]
-  newerLines?: { line: string; latest: string }[]
-  reason?: string
-}
 interface Records {
   version: string
   provenanceMd: string
@@ -64,13 +50,11 @@ interface Records {
     flags: Record<string, { compile: string[] }>
   }
   sourceHash: string
-  rhinoPins: string[]
 }
 interface Report {
   records: string[]
   quickjs?: QuickjsStatus
   archive?: { actual: string; expected: string; matches: boolean }
-  rhino?: RhinoStatus
   failures?: string[]
 }
 
@@ -80,7 +64,6 @@ const fixture = (name: string): string =>
   fs.readFileSync(path.join(CLI, 'test', 'fixtures', 'engine-currency', name), 'utf8')
 const page = fixture('quickjs-page.txt')
 const changelog = fixture('quickjs-changelog.txt')
-const metadata = fixture('rhino-maven-metadata.txt')
 
 /** The pages as they would read after a release on 2026-11-20. */
 const withRelease = (date: string, lines: string[]): { page: string; changelog: string } => ({
@@ -150,7 +133,7 @@ describe('the QuickJS release pages', () => {
       '- fixed a heap buffer overflow in the regexp compiler',
     ])
 
-    const report = { version: '2026-06-04', rhinoPin: '1.7.15.1', records: [], quickjs: status }
+    const report = { version: '2026-06-04', records: [], quickjs: status }
     expect(checks.exitCode(report)).toBe(1)
     const text = checks.formatReport(report)
     expect(text).toContain('error: the vendored release is behind upstream by 1')
@@ -197,55 +180,6 @@ describe('the QuickJS release pages', () => {
   })
 })
 
-describe('the Rhino versions on Maven Central', () => {
-  const versions = checks.parseMavenVersions(metadata)
-
-  it('are read from the metadata, in its order, release candidates included', () => {
-    expect(versions).toContain('1.7.15.1')
-    expect(versions).toContain('1.7.14-RC1')
-    expect(versions).toContain('1.7R4')
-    expect(versions.indexOf('1.7.15.1')).toBeLessThan(versions.indexOf('1.7.15'))
-  })
-
-  it('compare by number, not as text', () => {
-    expect(checks.compareVersions('1.7.15.1', '1.7.15')).toBeGreaterThan(0)
-    expect(checks.compareVersions('1.7.9', '1.7.10')).toBeLessThan(0)
-    expect(checks.compareVersions('1.8.0', '1.7.15.1')).toBeGreaterThan(0)
-    expect(checks.compareVersions('1.7.15', '1.7.15.0')).toBe(0)
-  })
-
-  it('show the pinned 1.7.15.1 as the latest of its line, with the newer lines beside it', () => {
-    const status = checks.rhinoStatus('1.7.15.1', versions)
-    expect(status).toMatchObject({
-      state: 'current',
-      line: '1.7',
-      listed: true,
-      latestInLine: '1.7.15.1',
-      newerInLine: [],
-      newerLines: [
-        { line: '1.8', latest: '1.8.1' },
-        { line: '1.9', latest: '1.9.2' },
-      ],
-    })
-  })
-
-  it('warn of a newer release of the pinned line without failing the check', () => {
-    const status = checks.rhinoStatus('1.7.14', versions)
-    expect(status.state).toBe('newer-patch')
-    expect(status.newerInLine).toEqual(['1.7.14.1', '1.7.15', '1.7.15.1'])
-    const report = { version: '2026-06-04', rhinoPin: '1.7.14', records: [], rhino: status }
-    expect(checks.exitCode(report)).toBe(0)
-    expect(checks.formatReport(report)).toContain(
-      'warning: newer release of the 1.7 line: 1.7.14.1, 1.7.15, 1.7.15.1',
-    )
-  })
-
-  it('are unknown when the metadata names no release', () => {
-    expect(checks.rhinoStatus('1.7.15.1', []).state).toBe('unknown')
-    expect(checks.rhinoStatus('1.7.15.1', ['1.8.0-RC1']).state).toBe('unknown')
-  })
-})
-
 describe('the local records of the vendored engine', () => {
   const read = (file: string): string => fs.readFileSync(path.join(CLI, file), 'utf8')
   const plan = (): { sourceHash: string } =>
@@ -263,12 +197,10 @@ describe('the local records of the vendored engine', () => {
     provenanceMd: read('assets/quickjs/PROVENANCE.md'),
     provenance: JSON.parse(read('assets/wearos-engine/provenance.json')),
     sourceHash: plan().sourceHash,
-    rhinoPins: checks.parseRhinoPins(read('src/platforms/wearos.ts')),
   })
 
   it('agree in the repository as it is', () => {
     const records = repository()
-    expect(records.rhinoPins).toEqual(['1.7.15.1'])
     expect(checks.parseProvenanceMd(records.provenanceMd)).toEqual({
       release: `quickjs-${records.version}`,
       archive: checks.archiveUrl(records.version),
@@ -290,26 +222,19 @@ describe('the local records of the vendored engine', () => {
     ])
   })
 
-  it('disagree when an archive checksum, a source file or the Rhino pin differs', () => {
+  it('disagree when an archive checksum or a source file differs', () => {
     const records = repository()
     const otherSha = 'f'.repeat(64)
     const problems = checks.recordProblems({
       ...records,
       provenanceMd: records.provenanceMd.replace(/[0-9a-f]{64}/, otherSha),
       sourceHash: '0'.repeat(64),
-      rhinoPins: ['1.7.15.1', '1.7.15'],
     })
-    expect(problems).toHaveLength(3)
+    expect(problems).toHaveLength(2)
     expect(problems[0]).toMatch(
       /^provenance\.json records the archive .* PROVENANCE\.md has .* with f{64}$/,
     )
     expect(problems[1]).toMatch(/changed since the Wear OS library was built/)
-    expect(problems[2]).toBe(
-      'the Wear OS generator pins Rhino 1.7.15.1, 1.7.15; one version expected',
-    )
-    expect(checks.recordProblems({ ...records, rhinoPins: [] })).toEqual([
-      'the Wear OS generator pins Rhino nowhere; one version expected',
-    ])
     expect(checks.exitCode({ records: problems })).toBe(1)
   })
 
@@ -336,7 +261,6 @@ describe('the local records of the vendored engine', () => {
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('upstream: not checked (--offline)')
-    expect(result.stdout).toContain('pinned: 1.7.15.1')
     expect(result.stdout).toContain('Result: the records agree; upstream not checked.')
   })
 })
