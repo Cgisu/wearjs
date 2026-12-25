@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { parse } from 'yaml'
+import { BACKGROUND_MODE_KEYS } from './plugins/background-modes'
 
 /**
  * The security steps of the repository's workflows (SECURITY.md, controls 6
@@ -171,6 +172,21 @@ describe('the workflows', () => {
     ]) {
       expect(at(earlier)).toBeGreaterThan(-1)
       expect(at(earlier)).toBeLessThan(archive)
+    }
+  })
+
+  it('check the background modes of the archive against the table of the generator', () => {
+    const script = fs.readFileSync(
+      path.resolve(WORKFLOWS, '../fixtures/store-archive-watchos.sh'),
+      'utf8',
+    )
+    for (const key of ['WKBackgroundModes', 'UIBackgroundModes']) {
+      const listed = new RegExp(
+        `\\$\\(modes ${key}\\); do\\n\\s+case \\$mode in\\n\\s+(.+)\\) ;;`,
+      ).exec(script)?.[1]
+      expect(listed?.split(' | ')).toEqual(
+        Object.keys(BACKGROUND_MODE_KEYS).filter(mode => BACKGROUND_MODE_KEYS[mode] === key),
+      )
     }
   })
 

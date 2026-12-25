@@ -109,12 +109,17 @@ describe('sessions capability on, watchOS', () => {
   })
 })
 
-describe('WKBackgroundModes', () => {
+describe('the background modes', () => {
+  /** The keys and values of the watch app's Info.plist, in the order of the project file. */
   const modes = (config: object): string | undefined =>
-    /WKBackgroundModes:\n((?:\s+- .+\n)+)/.exec(text(generate(config), 'project.yml'))?.[1]
+    /(?: +(?:WK|UI)BackgroundModes:\n(?: +- .+\n)+)+/.exec(
+      text(generate(config), 'project.yml'),
+    )?.[0]
+  const under = (key: string, ...names: string[]): string =>
+    `        ${key}:\n${names.map(name => `          - ${name}\n`).join('')}`
 
   it('names the session type with sessions only', () => {
-    expect(modes(sessionsOn)).toBe('          - mindfulness\n')
+    expect(modes(sessionsOn)).toBe(under('WKBackgroundModes', 'mindfulness'))
   })
 
   it('adds workout-processing and audio with health, once each', () => {
@@ -123,12 +128,15 @@ describe('WKBackgroundModes', () => {
       capabilities: { sessions: true, health: true },
       watchos: { sessionType: 'self-care', ...health },
     })
-    expect(both).toBe('          - self-care\n          - workout-processing\n          - audio\n')
+    expect(both).toBe(
+      under('WKBackgroundModes', 'self-care', 'workout-processing') +
+        under('UIBackgroundModes', 'audio'),
+    )
   })
 
   it('has workout-processing and audio with health and the default haptics', () => {
     expect(modes({ ...base, capabilities: { health: true }, watchos: health })).toBe(
-      '          - workout-processing\n          - audio\n',
+      under('WKBackgroundModes', 'workout-processing') + under('UIBackgroundModes', 'audio'),
     )
   })
 
@@ -139,13 +147,13 @@ describe('WKBackgroundModes', () => {
         capabilities: { health: true, haptics: false, speech: true },
         watchos: health,
       }),
-    ).toBe('          - workout-processing\n          - audio\n')
+    ).toBe(under('WKBackgroundModes', 'workout-processing') + under('UIBackgroundModes', 'audio'))
   })
 
   it('has workout-processing only with health when neither haptics nor speech is on', () => {
     expect(
       modes({ ...base, capabilities: { health: true, haptics: false }, watchos: health }),
-    ).toBe('          - workout-processing\n')
+    ).toBe(under('WKBackgroundModes', 'workout-processing'))
   })
 
   it('has no audio without health', () => {

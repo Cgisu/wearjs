@@ -201,9 +201,9 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
   entitlement on the watch app, `NSHealthShareUsageDescription` and
   `NSHealthUpdateUsageDescription` from `watchos.healthShareUsageDescription`
   and `watchos.healthUpdateUsageDescription` in `wear.config.json` (both
-  required), and the `workout-processing` value of `WKBackgroundModes`, with `audio` when
-  the haptics or speech capability is on (a workout session that plays audio or
-  gives haptic feedback needs it).
+  required), the `workout-processing` value of `WKBackgroundModes`, and the
+  `audio` value of `UIBackgroundModes` when the haptics or speech capability is
+  on (a workout session that plays audio or gives haptic feedback needs it).
 
 ### Wear OS (Health Services)
 

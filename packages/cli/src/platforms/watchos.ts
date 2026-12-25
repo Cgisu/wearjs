@@ -63,6 +63,11 @@ import {
   type WearConfig,
 } from '../config'
 import { pluginFlags, requirePluginPackages, resolveCapabilities } from './capabilities'
+import {
+  BACKGROUND_MODE_KEYS,
+  isBackgroundMode,
+  unknownBackgroundMode,
+} from '../plugins/background-modes'
 import type { NativeFile, PlistValue } from '../plugins/descriptor'
 import { renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
 import { SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
@@ -367,9 +372,21 @@ const projectYml = (ctx: PlatformContext): string => {
     'backgroundModes',
     context,
     descriptor => descriptor.watchos?.backgroundModes,
-  ).map(({ entry, plugin }) =>
-    typeof entry.mode === 'string' ? entry.mode : configText(ctx.config, entry.mode, plugin),
-  )
+  ).map(({ entry, plugin }) => {
+    if (typeof entry.mode === 'string') return entry.mode
+    const mode = configText(ctx.config, entry.mode, plugin)
+    if (isBackgroundMode(mode)) return mode
+    throw new ConfigError(
+      `${entry.mode.config}: ${unknownBackgroundMode(mode)}`,
+      entry.mode.config.split('.'),
+    )
+  })
+  const modesUnder = (key: 'WKBackgroundModes' | 'UIBackgroundModes'): string => {
+    const modes = backgroundModes.filter(mode => BACKGROUND_MODE_KEYS[mode] === key)
+    return modes.length === 0
+      ? ''
+      : `        ${key}:\n${modes.map(mode => `          - ${mode}\n`).join('')}`
+  }
   const pluginInfo = `${contributions(
     'infoPlist',
     context,
@@ -379,11 +396,7 @@ const projectYml = (ctx: PlatformContext): string => {
       ({ entry, plugin }) =>
         `        ${entry.key}: ${plistValue(ctx.config, entry.value, plugin)}\n`,
     )
-    .join('')}${
-    backgroundModes.length > 0
-      ? `        WKBackgroundModes:\n${backgroundModes.map(mode => `          - ${mode}\n`).join('')}`
-      : ''
-  }`
+    .join('')}${modesUnder('WKBackgroundModes')}${modesUnder('UIBackgroundModes')}`
   // Phone link: the watch app declares the iPhone app that carries it and keeps
   // running without it, and the container becomes a real iPhone app (the
   // sample companion) instead of an empty wrapper. With phoneLink.phoneApp

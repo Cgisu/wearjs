@@ -118,6 +118,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- App Store Connect accepts a watch app with `capabilities.health` and haptics
+  or speech: the project declares the mode `audio` under `UIBackgroundModes`.
+  It was under `WKBackgroundModes`, and an upload was refused with "The value
+  for the key 'WKBackgroundModes' … is invalid". The descriptor of a plugin
+  takes only modes that a watch app has.
 - `wear sync`, `wear build` and `wear dev` refuse a bundled script that does
   not parse, and `wear sync --check` reports it as an error with its module or
   its source line. The bundler rewrites a logical assignment to a `super`

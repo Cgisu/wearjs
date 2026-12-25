@@ -129,6 +129,24 @@ describe('the descriptor check', () => {
     ])
   })
 
+  it('refuses a background mode a watch app does not have, and the keys that hold the modes', () => {
+    const descriptor = minimal()
+    ;(descriptor.watchos as Record<string, unknown>).backgroundModes = [
+      { mode: 'audio' },
+      { mode: 'workout-processing' },
+      { mode: 'fetch' },
+    ]
+    ;(descriptor.watchos as Record<string, unknown>).infoPlist = [
+      { key: 'UIBackgroundModes', value: ['audio'] },
+    ]
+    expect(problems(descriptor)).toEqual([
+      'watchos.infoPlist[0].key: the shell sets "UIBackgroundModes"',
+      expect.stringMatching(
+        /^watchos\.backgroundModes\[2\]\.mode: "fetch" is not a background mode of a watch app \(/,
+      ),
+    ])
+  })
+
   it('refuses a comment an XML or Gradle comment cannot hold, and a key the shell sets', () => {
     const descriptor = minimal()
     ;(descriptor.wearos as Record<string, unknown>).permissions = [

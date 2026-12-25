@@ -1,3 +1,4 @@
+import { isBackgroundMode, unknownBackgroundMode } from './background-modes'
 import type { WearPluginDescriptor, When } from './descriptor'
 
 /**
@@ -493,7 +494,7 @@ const leaves = (when: When): When[] =>
 
 /** The Info.plist keys the shell writes itself, which no plugin may set. */
 const SHELL_PLIST_KEY =
-  /^(CFBundle.*|WKApplication|WKWatchOnly|WKCompanionAppBundleIdentifier|WKRunsIndependentlyOfCompanionApp|NSAppTransportSecurity|ITSAppUsesNonExemptEncryption|UILaunchScreen)$/
+  /^(CFBundle.*|WKApplication|WKWatchOnly|WKCompanionAppBundleIdentifier|WKRunsIndependentlyOfCompanionApp|NSAppTransportSecurity|WKBackgroundModes|UIBackgroundModes|ITSAppUsesNonExemptEncryption|UILaunchScreen)$/
 
 /** The rules beyond the shape: references inside the descriptor, comments, reserved keys. */
 const checkRules = (descriptor: WearPluginDescriptor, walk: Walk): void => {
@@ -563,6 +564,8 @@ const checkRules = (descriptor: WearPluginDescriptor, walk: Walk): void => {
   descriptor.watchos?.backgroundModes?.forEach((entry, index) => {
     if (typeof entry.mode === 'object') {
       refs.push({ where: `watchos.backgroundModes[${index}].mode`, config: entry.mode.config })
+    } else if (!isBackgroundMode(entry.mode)) {
+      problems.push(`watchos.backgroundModes[${index}].mode: ${unknownBackgroundMode(entry.mode)}`)
     }
   })
   descriptor.wearos?.components?.forEach((component, index) => {

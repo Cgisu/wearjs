@@ -9,6 +9,8 @@
 # - It is built with the watchOS 26 SDK or later
 #   (https://developer.apple.com/news/upcoming-requirements/).
 # - It holds 64-bit code (https://developer.apple.com/news/?id=zt8rydnt).
+# - Each background mode is under the Info.plist key that takes it; an upload
+#   with a mode under the other key is refused (error 90362).
 #
 # An upload also needs a signature and an app record, which this build does
 # not have. The output goes to a temporary folder that is removed at the end.
@@ -47,4 +49,24 @@ case " $ARCHS " in
     exit 1
     ;;
 esac
+# The values of an Info.plist list, nothing when the app has no such key.
+modes() { plutil -extract "$1" json -o - "$APP/Info.plist" 2>/dev/null | grep '^\[' | tr -d '[]"' | tr ',' ' ' || true; }
+for mode in $(modes WKBackgroundModes); do
+  case $mode in
+    workout-processing | self-care | mindfulness | physical-therapy | alarm | underwater-depth) ;;
+    *)
+      echo "WKBackgroundModes holds $mode, which it does not take." >&2
+      exit 1
+      ;;
+  esac
+done
+for mode in $(modes UIBackgroundModes); do
+  case $mode in
+    audio | location | voip | remote-notification) ;;
+    *)
+      echo "UIBackgroundModes holds $mode, which it does not take for a watch app." >&2
+      exit 1
+      ;;
+  esac
+done
 echo "The archived watch app is built with the watchOS $SDK SDK and holds $ARCHS."

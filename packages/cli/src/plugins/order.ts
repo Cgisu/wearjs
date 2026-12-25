@@ -35,7 +35,7 @@ export const LIST_ORDER = {
   ],
   /** Info.plist keys of the watch app. */
   infoPlist: ['location', 'motion', 'health'],
-  /** `WKBackgroundModes`. */
+  /** `WKBackgroundModes` and `UIBackgroundModes` (background-modes.ts). */
   backgroundModes: ['sessions', 'health'],
   /** The watch app's entitlements. */
   entitlements: ['health', 'notifications', 'push', 'signIn'],
