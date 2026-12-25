@@ -197,6 +197,29 @@ npx wear sync
 
 `wear sync` then generates the files of the native projects that the new version changes, and bundles the app. Every `@wearjs` package of a project has to be the same version; when they differ, `wear sync` stops and prints the install command that makes them equal ([Troubleshooting](troubleshooting.md#the-wearjs-packages-have-different-versions)).
 
+## What the version numbers cover
+
+From 1.0 the packages follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html), and all `@wearjs` packages and `create-wear` are released with one number: a patch release fixes, a minor release adds, and a major release may break what this section lists as covered. Before 1.0 any release can break it.
+
+Covered:
+
+- **The JavaScript API of the packages:** what the entry points named in a package's `exports` export and their types, as the [API reference](../README.md#references), the package references and this guide describe them, the plugins' methods, events and permissions included. The codes of errors are covered; the wording of a message is not.
+- **The CLI:** the commands, their arguments and options, whether a command succeeds or fails, and the output of `--json`. A minor release can add fields to that output.
+- **`wear.config.json`:** its keys, their meaning and their defaults, except the defaults for SDK and system versions (last point below).
+- **Native code of your own:** the handler API that [Writing a native plugin](plugins.md#writing-a-native-plugin) describes, and the format of `wear-plugin.json`. `wear sync` never writes the app-owned files again.
+
+Not covered:
+
+- **Generated files.** `wear sync` may rewrite, add or remove every file listed in `platforms/<name>/.wear/generated.json` in any release, a patch included. That holds for their names and contents, the versions of Gradle, Kotlin and the libraries they use, and the Swift and Kotlin declarations the guide does not describe.
+- **How a screen looks:** the exact sizes, colours and positions the renderers, the preview and the inspector draw, and which version of the bundled engine runs the app.
+- **Text for people:** log lines, messages, and command output without `--json`.
+- **Internals:** a file of a package that `exports` does not name, and globals whose names start with `__`, other than `__WEAR_DEV__`.
+- **What vendors and stores require:** a minor release can need a newer Xcode, JDK or Android SDK, target a newer SDK version, or raise the minimum watchOS or Wear OS version, when a vendor or a store asks for it. The changelog names it. Ending support for a Node.js version takes a major release.
+
+The protocols between the parts of an app have version numbers of their own, `WEAR_VERSIONS` in `@wearjs/core`: the bridge between the script and the native shell (`bridge`), the render payload (`schema`), and the developer-tools stream (`devtools`). They count changes and do not follow Semantic Versioning. Two sides work together only when their numbers are equal: a shell of another bridge or schema version shows the [mismatch screen](troubleshooting.md#the-shell-and-the-engine) instead of the app, and the tools do not read a session of another developer-tools version. An addition that the other side can ignore leaves the number as it is.
+
+A patch release never changes one of these numbers, so from 1.0 packages that differ in the patch version work together, and `wear doctor` reports them with a note only. A minor release can change them. It then needs the same steps as every update: one version of every `@wearjs` package, `wear sync`, and a new build of the app. An app that is installed already keeps working, because its script and its shell were built together.
+
 ## Next
 
 - [The app model](app-model.md) explains screens, state, and navigation.

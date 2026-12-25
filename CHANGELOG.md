@@ -62,6 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   draws an animation of the gesture in place of the button's label for a
   moment (`OneHandedGestureClickIndicator`); the system decides how often,
   from the user's settings.
+- The guide says [what the version numbers cover](docs/guide/getting-started.md#what-the-version-numbers-cover)
+  from 1.0: what a patch, a minor and a major release may change, and how the
+  bridge, render-payload and developer-tools versions relate to them.
 
 ### Changed
 
