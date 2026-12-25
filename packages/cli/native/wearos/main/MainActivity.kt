@@ -16,14 +16,19 @@ class MainActivity : ComponentActivity() {
   private lateinit var runtime: WearRuntime
   private val model = RenderModel()
   // Runtime permissions the plugins ask for (WearRuntime.requestPermissions): one launcher, registered before
-  // the activity starts, answering every request that waits for its result.
-  private val permissionWaiting = mutableListOf<() -> Unit>()
+  // the activity starts. An activity has one request open at a time, and the system answers a second one at
+  // once without asking, so a request waits until the user has answered the one before it.
+  private val permissionRequests = ArrayDeque<Pair<Array<String>, () -> Unit>>()
   private val permissionLauncher =
     registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-      val waiting = permissionWaiting.toList()
-      permissionWaiting.clear()
-      waiting.forEach { it() }
+      val answered = permissionRequests.removeFirstOrNull()
+      askNextPermissions()
+      answered?.second?.invoke()
     }
+
+  private fun askNextPermissions() {
+    permissionRequests.firstOrNull()?.let { (names, _) -> permissionLauncher.launch(names) }
+  }
 
   // The always-on display (wear.config.json display.alwaysOn): the system tells
   // the activity when the screen dims while it stays in front, at each update of
@@ -67,8 +72,8 @@ class MainActivity : ComponentActivity() {
     // (developer.android.com/topic/performance/vitals/launch-time).
     runtime.onFirstRender = { reportFullyDrawn() }
     runtime.permissionPrompt = { names, done ->
-      permissionWaiting.add(done)
-      permissionLauncher.launch(names)
+      permissionRequests.addLast(Pair(names, done))
+      if (permissionRequests.size == 1) askNextPermissions()
       true
     }
     // The intent that started the activity, for the plugins that read one (a

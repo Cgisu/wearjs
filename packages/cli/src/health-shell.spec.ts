@@ -554,6 +554,17 @@ describe('health capability on, Wear OS', () => {
     expect(activity).toContain('runtime.permissionPrompt')
   })
 
+  it('opens one permission request at a time and answers each with its own result', () => {
+    const activity = text(files, 'MainActivity.kt')
+    // A launch while a request is open comes back at once, unanswered by the user.
+    expect(activity.match(/permissionLauncher\.launch\(/g)).toHaveLength(1)
+    expect(activity).toContain('if (permissionRequests.size == 1) askNextPermissions()')
+    // The next request opens before the answer runs, which may ask again.
+    expect(activity).toContain(
+      'val answered = permissionRequests.removeFirstOrNull()\n      askNextPermissions()\n      answered?.second?.invoke()',
+    )
+  })
+
   it('tests the model on the JVM: permissions by API level and the workout phases', () => {
     const test = text(files, 'WearHealthModelTest.kt')
     expect(test).toContain('heartRateUsesTheLegacyPermissionUnlessDeviceAndTargetAreApi36')

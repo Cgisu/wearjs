@@ -112,6 +112,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bundled into the inspector script (Vue's runtime packages and a helper of
   `@vitejs/plugin-vue`). A build that bundles a package without a notice
   fails.
+- On Wear OS, a permission request made while another one is on the screen
+  waits for it. Before, the system answered the second at once without asking,
+  and both calls resolved before the user had chosen.
 
 ## [0.2.0-alpha.2] - 2026-12-14
 
