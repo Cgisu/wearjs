@@ -95,8 +95,10 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `size.bundle`, starter                          | 34,400 bytes            | 34,400 bytes            |
 | `size.bundle`, `examples/workouts`              | 34,300 bytes            | 34,300 bytes            |
 | `size.bundle`, `examples/tempo`                 | 85,200 bytes            | 85,200 bytes            |
-| `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |
+| `size.app` of the starter                       | 5 MB                    | 1.8 MB                  |
 | `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
+
+The budget of `size.app` on Wear OS was 1.4 MB while the shell drew with Compose for Wear OS 1.4 and its first Material library. With Compose for Wear OS 1.7 and Material 3 the starter is 1,473,261 bytes for a 32-bit watch and 1,502,036 bytes for a 64-bit one, most of it the code of the Compose libraries. The budget is the larger value plus 20 %.
 
 The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that the shells load. The other budgets are targets for a physical watch, and no test enforces them.
 
@@ -124,7 +126,7 @@ The numbers below are for the starter app, built as the measure variant, which i
 | `mem.engine` after the first render    | 0.21 MB in the QuickJS heap   | 0.21 MB in the QuickJS heap   |                   |
 | `cpu.active`, 620 taps                 | 10.1 s of processor time      | 10.9 s of processor time      |                   |
 | `cpu.idle`, 5 minutes                  | 40 ms                         | 50 ms                         | 1.5 s             |
-| `size.app`, for the emulator's device  | 1,250,673 bytes               | 6,041,096 bytes               | 1.4 MB            |
+| `size.app`, for the emulator's device  | 1,250,673 bytes               | 6,041,096 bytes               | 1.8 MB            |
 
 The rows for render 200, render 600 and `mem.growth` are the median of three runs per build, with the range in brackets; `mem.growth` is the median of the three growths, not the difference of the two medians above it. The recorder collects the Java heap before those two samples; the collection took 12 to 29 ms on the thread that applies the render. The other rows come from one run of 620 taps without a collection before the samples. `cpu.active` covers 620 taps and is not comparable with a sequence of 200 taps. `mem.growth` is within its budget in each of the three runs with a collection, for both builds.
 
@@ -136,6 +138,26 @@ On watchOS the recorder takes no sample at render 200 or render 600, because the
 
 At the first sample the shrunk app has 14.5 MB less of its APK mapped, 2.0 MB less native heap, 1.9 MB less Dalvik Other and 1.6 MB less Dalvik heap than the unshrunk app.
 
+The emulator table was measured before the move to Material 3. Its device now downloads 1,502,036 bytes.
+
 **Release bundle** (`size.bundle`, bytes, with the gzip size). The same script goes to each shell: starter 28,659 (10,292), `examples/workouts` 34,216 (12,371), `examples/tempo` 82,528 (27,367). `WEAR_SIZE_REPORT=1 npx vitest run --project cli packages/cli/src/bundle-size.spec.ts` prints the sizes of a checkout.
 
 Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.
+
+**Wear OS, watch** (Wear OS 7.1, API 37, armeabi-v7a, compiled with the baseline profile of the app, on battery):
+
+| Metric                                  | Measured                | Budget |
+| --------------------------------------- | ----------------------- | ------ |
+| `start.cold`                            | 274 ms (303 ms)         | 2.0 s  |
+| `start.cold`, `examples/tempo`          | 329 ms (440 ms)         | 3.0 s  |
+| `Fully drawn`, as the system logs it    | 393 ms (434 ms)         |        |
+| `start.engine`                          | 141 ms (151 ms)         |        |
+| `start.bundle`                          | 36 ms (56 ms)           |        |
+| `start.firstRender`                     | 97 ms (101 ms)          |        |
+| `render.apply`, 621 renders             | p50 7.6 ms, p95 16.0 ms | 60 ms  |
+| `action.roundTrip`, 620 actions         | p50 9.0 ms, p95 18.8 ms | 100 ms |
+| `mem.footprint` after the first render  | 27.3 MB PSS             | 90 MB  |
+| `mem.growth`                            | -0.6 MB                 | 2 MB   |
+| `mem.engine` at the end of the sequence | 0.20 MB                 | 8 MB   |
+| `cpu.idle`, 5 minutes                   | 170 ms                  | 1.5 s  |
+| `size.app`                              | 1,473,261 bytes         | 1.8 MB |
