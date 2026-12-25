@@ -150,5 +150,4 @@ Questions: open an issue in the wear.js repository.
 | Developer account                | A one-time registration, with the trader or non-trader declaration.                                                                                        |
 | Public home for the privacy text | The documentation site, once its domain is chosen.                                                                                                         |
 | Minified inspector               | Ship `inspector.js` unminified for review, which needs a build option in `@wearjs/devtools`, or keep the minified build.                                   |
-| Public repository                | The description, the privacy text and the panel's guide link refer to the repository, which has to be public before submission.                            |
 | Screenshot choice                | The store takes up to five; the set is Activity, Screen, State, Simulate, Performance. Navigation is not captured.                                         |

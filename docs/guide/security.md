@@ -222,7 +222,7 @@ The CLI vendors the QuickJS release named in `packages/cli/assets/quickjs/VERSIO
 
 ## How the packages are released
 
-The release workflow publishes the packages from the tagged commit, after every CI job has passed on it. It turns npm's provenance statement on when the repository is public, since npm records one for a public source repository only, and its last step checks that every published package carries it. The repository is private, so no release carries one yet.
+The release workflow publishes the packages from the tagged commit, after every CI job has passed on it. It turns npm's provenance statement on when the repository is public, since npm records one for a public source repository only, and its last step checks that every published package carries it. The releases that were published while the repository was private carry none.
 
 ## Reporting a vulnerability
 
