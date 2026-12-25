@@ -386,7 +386,8 @@ keeps alive. In this order:
    launched the app. On a Wear OS emulator, a scheduled notification's
    action has reached the script from the notification stream, and choices
    forged without the install's secret were ignored. On a Wear OS watch, a
-   notification was shown and forged choices were ignored. Remaining: a chosen
+   notification was shown, forged choices were ignored, and a repeat was shown
+   with the app ended and set again for the next day. Remaining: a chosen
    action on a Wear OS watch, what a change of the time zone does to a repeat
    on watchOS, and handling an action without opening the app.
 3. **push notifications** — in place behind `capabilities.push`: token
@@ -444,8 +445,7 @@ push` sends one from the developer's machine, with the signing key kept
    play, the shell asks the system to lower other audio
    (AVSpeechSynthesizer and AVAudioEngine on watchOS, TextToSpeech and
    AudioTrack on Wear OS). Speech, a cue and `stop` have run on a Wear OS
-   emulator with its text-to-speech engine. Remaining: a run on a Wear OS
-   watch.
+   emulator with its text-to-speech engine and on a Wear OS watch.
 9. **sign-in** — in place behind `capabilities.signIn`: Sign in with
    Apple on watchOS (its entitlement with `watchos.signInWithApple`),
    Google accounts and saved passwords through Credential Manager on
