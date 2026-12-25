@@ -4,7 +4,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { buildDeviceBundleDetailed } from './commands/sync'
 import { starterAppJs } from './commands/init'
-import { buildQuickJsProgram, nativeUnavailable } from './native-build'
+import { buildQuickJsProgram, evalLimit, nativeUnavailable } from './native-build'
 import { recorderScript, recordingForm } from './commands/dev-record'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
@@ -101,7 +101,7 @@ describe('engine conformance in QuickJS', () => {
     harness('-Os', ['-Os'], unlimited)
     harness(
       'limits',
-      ['-Os', `-DWEAR_EVAL_LIMIT_NS=((uint64_t)${LIMIT_MS} * 1000000ULL)`],
+      ['-Os', evalLimit(LIMIT_MS)],
       folders.filter(entry => entry.id === 'limits'),
     )
   }, 600_000)

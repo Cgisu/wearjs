@@ -12,7 +12,7 @@ import {
   wearPolicyTestsSwift,
 } from './platforms/watchos-policy'
 import { wearQuickJsC, wearShimC, wearShimH } from './platforms/watchos-shim'
-import { QUICKJS_DIR, buildQuickJsProgram, nativeUnavailable } from './native-build'
+import { QUICKJS_DIR, buildQuickJsProgram, evalLimit, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 import { wearRuntimeKt } from './platforms/wearos-kotlin'
 import { wearQuickJsEngineKt } from './platforms/wearos-quickjs'
@@ -828,11 +828,7 @@ describe('watchos engine stack', () => {
       try {
         // The limit lowered at compile time to 200 ms, instead of 10 real seconds.
         const binary = path.join(dir, 'check-deadline')
-        buildCheck(dir, binary, [
-          '-Os',
-          '-DWEAR_EVAL_LIMIT_NS=((uint64_t)200 * 1000000ULL)',
-          '-DWEAR_LOWERED_LIMIT_MS=200',
-        ])
+        buildCheck(dir, binary, ['-Os', evalLimit(200), '-DWEAR_LOWERED_LIMIT_MS=200'])
         const run = spawnSync(binary, [String(JS_THREAD_STACK_BYTES / 1024), '0'], {
           encoding: 'utf8',
           timeout: 120_000,
@@ -876,11 +872,7 @@ describe('watchos engine stack', () => {
         const limits = path.join(dir, 'check-sanitizers')
         buildCheck(dir, limits, sanitizers)
         const deadline = path.join(dir, 'check-sanitizers-deadline')
-        buildCheck(dir, deadline, [
-          ...sanitizers,
-          '-DWEAR_EVAL_LIMIT_NS=((uint64_t)200 * 1000000ULL)',
-          '-DWEAR_LOWERED_LIMIT_MS=200',
-        ])
+        buildCheck(dir, deadline, [...sanitizers, evalLimit(200), '-DWEAR_LOWERED_LIMIT_MS=200'])
         // -O1, because at -O0 the sanitizer's frames do not leave the 512 KiB
         // stack a useful depth and the memory checks pass the deadline. Its
         // frames are still larger than those of -Os, so the shell's thread

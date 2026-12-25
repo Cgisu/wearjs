@@ -43,11 +43,20 @@ export function engineSources(quickjsDir: string, sourcesDir: string): string[] 
   ]
 }
 
+/** The definition that sets the shim's limit for one entry, in milliseconds. */
+export const evalLimit = (ms: number): string =>
+  `-DWEAR_EVAL_LIMIT_NS=((uint64_t)${ms} * 1000000ULL)`
+
+// The shell's 10 seconds are of the clock: on a busy machine an unoptimised
+// engine or one with sanitizers needs longer for scripts that end by themselves.
+const UNHURRIED_LIMIT = evalLimit(120_000)
+
 /**
  * Compiles `program` (C files) with the shim and the vendored QuickJS into
  * `binary`. The shim's header and sources are written into `dir`, which is
  * also on the include path. `flags` are clang's: the optimisation level and
- * any definition a test build lowers a limit with.
+ * any definition a test build lowers a limit with. An entry has two minutes
+ * unless `flags` set its limit (`evalLimit`), as the tests of the limit do.
  */
 export function buildQuickJsProgram(options: {
   dir: string
@@ -65,6 +74,7 @@ export function buildQuickJsProgram(options: {
     'xcrun',
     [
       'clang',
+      ...(flags.some(flag => flag.startsWith('-DWEAR_EVAL_LIMIT_NS')) ? [] : [UNHURRIED_LIMIT]),
       ...flags,
       '-w',
       `-DCONFIG_VERSION="${version}"`,
