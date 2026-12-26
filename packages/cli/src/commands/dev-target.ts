@@ -19,6 +19,8 @@ import {
 import { parseAdbDevices, pickWearTarget, wearosApplicationId } from '../platforms/wearos'
 import {
   DEVICECTL_LIST_ARGS,
+  isLostConnection,
+  isNotConnected,
   parseDevicectlDevices,
   pickPhysicalWatch,
 } from '../platforms/watchos-device'
@@ -28,7 +30,7 @@ import { platformContext, platformDirFor } from './add'
 import { startDevServer } from './dev'
 import type { DeviceBuild, DevServer, DevServerOptions } from './dev'
 import { trackRun } from './dev-run'
-import type { RunTracker } from './dev-run'
+import type { RunTracker, TargetKind } from './dev-run'
 import { EMULATOR_HOST, isChannelItem, reloadInstruction } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
@@ -470,7 +472,8 @@ export async function startDevTarget(
     relaunch: () => relaunch(),
     log: out,
   })
-  const progress = trackRun(watch ? 'watch' : 'simulator', state => server.setTarget(state))
+  const kind = watch ? 'watch' : 'simulator'
+  const progress = trackRun(kind, state => server.setTarget(state))
   let unsubscribe: (() => void) | undefined
   let unfollow: (() => void) | undefined
   try {
@@ -537,13 +540,12 @@ export async function startDevTarget(
     }
 
     const runDeps: DevTargetDeps = { ...deps, log: out, onStage: progress.stage }
-    let installed = false
-    // A connection to the watch that stays lost leaves the server running: the
-    // built app is installed again on request.
-    const run = async (part: { fromInstall?: boolean } = {}): Promise<void> => {
-      try {
+    const starter = appStarter({
+      kind,
+      progress,
+      out,
+      run: async part => {
         const { streams } = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, part)
-        installed = true
         if (proxy && streams[0]) {
           proxy.attach(streams[0])
         }
@@ -553,39 +555,19 @@ export async function startDevTarget(
             : 'watchos app started on the simulator; it appears as a device session in the dev page',
         )
         out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
-      } catch (error) {
-        if (!(error instanceof AppNotInstalledError)) {
-          throw error
-        }
-        progress.stopped('install')
-        out(
-          `${error.reason} The dev server keeps running. Unlock the watch, keep its screen on, ` +
-            'then type r then Enter to install it again, or Ctrl+C to stop.',
-        )
-      }
-    }
-    await run()
-    let installing: Promise<void> | undefined
-
-    relaunch = stoppedByError(progress, async () => {
-      // At once, so that a second request finds the first one on its way.
-      progress.stage(installed ? 'start' : 'install')
-      if (!installed) {
-        // One install at a time, however often it is asked for.
-        installing ??= run({ fromInstall: true }).finally(() => {
-          installing = undefined
+      },
+      start: async () => {
+        proxy?.detach()
+        const next = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, {
+          launchOnly: true,
         })
-        return installing
-      }
-      out('relaunching the app')
-      proxy?.detach()
-      const next = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, {
-        launchOnly: true,
-      })
-      if (proxy && next.streams[0]) {
-        proxy.attach(next.streams[0])
-      }
+        if (proxy && next.streams[0]) {
+          proxy.attach(next.streams[0])
+        }
+      },
     })
+    await starter.first()
+    relaunch = starter.relaunch
 
     return {
       server,
@@ -606,16 +588,108 @@ export async function startDevTarget(
   }
 }
 
-/** A relaunch that shows its failure in the page as well; the caller still gets the error. */
-const stoppedByError =
-  (progress: RunTracker, relaunch: () => Promise<void>) => async (): Promise<void> => {
+interface AppStarterOptions {
+  kind: TargetKind
+  progress: RunTracker
+  out: (line: string) => void
+  /** Builds, installs and starts the app; with `fromInstall`, without the build. */
+  run: (part: { fromInstall?: boolean }) => Promise<void>
+  /** Starts the installed app again. */
+  start: () => Promise<void>
+}
+
+/**
+ * The first run and the relaunches of the app. An app that was built and could
+ * not be installed leaves the server running, whatever the reason: a relaunch
+ * installs it again, without a build. Any other failure is thrown; one of a
+ * relaunch is also shown in the page.
+ */
+function appStarter({ kind, progress, out, run, start }: AppStarterOptions): {
+  first: () => Promise<void>
+  relaunch: () => Promise<void>
+} {
+  let installed = false
+  let installing: Promise<void> | undefined
+  const attempt = async (part: { fromInstall?: boolean }): Promise<void> => {
     try {
-      await relaunch()
+      await run(part)
+      installed = true
     } catch (error) {
-      progress.stopped('start', error instanceof Error ? error.message : String(error))
-      throw error
+      if (!(error instanceof AppNotInstalledError)) {
+        throw error
+      }
+      progress.stopped('install', error.connectionLost ? undefined : error.reason)
+      out(
+        error.connectionLost
+          ? `${error.reason} The dev server keeps running. Unlock the watch, keep its screen on, ` +
+              'then type r then Enter to install it again, or Ctrl+C to stop.'
+          : `${error.message}. The app was built and is not installed on the ${kind}. The dev server keeps running. ` +
+              'Type r then Enter to install it again, or Ctrl+C to stop.',
+      )
     }
   }
+  return {
+    first: () => attempt({}),
+    relaunch: async () => {
+      try {
+        // At once, so that a second request finds the first one on its way.
+        progress.stage(installed ? 'start' : 'install')
+        if (!installed) {
+          // One install at a time, however often it is asked for.
+          installing ??= attempt({ fromInstall: true }).finally(() => {
+            installing = undefined
+          })
+          await installing
+          return
+        }
+        out('relaunching the app')
+        await start()
+      } catch (error) {
+        progress.stopped('start', error instanceof Error ? error.message : String(error))
+        throw error
+      }
+    },
+  }
+}
+
+/** Tries of one command to the watch while its connection drops, and the wait between them. */
+const SEND_TRIES = 3
+const SEND_WAIT_MS = 1000
+
+/** Run a devicectl command, again while `again` reads its failure as one to repeat. */
+async function sendToWatch(
+  deps: DevTargetDeps,
+  args: string[],
+  again: (output: string) => boolean,
+): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    const { code, stdout, stderr = '' } = await deps.capture('xcrun', args, { captureErrors: true })
+    if (code === 0) {
+      return
+    }
+    if (tries === SEND_TRIES || !again(`${stdout}\n${stderr}`)) {
+      throw new Error(`"${args.slice(0, 4).join(' ')}" failed with exit code ${code}`)
+    }
+    await (deps.sleep ?? sleep)(SEND_WAIT_MS)
+  }
+}
+
+/** Tells the app that a file arrived. It also looks for files when it becomes active, so a failure is not reported. */
+const notifyApp = (deps: DevTargetDeps, deviceId: string): Promise<void> =>
+  sendToWatch(
+    deps,
+    [
+      'devicectl',
+      'device',
+      'notification',
+      'post',
+      '--device',
+      deviceId,
+      '--name',
+      COMMAND_NOTIFICATION,
+    ],
+    isLostConnection,
+  ).catch(() => undefined)
 
 /**
  * A device build reaches a physical watch as a file in the app's data
@@ -632,25 +706,26 @@ function makeBundleCopy(
     try {
       const source = path.join(staging, `${build.id}.js`)
       fs.writeFileSync(source, build.code)
-      const copied = await deps.capture('xcrun', [
-        'devicectl',
-        'device',
-        'copy',
-        'to',
-        '--device',
-        deviceId,
-        '--source',
-        source,
-        '--destination',
-        `Documents/${BUNDLE_DIR}/${build.id}.js`,
-        '--domain-type',
-        'appDataContainer',
-        '--domain-identifier',
-        bundleId,
-      ])
-      if (copied.code !== 0) {
-        throw new Error(`"devicectl device copy to" failed with exit code ${copied.code}`)
-      }
+      await sendToWatch(
+        deps,
+        [
+          'devicectl',
+          'device',
+          'copy',
+          'to',
+          '--device',
+          deviceId,
+          '--source',
+          source,
+          '--destination',
+          `Documents/${BUNDLE_DIR}/${build.id}.js`,
+          '--domain-type',
+          'appDataContainer',
+          '--domain-identifier',
+          bundleId,
+        ],
+        isLostConnection,
+      )
     } finally {
       fs.rmSync(staging, { recursive: true, force: true })
     }
@@ -675,35 +750,28 @@ function makeDelivery(
     try {
       const source = path.join(staging, name)
       fs.writeFileSync(source, json)
-      const copied = await deps.capture('xcrun', [
-        'devicectl',
-        'device',
-        'copy',
-        'to',
-        '--device',
-        deviceId,
-        '--source',
-        source,
-        '--destination',
-        `Documents/${COMMANDS_DIR}/${name}`,
-        '--domain-type',
-        'appDataContainer',
-        '--domain-identifier',
-        bundleId,
-      ])
-      if (copied.code !== 0) {
-        throw new Error(`"devicectl device copy to" failed with exit code ${copied.code}`)
-      }
-      await deps.capture('xcrun', [
-        'devicectl',
-        'device',
-        'notification',
-        'post',
-        '--device',
-        deviceId,
-        '--name',
-        COMMAND_NOTIFICATION,
-      ])
+      // The app runs and deletes a command file, so a copy that may have arrived is not sent again.
+      await sendToWatch(
+        deps,
+        [
+          'devicectl',
+          'device',
+          'copy',
+          'to',
+          '--device',
+          deviceId,
+          '--source',
+          source,
+          '--destination',
+          `Documents/${COMMANDS_DIR}/${name}`,
+          '--domain-type',
+          'appDataContainer',
+          '--domain-identifier',
+          bundleId,
+        ],
+        isNotConnected,
+      )
+      await notifyApp(deps, deviceId)
     } finally {
       fs.rmSync(staging, { recursive: true, force: true })
     }
@@ -748,9 +816,8 @@ async function startWearosTarget(
     relaunch: () => relaunch(),
     log: out,
   })
-  const progress = trackRun(device.physical ? 'watch' : 'emulator', state =>
-    server.setTarget(state),
-  )
+  const kind = device.physical ? 'watch' : 'emulator'
+  const progress = trackRun(kind, state => server.setTarget(state))
   const unfollow = progress.followSessions(server.sessions, 'wearos')
   let logs: StreamHandle | undefined
   let reverseAdded = false
@@ -835,20 +902,26 @@ async function startWearosTarget(
       })
     }
 
-    await runPlatform(projectDir, 'wearos', watched, targetOptions)
-    await followLog()
-    out(
-      `wearos app started on ${device.physical ? 'the watch' : 'the emulator'} "${device.model || serial}"; it appears as a device session in the dev page`,
-    )
-    out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
-
-    relaunch = stoppedByError(progress, async () => {
-      progress.stage('start')
-      out('relaunching the app')
-      closeLogs()
-      await runPlatform(projectDir, 'wearos', watched, targetOptions, { launchOnly: true })
-      await followLog()
+    const starter = appStarter({
+      kind,
+      progress,
+      out,
+      run: async part => {
+        await runPlatform(projectDir, 'wearos', watched, targetOptions, part)
+        await followLog()
+        out(
+          `wearos app started on ${device.physical ? 'the watch' : 'the emulator'} "${device.model || serial}"; it appears as a device session in the dev page`,
+        )
+        out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
+      },
+      start: async () => {
+        closeLogs()
+        await runPlatform(projectDir, 'wearos', watched, targetOptions, { launchOnly: true })
+        await followLog()
+      },
     })
+    await starter.first()
+    relaunch = starter.relaunch
 
     return {
       server,

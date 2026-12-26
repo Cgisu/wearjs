@@ -134,7 +134,17 @@ await runSuite('the app on its way to the watch, in the page', async suite => {
     if (!waiting[0].args.includes(part)) throw new Error(`the step is ${waiting[0].args.join(' ')}`)
     waiting.shift().end(result)
   }
-  const lost = { code: 1, output: 'com.apple.dt.CoreDeviceError 3002 kAMDRemoteConnectError' }
+  const lost = {
+    code: 1,
+    output:
+      'ERROR: The device disconnected immediately after connecting. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))\n',
+  }
+  const refused = {
+    code: 1,
+    output:
+      'ERROR: Failed to install the app on the device. (com.apple.dt.CoreDeviceError error 3002 (0xBBA))\n' +
+      '       There is no space left on the device.\n       DeviceIdentifier = WATCH-1\n',
+  }
   const ready = app => {
     app.say('@@wear-devtools-ready scripted')
     app.say(
@@ -174,6 +184,19 @@ await runSuite('the app on its way to the watch, in the page', async suite => {
     if (!/dropped while the app was being copied\. Unlock the watch .* Try again$/.test(text))
       throw new Error(`the row says: ${text}`)
     await page.screenshot('target-run-stopped')
+  })
+
+  await suite.step('a copy that fails for another reason gives the reason', async () => {
+    if (!(await clickByText(page, '.wear-run-alert button', '^Try again$')))
+      throw new Error('no Try again button')
+    await waitStatus('Copying to the watch')
+    await finish('install', refused)
+    await waitStatus('Not connected')
+    const text = await alert()
+    const wanted =
+      'The app could not be copied to the watch. Failed to install the app on the device. ' +
+      'There is no space left on the device. The app was built and is ready to copy. Try again'
+    if (text !== wanted) throw new Error(`the row says: ${text}`)
   })
 
   await suite.step('Try again copies the app that was built, and starts it', async () => {

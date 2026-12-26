@@ -145,18 +145,31 @@ export function pickPhysicalPhone(devices: CoreDevice[]): CoreDevice | undefined
 
 // What devicectl prints when the link to a device fails. The cause that the
 // output names decides, never a CoreDevice error number alone.
-const LOST_CONNECTION = [
+
+// The connection did not come up: nothing was sent to the device.
+const NOT_CONNECTED = [
   /kAMDRemoteConnectError/,
   /ControlChannelConnectionError/,
+  /disconnected immediately after connecting/i,
+  /failed to allocate RSD device/i,
+  /could not allocate a resource/i,
+  /connection to this device (?:could not be|has not been) established/i,
+]
+// It ended at some point, which may be after the device got what was sent.
+const LOST_CONNECTION = [
   /\bNWError\b/,
   /connection reset by peer/i,
-  /\bconnection (?:was )?(?:interrupted|invalidated|lost)\b/i,
-  /connection to this device could not be established/i,
+  /\bconnection (?:to the device )?(?:was )?(?:interrupted|invalidated|lost)\b/i,
+  /the network timed out/i,
 ]
 
-/** Whether a failed devicectl command says that the connection to the device was lost. */
+/** Whether a failed devicectl command says that it never connected to the device. */
+export const isNotConnected = (output: string): boolean =>
+  NOT_CONNECTED.some(pattern => pattern.test(output))
+
+/** Whether a failed devicectl command says that the connection to the device was lost, or never came up. */
 export const isLostConnection = (output: string): boolean =>
-  LOST_CONNECTION.some(pattern => pattern.test(output))
+  isNotConnected(output) || LOST_CONNECTION.some(pattern => pattern.test(output))
 
 /** Readiness wording for `wear devices`. */
 export const describeWatch = (device: CoreDevice): string => {

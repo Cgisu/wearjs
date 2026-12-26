@@ -9,6 +9,7 @@ import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
 import {
   AppNotInstalledError,
+  installFailure,
   buildPlatform,
   doctor,
   listDevices,
@@ -21,6 +22,7 @@ import { readNativeFile } from './platforms/native-files'
 import { parallelJobsArgs } from './platforms/watchos'
 import {
   isLostConnection,
+  isNotConnected,
   describeWatch,
   parseDevicectlDevices,
   pickPhysicalWatch,
@@ -1132,6 +1134,7 @@ describe('deploying to a real watch', () => {
       expect(steps).not.toContain('launch')
       expect(lines).toHaveLength(2)
       expect(outcome).toBeInstanceOf(AppNotInstalledError)
+      expect(outcome).toMatchObject({ connectionLost: true })
       expect(outcome?.message).toMatch(/devicectl device install app .* failed with exit code 1\n/)
       expect(outcome?.message).toContain(
         'The app was not installed on the watch: the connection to it was lost. ' +
@@ -1147,7 +1150,12 @@ describe('deploying to a real watch', () => {
       )
       expect(steps).toEqual(['xcodegen', 'xcodebuild', 'install'])
       expect(lines).toEqual([])
-      expect(outcome).not.toBeInstanceOf(AppNotInstalledError)
+      expect(outcome).toBeInstanceOf(AppNotInstalledError)
+      expect(outcome).toMatchObject({
+        connectionLost: false,
+        reason:
+          'Failed to install the app on the device. A valid provisioning profile for this executable was not found.',
+      })
       expect(outcome?.message).toMatch(/failed with exit code 1$/)
     })
 
@@ -1158,6 +1166,12 @@ describe('deploying to a real watch', () => {
       'The connection was interrupted.',
       'The connection was invalidated',
       'A connection to this device could not be established.',
+      'A connection to this device has not been established.',
+      'The device disconnected immediately after connecting. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))',
+      'Failed to allocate RSD device. (com.apple.mobiledevice error -402653181 (0xE8000003))',
+      'Could not allocate a resource. (com.apple.mobiledevice error -402653181 (0xE8000003))',
+      'The connection to the device was lost while we were accessing it.',
+      'The operation failed since the network timed out.',
     ])('reads "%s" as a lost connection', output => {
       expect(isLostConnection(output)).toBe(true)
     })
@@ -1169,6 +1183,36 @@ describe('deploying to a real watch', () => {
       'Unable to install: there is not enough storage.',
     ])('does not read "%s" as one', output => {
       expect(isLostConnection(output)).toBe(false)
+    })
+
+    it('tells a connection that never came up from one that ended', () => {
+      expect(isNotConnected('The device disconnected immediately after connecting.')).toBe(true)
+      expect(isNotConnected('kAMDRemoteConnectError')).toBe(true)
+      expect(isNotConnected('The connection was interrupted.')).toBe(false)
+      expect(isNotConnected('NWError error 54 - Connection reset by peer')).toBe(false)
+    })
+
+    it.each([
+      [
+        'ERROR: The device disconnected immediately after connecting. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))\n' +
+          '       DeviceIdentifier = 00000000-0000-0000-0000-000000000000\n',
+        'The device disconnected immediately after connecting.',
+      ],
+      [
+        'Acquired tunnel connection to device.\n' +
+          'ERROR: Failed to install the app on the device. (com.apple.dt.CoreDeviceError error 3002 (0xBBA))\n' +
+          '           The bundle is not signed. (com.apple.dt.MobileInstallation error -402620395)\n' +
+          '           BundleIdentifier = com.example.app\n' +
+          'more help is available\n',
+        'Failed to install the app on the device. The bundle is not signed.',
+      ],
+      [
+        'Performing Streamed Install\nadb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n',
+        'adb: failed to install app.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]',
+      ],
+      ['', ''],
+    ])('reads why an install failed from %j', (output, reason) => {
+      expect(installFailure(output)).toBe(reason)
     })
 
     it('shows a captured command’s output as it arrives and returns it', async () => {

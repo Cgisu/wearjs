@@ -155,6 +155,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer ends `wear run` or `wear dev` at once: the copy is tried two more
   times, without a new build. If those fail too, `wear dev` keeps its server
   running and `r` then Enter installs the app; `wear run` fails as before.
+- `wear dev --target` keeps its server running when the app was built and could
+  not be installed, whatever the reason: the page gives the reason and Try again
+  installs the app. It ended with exit code 1.
+- A command from the developer tools is sent to a real Apple Watch again when the
+  watch could not be reached. It was lost, with a line in the terminal.
 - `wear run` and `wear dev` say that the app is being copied to a real watch
   before the install, which printed nothing for about half a minute.
 - `--device` of `wear run` and `wear dev` also takes the identifier of a watch,

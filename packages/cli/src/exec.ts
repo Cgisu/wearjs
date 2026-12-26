@@ -117,6 +117,8 @@ export const runCommandToStderr: CommandRunner = runner(2)
 export interface CaptureResult {
   code: number
   stdout: string
+  /** With `captureErrors`, the end of what the command wrote to stderr. */
+  stderr?: string
 }
 
 /**
@@ -127,24 +129,39 @@ export interface CaptureResult {
 export type CommandCapturer = (
   command: string,
   args: string[],
-  /** `quiet` drops stderr, for a probe whose failure the caller explains itself. */
-  options?: { cwd?: string; quiet?: boolean },
+  /**
+   * `quiet` drops stderr, for a probe whose failure the caller explains itself.
+   * With `captureErrors` stderr is still shown as it arrives, and is also
+   * returned, for a caller that decides what a failure was.
+   */
+  options?: { cwd?: string; quiet?: boolean; captureErrors?: boolean },
 ) => Promise<CaptureResult>
 
 export const captureCommand: CommandCapturer = (command, args, options = {}) =>
   new Promise((resolve, reject) => {
     const plan = spawnPlan(command, args)
     const child = spawn(plan.command, plan.args, {
-      stdio: ['ignore', 'pipe', options.quiet ? 'ignore' : 'inherit'],
+      stdio: [
+        'ignore',
+        'pipe',
+        options.quiet ? 'ignore' : options.captureErrors ? 'pipe' : 'inherit',
+      ],
       cwd: options.cwd,
       windowsVerbatimArguments: plan.windowsVerbatimArguments,
     })
     let stdout = ''
-    child.stdout.on('data', chunk => {
+    let stderr = ''
+    child.stdout?.on('data', chunk => {
       stdout += String(chunk)
     })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(chunk)
+      stderr = (stderr + String(chunk)).slice(-CAPTURED_OUTPUT)
+    })
     child.on('error', reject)
-    child.on('close', code => resolve({ code: code ?? 1, stdout }))
+    child.on('close', code =>
+      resolve({ code: code ?? 1, stdout, ...(options.captureErrors ? { stderr } : {}) }),
+    )
   })
 
 /** True when `command` resolves on the user's PATH. */

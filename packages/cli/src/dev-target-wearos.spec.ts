@@ -726,9 +726,9 @@ describe('wear dev --target wearos', () => {
 
   describe('failures', () => {
     it(
-      'closes the server when the build, the install or the launch fails',
+      'closes the server when the build or the launch fails',
       async () => {
-        for (const step of ['assembleDebug', 'install', 'start']) {
+        for (const step of ['assembleDebug', 'start']) {
           failStep = step
           await expect(start()).rejects.toThrow(/failed with exit code 1/)
           await expect(request(server!.port, '/')).rejects.toMatchObject({ code: 'ECONNREFUSED' })
@@ -736,6 +736,29 @@ describe('wear dev --target wearos', () => {
           server = undefined
           runs = []
         }
+      },
+      WAIT,
+    )
+
+    it(
+      'keeps the server when the install fails, and installs without a build on relaunch',
+      async () => {
+        failStep = 'install'
+        const started = await start()
+        expect((await request(started.server.port, '/')).status).toBe(200)
+        expect(logs).toEqual([])
+        const before = runs.length
+        failStep = undefined
+        await started.relaunch()
+        expect(
+          commands()
+            .slice(before)
+            .map(command => command.slice(3, 5).join(' ').slice(0, 9)),
+        ).toEqual(['install -', 'shell run', 'shell am'])
+        expect(logs).toHaveLength(1)
+        // The app is installed now: a relaunch only starts it.
+        await started.relaunch()
+        expect(commands().filter(command => command[3] === 'install')).toHaveLength(2)
       },
       WAIT,
     )

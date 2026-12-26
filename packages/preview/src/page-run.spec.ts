@@ -63,6 +63,12 @@ describe('the app of wear dev --target on its way to the device', () => {
       text: 'Unlock the watch and keep its screen on. The app was built and is ready to copy.',
       button: 'Try again',
     })
+    const refused = 'There is no space left.'
+    expect(runAlert(run({ kind: 'emulator', state: 'stopped', reason: refused }))).toEqual({
+      title: 'The app could not be copied to the emulator.',
+      text: 'There is no space left. The app was built and is ready to copy.',
+      button: 'Try again',
+    })
     const ended = runAlert(run({ stage: 'start', state: 'stopped', reason: 'It ended.' }))
     expect(ended).toMatchObject({ title: 'It ended.', button: 'Start the app' })
     const emulator = runAlert(run({ kind: 'emulator', stage: 'start', state: 'stopped' }))

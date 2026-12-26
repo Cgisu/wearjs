@@ -118,6 +118,13 @@ export const runAlert = (run: TargetRun | undefined): RunAlert | undefined => {
     return undefined
   }
   const wake = run.kind === 'watch' ? 'Unlock the watch and keep its screen on.' : ''
+  if (run.stage === 'install' && run.reason !== undefined) {
+    return {
+      title: `The app could not be copied to the ${run.kind}.`,
+      text: `${run.reason} The app was built and is ready to copy.`,
+      button: 'Try again',
+    }
+  }
   if (run.stage === 'install') {
     return {
       title: `The connection to the ${run.kind} dropped while the app was being copied.`,

@@ -88,16 +88,41 @@ export interface ExecutedCommand {
   args: string[]
 }
 
-/** A step was tried as often as its plan allows: the app was built and is not installed. */
+/** The install step of a run failed: the app was built and is not on the device. */
 export class AppNotInstalledError extends Error {
   constructor(
-    failure: string,
-    /** What did not happen and why, without what to do about it. */
+    message: string,
+    /** Why, in the words of the tool, or what did not happen when the connection was lost. */
     readonly reason: string,
+    /** The connection was lost each time the plan allows a try. */
+    readonly connectionLost: boolean,
   ) {
-    super(`${failure}\n${reason} Unlock the watch, keep its screen on, and run the command again.`)
+    super(message)
     this.name = 'AppNotInstalledError'
   }
+}
+
+const MAX_REASON = 300
+
+/**
+ * Why an install failed, from what the tool wrote: the sentences of
+ * devicectl's last error without its error numbers and without the lines that
+ * name the device (`Key = value`), or the last line of any other tool.
+ */
+export const installFailure = (output: string): string => {
+  const lines = output.split(/\r?\n/).filter(line => line.trim() !== '')
+  const at = lines.map(line => line.startsWith('ERROR: ')).lastIndexOf(true)
+  const said =
+    at < 0
+      ? lines.slice(-1)
+      : [
+          lines[at].slice('ERROR: '.length),
+          ...lines.slice(at + 1).filter(line => /^\s/.test(line) && !/^\s*\w+ = /.test(line)),
+        ]
+  return said
+    .map(line => line.replace(/\s*\([\w.]+ error -?\d+(?: \(0x[0-9a-f]+\))?\)/gi, '').trim())
+    .join(' ')
+    .slice(0, MAX_REASON)
 }
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
@@ -111,17 +136,28 @@ async function runStep(spec: CommandSpec, cwd: string, deps: VendorCommandDeps):
       cwd,
       ...(spec.env ? { env: spec.env } : {}),
       ...(spec.input === undefined ? {} : { input: spec.input }),
-      ...(retry ? { captureOutput: true } : {}),
+      ...(retry || spec.stage === 'install' ? { captureOutput: true } : {}),
     })
     if (result.code === 0) {
       return
     }
     const failure = `"${spec.command} ${spec.args.join(' ')}" failed with exit code ${result.code}`
-    if (!retry?.applies(result.output ?? '')) {
-      throw new Error(failure)
+    const output = result.output ?? ''
+    if (!retry?.applies(output)) {
+      throw spec.stage === 'install'
+        ? new AppNotInstalledError(
+            failure,
+            installFailure(output) || `The install ended with exit code ${result.code}.`,
+            false,
+          )
+        : new Error(failure)
     }
     if (retries === retry.times) {
-      throw new AppNotInstalledError(failure, retry.gaveUp)
+      throw new AppNotInstalledError(
+        `${failure}\n${retry.gaveUp} Unlock the watch, keep its screen on, and run the command again.`,
+        retry.gaveUp,
+        true,
+      )
     }
     log(retry.line(retries + 1))
     if (spec.stage) {

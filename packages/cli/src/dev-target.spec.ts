@@ -445,6 +445,10 @@ describe('wear dev --target watchos', () => {
   let copyExit: number
   /** How many of the next installs lose the connection to the watch. */
   let lostInstalls: number
+  /** What the next installs print when `failStep` ends them. */
+  let failOutput: string
+  /** What the next copies to the watch print as they fail, one after another. */
+  let copyErrors: string[]
 
   const makeDeps = (): DevTargetDeps => ({
     runner: async (command, args, options) => {
@@ -453,7 +457,9 @@ describe('wear dev --target watchos', () => {
         lostInstalls--
         return { code: 1, output: 'kAMDRemoteConnectError' }
       }
-      return { code: failStep !== undefined && args.includes(failStep) ? 65 : 0 }
+      return failStep !== undefined && args.includes(failStep)
+        ? { code: 65, output: failOutput }
+        : { code: 0 }
     },
     checker: () => true,
     hostPlatform: 'darwin',
@@ -467,6 +473,11 @@ describe('wear dev --target watchos', () => {
       }
       if (args.includes('list')) {
         return { code: 0, stdout: WATCHES }
+      }
+      const copyError = args.includes('copy') ? copyErrors.shift() : undefined
+      if (copyError !== undefined) {
+        expect(options?.captureErrors).toBe(true)
+        return { code: 1, stdout: '', stderr: copyError }
       }
       if (args.includes('copy')) {
         const source = args[args.indexOf('--source') + 1]
@@ -500,6 +511,28 @@ describe('wear dev --target watchos', () => {
     tmpDir: tmp,
   })
 
+  /** Dependencies whose server also keeps every state of the run that the page is told. */
+  const watchStates = (): { states: TargetState[]; deps: DevTargetDeps } => {
+    const states: TargetState[] = []
+    const deps = makeDeps()
+    const { startServer } = deps
+    return {
+      states,
+      deps: {
+        ...deps,
+        startServer: async (projectDir, options) => {
+          const started = await startServer!(projectDir, options)
+          const { setTarget } = started
+          started.setTarget = state => {
+            states.push(state)
+            setTarget(state)
+          }
+          return started
+        },
+      },
+    }
+  }
+
   const start = async (device?: boolean | string): Promise<DevTargetSession> => {
     session = await startDevTarget(dir, { target: 'watchos', device }, makeDeps())
     return session
@@ -523,6 +556,8 @@ describe('wear dev --target watchos', () => {
     failStep = undefined
     copyExit = 0
     lostInstalls = 0
+    failOutput = ''
+    copyErrors = []
   })
 
   afterEach(async () => {
@@ -666,25 +701,71 @@ describe('wear dev --target watchos', () => {
     )
 
     it(
+      'keeps the server when the install fails for another reason, and installs again on relaunch',
+      async () => {
+        withTeam()
+        failStep = 'install'
+        failOutput =
+          'ERROR: Failed to install the app on the device. (com.apple.dt.CoreDeviceError error 3002 (0xBBA))\n' +
+          '       The device has no space left.\n'
+        const { states, deps } = watchStates()
+        const started = await startDevTarget(dir, { target: 'watchos', device: true }, deps)
+        session = started
+        const installs = (): number => runs.filter(call => call.args.includes('install')).length
+        expect(installs()).toBe(1)
+        expect(lines.at(-1)).toMatch(
+          /failed with exit code 65\. The app was built and is not installed on the watch\. The dev server keeps running\. Type r then Enter to install it again, or Ctrl\+C to stop\.$/,
+        )
+        expect(states.at(-1)).toEqual({
+          run: {
+            kind: 'watch',
+            stage: 'install',
+            state: 'stopped',
+            reason: 'Failed to install the app on the device. The device has no space left.',
+          },
+        })
+        failStep = undefined
+        await started.relaunch()
+        expect(installs()).toBe(2)
+        expect(runs.filter(call => call.command === 'xcodebuild')).toHaveLength(1)
+        expect(consoles).toHaveLength(1)
+      },
+      WAIT,
+    )
+
+    it(
+      'sends commands again when the watch was not reached, and never when they may have arrived',
+      async () => {
+        withTeam()
+        const started = await start(true)
+        consoles[0].say('@@wear-devtools-ready client-1')
+        copyErrors = [
+          'ERROR: The device disconnected immediately after connecting.',
+          'ERROR: Failed to allocate RSD device.',
+        ]
+        await postCommand(started, { type: 'back' })
+        await until(() => copied.length === 1, 'the command file')
+        expect(copyErrors).toEqual([])
+        expect(lines.some(line => line.includes('could not send commands'))).toBe(false)
+
+        copyErrors = ['ERROR: The connection was interrupted.', 'not reached']
+        await postCommand(started, { type: 'back' })
+        await until(
+          () => lines.some(line => line.includes('could not send commands')),
+          'the report',
+        )
+        expect(copyErrors).toEqual(['not reached'])
+        expect(copied).toHaveLength(1)
+      },
+      WAIT,
+    )
+
+    it(
       'tells the page how far the app is, and starts it again from there',
       async () => {
         withTeam()
         lostInstalls = 4
-        const states: TargetState[] = []
-        const deps = makeDeps()
-        const { startServer } = deps
-        const watching: DevTargetDeps = {
-          ...deps,
-          startServer: async (projectDir, options) => {
-            const started = await startServer!(projectDir, options)
-            const { setTarget } = started
-            started.setTarget = state => {
-              states.push(state)
-              setTarget(state)
-            }
-            return started
-          },
-        }
+        const { states, deps: watching } = watchStates()
         session = await startDevTarget(dir, { target: 'watchos', device: true }, watching)
         const running = (stage: string, retry?: number): TargetState => ({
           run: {
@@ -1095,9 +1176,9 @@ describe('wear dev --target watchos', () => {
     )
 
     it(
-      'closes the server when installing fails',
+      'closes the server when building fails',
       async () => {
-        failStep = 'install'
+        failStep = 'build'
         await expect(start()).rejects.toThrow(/failed with exit code 65/)
         await expect(get(server!.port, '/')).rejects.toMatchObject({ code: 'ECONNREFUSED' })
       },
