@@ -426,9 +426,12 @@ export function buildProgram(cwd = process.cwd()): Command {
         )
       }
       warnSkippedImages(synced)
-      const { executed, notes } = await runPlatform(cwd, platform, deps, {
-        device: options.device,
-      })
+      const { executed, notes } = await runPlatform(
+        cwd,
+        platform,
+        { ...deps, log: line => log.step(line) },
+        { device: options.device },
+      )
       if (executed.length > 0) {
         log.success(`${platform} launched${options.device ? ' on the watch' : ''}`)
       }

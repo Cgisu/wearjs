@@ -1039,6 +1039,33 @@ describe('deploying to a real watch', () => {
     )
   })
 
+  it('says that the app is being copied, between the build and the install', async () => {
+    const dir = projectWithTeam('ABCDE12345')
+    addPlatform(dir, 'watchos')
+    const { deps } = recorder({ xcrun: devicectlJson() })
+    const seen: string[] = []
+    await runPlatform(
+      dir,
+      'watchos',
+      {
+        ...deps,
+        runner: async (command: string, args: string[]) => {
+          seen.push(args.includes('install') ? 'install' : command)
+          return { code: 0 }
+        },
+        log: line => seen.push(line),
+      },
+      { device: true },
+    )
+    expect(seen).toEqual([
+      'xcodegen',
+      'xcodebuild',
+      'Copying the app to the watch. This can take about half a minute; keep the watch unlocked with its screen on.',
+      'install',
+      'xcrun',
+    ])
+  })
+
   it('refuses to guess a signing team', async () => {
     const dir = projectWithTeam()
     addPlatform(dir, 'watchos')

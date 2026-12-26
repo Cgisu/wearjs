@@ -27,6 +27,8 @@ export interface VendorCommandDeps {
   freeDiskGb?: (dir: string) => number
   /** Starts the commands a plan marks `stream` (a console that outlives the run). */
   spawnStream?: StreamSpawner
+  /** Shows the lines a plan announces before a step; defaults to the console. */
+  log?: (line: string) => void
   /** The operating system the CLI runs on; defaults to `process.platform`. Injected by tests. */
   hostPlatform?: NodeJS.Platform
 }
@@ -115,6 +117,9 @@ async function runSpecs(
     }
     if (spec.write) {
       writeFileEnsuring(path.join(platformDir, spec.write.path), spec.write.content)
+    }
+    if (spec.announce) {
+      ;(deps.log ?? ((line: string) => console.log(line)))(spec.announce)
     }
     if (spec.stream) {
       if (!deps.spawnStream) {

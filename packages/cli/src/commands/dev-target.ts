@@ -517,7 +517,8 @@ export async function startDevTarget(
       unsubscribe = server.deviceBundles.subscribe(build => proxy.reload(build))
     }
 
-    const first = await runPlatform(projectDir, 'watchos', deps, targetOptions)
+    const runDeps: DevTargetDeps = { ...deps, log: out }
+    const first = await runPlatform(projectDir, 'watchos', runDeps, targetOptions)
     if (proxy && first.streams[0]) {
       proxy.attach(first.streams[0])
     }
@@ -534,7 +535,7 @@ export async function startDevTarget(
       async relaunch() {
         out('relaunching the app')
         proxy?.detach()
-        const next = await runPlatform(projectDir, 'watchos', deps, targetOptions, {
+        const next = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, {
           launchOnly: true,
         })
         if (proxy && next.streams[0]) {

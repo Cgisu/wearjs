@@ -61,6 +61,10 @@ export interface CommandSpec {
   stream?: boolean
   /** The step that starts the app, so a relaunch can run it alone. */
   launch?: boolean
+  /** Which of the three stages of a run this step is. */
+  stage?: 'build' | 'install' | 'start'
+  /** A line shown to the user before the command runs. */
+  announce?: string
   /** A line shown to the user after the run, for something the plan left out. */
   note?: string
 }

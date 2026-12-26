@@ -136,6 +136,10 @@ export const requireTeamId = (
   return teamId
 }
 
+/** Shown before the app is copied to a real watch, which prints nothing for a while. */
+const COPY_TO_WATCH_LINE =
+  'Copying the app to the watch. This can take about half a minute; keep the watch unlocked with its screen on.'
+
 /**
  * xcodebuild for a real watch: automatic signing with the configured team
  * only, allowed to register the watch with that team and create its
@@ -909,23 +913,24 @@ export const watchosPlatform: PlatformDefinition = {
           ? 'The iPhone app was not installed: no connected iPhone with Developer Mode on was found. ' +
             'Connect the iPhone that is paired with the watch, then run this again.'
           : undefined
-      const plan: CommandSpec[] = [
-        { command: 'xcodegen', args: ['generate'] },
-        deviceXcodebuild(ctx, `id=${watch.udid}`),
-        {
-          command: 'xcrun',
-          args: [
-            'devicectl',
-            'device',
-            'install',
-            'app',
-            '--device',
-            watch.id,
-            `${DEVICE_BUILD_DIR}/Build/Products/Debug-watchos/${name}.app`,
-          ],
-        },
-        ...phoneSteps,
-        launch
+      const build: CommandSpec = { ...deviceXcodebuild(ctx, `id=${watch.udid}`), stage: 'build' }
+      const install: CommandSpec = {
+        command: 'xcrun',
+        args: [
+          'devicectl',
+          'device',
+          'install',
+          'app',
+          '--device',
+          watch.id,
+          `${DEVICE_BUILD_DIR}/Build/Products/Debug-watchos/${name}.app`,
+        ],
+        stage: 'install',
+        announce: COPY_TO_WATCH_LINE,
+      }
+      const start: CommandSpec = {
+        stage: 'start',
+        ...(launch
           ? {
               // Streams the app's standard output until it exits; the
               // variables reach the app's process environment.
@@ -958,11 +963,18 @@ export const watchosPlatform: PlatformDefinition = {
                 watch.id,
                 bundleId,
               ],
-            },
-      ]
-      if (phoneNote) {
-        plan[plan.length - 1].note = phoneNote
+            }),
       }
+      if (phoneNote) {
+        start.note = phoneNote
+      }
+      const plan: CommandSpec[] = [
+        { command: 'xcodegen', args: ['generate'] },
+        build,
+        install,
+        ...phoneSteps,
+        start,
+      ]
       return plan
     }
     const list = await deps.capture('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])

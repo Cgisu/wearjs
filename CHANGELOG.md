@@ -118,6 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `wear run` and `wear dev` say that the app is being copied to a real watch
+  before the install, which printed nothing for about half a minute.
 - `--device` of `wear run` and `wear dev` also takes the identifier of a watch,
   as `wear devices` prints it, or its hardware UDID. It matched names only.
 - App Store Connect accepts a watch app with `capabilities.health` and haptics
