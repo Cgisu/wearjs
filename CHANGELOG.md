@@ -102,6 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   divider beside it, can be hidden, and stands above the inspector in a narrow
   window. Skin, size, Compare and Inspect are under the watch, and build errors
   and uncaught errors stand under the bar and no longer cover the watch.
+- With `wear dev --target`, the page shows how far the app is on its way to the
+  device (build, copy, start) and shows the device once the app on it has
+  started. When the connection drops during the copy, a row under the bar says
+  so and Try again copies the app that is already built. When the app on a
+  physical Apple Watch ends or the watch is gone, the page says so, where it
+  showed the last screen as if it were live, and starts the app again on
+  request. Reload app starts the app on the device on show; it loaded the page
+  again before.
 - A `wear` command stops with an error when it is given more arguments than it
   takes, where it ignored them before: `wear doctor extra` reports
   `error: too many arguments for 'doctor'. Expected 0 arguments but got 1.`

@@ -266,7 +266,7 @@ Follow [Running on an Apple Watch](getting-started.md#running-on-an-apple-watch)
 The app was not installed on the watch: the connection to it was lost.
 ```
 
-The connection to the Apple Watch dropped while the app was being copied, and two more tries failed too. Unlock the watch and keep its screen on. After `wear run`, run the command again; `wear dev` keeps running, and `r` then Enter installs the app that is already built.
+The connection to the Apple Watch dropped while the app was being copied, and two more tries failed too. Unlock the watch and keep its screen on. After `wear run`, run the command again; `wear dev` keeps running, and Try again in the page, or `r` then Enter in the terminal, installs the app that is already built.
 
 ### No physical Wear OS watch
 

@@ -37,7 +37,7 @@ describe('the status in the bar of the page', () => {
 
   it('has a sentence for the watch on the stage', () => {
     const notes = [web, device(), device({ status: 'idle' }), device({ replay: true })].map(
-      stageNote,
+      target => stageNote(target),
     )
     expect(new Set(notes).size).toBe(4)
     expect(stageNote(web)).toContain('not on a watch')

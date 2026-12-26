@@ -7,6 +7,8 @@ import type { PageStorage, SkinSizes } from './compare'
 import { BACK_HANDLER } from './render'
 import type { NetworkPolicy } from './network'
 import { parseRecordingsState } from './page-recording'
+import { parseRunState } from './page-run'
+import type { RunState } from './page-run'
 import type { RecordingsState } from './page-recording'
 import type { DisplayEvent } from '@wearjs/ui'
 
@@ -209,6 +211,12 @@ export interface PageSession {
    * recording needs; its state arrives as `recordings` messages.
    */
   recordingUrl?: string
+  /**
+   * Endpoint that starts the app on the target again (`{ action: 'relaunch' }`).
+   * Present with `wear dev --target`; where the app is on its way arrives as
+   * `target` messages.
+   */
+  targetUrl?: string
 }
 
 /** A device session the dev server relays. */
@@ -304,6 +312,7 @@ export type SessionMessage =
   | { type: 'sessions'; sessions: DeviceTarget[] }
   | { type: 'command'; command: PageCommand }
   | { type: 'recordings'; state: RecordingsState }
+  | { type: 'target'; state: RunState }
 
 /** The command of a `command` message; null for anything else. */
 export const pageCommandOf = (value: unknown): PageCommand | null => {
@@ -599,6 +608,8 @@ export const parseSessionMessage = (data: unknown): SessionMessage | null => {
       const state = parseRecordingsState(value.state)
       return state ? { type: 'recordings', state } : null
     }
+    case 'target':
+      return { type: 'target', state: parseRunState(value) }
     default:
       return null
   }

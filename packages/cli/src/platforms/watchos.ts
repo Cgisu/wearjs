@@ -1006,6 +1006,7 @@ export const watchosPlatform: PlatformDefinition = {
     const specs: CommandSpec[] = [
       { command: 'xcodegen', args: ['generate'] },
       {
+        stage: 'build',
         command: 'xcodebuild',
         args: [
           '-project',
@@ -1032,6 +1033,7 @@ export const watchosPlatform: PlatformDefinition = {
     }
     specs.push(
       {
+        stage: 'install',
         command: 'xcrun',
         args: [
           'simctl',
@@ -1042,6 +1044,7 @@ export const watchosPlatform: PlatformDefinition = {
       },
       launch
         ? {
+            stage: 'start',
             // simctl passes variables named SIMCTL_CHILD_<name> to the app as <name>.
             command: 'xcrun',
             args: ['simctl', 'launch', '--terminate-running-process', simulator.udid, bundleId],

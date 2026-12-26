@@ -64,10 +64,21 @@ body { background: #16191f; color: #e4e8ee; font: 13px/1.5 system-ui, -apple-sys
 .wear-dragging { cursor: col-resize; user-select: none; }
 .wear-stacked { flex-direction: column; }
 .wear-stacked .wear-stage { flex-flow: row wrap; align-content: center; align-items: center; justify-content: center; }
+.wear-stacked .wear-steps { flex: 1 1 200px; width: auto; margin: 12px 0 12px 16px; }
 .wear-stacked .wear-watches { flex: 0 1 auto; padding: 12px 8px 12px 16px; }
 .wear-stacked .wear-stage-side { flex: 1 1 130px; max-width: 300px; min-width: 0; padding: 12px 16px 12px 8px; }
 .wear-stacked .wear-grip { border-left: 0; border-top: 1px solid var(--wp-border); cursor: row-resize; }
 .wear-stacked.wear-dragging { cursor: row-resize; }
+.wear-run-alert { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 14px; background: var(--wp-error-bg); border-bottom: 1px solid var(--wp-error-border); color: var(--wp-error); overflow-wrap: anywhere; }
+.wear-run-alert button { padding: 4px 11px; background: var(--wp-control); border: 1px solid var(--wp-control-border); border-radius: 7px; color: var(--wp-fg); font: inherit; cursor: pointer; }
+.wear-run-alert button:hover { background: var(--wp-control-hover); }
+.wear-run-alert button:disabled, .wear-toolbar button:disabled { opacity: 0.55; cursor: default; }
+.wear-steps { flex: none; align-self: center; display: flex; flex-direction: column; gap: 9px; box-sizing: border-box; width: calc(100% - 32px); max-width: 300px; margin: 16px 16px 0; padding: 14px 18px; list-style: none; background: var(--wp-bar); border: 1px solid var(--wp-border); border-radius: 12px; }
+.wear-step { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.wear-step small { flex: 1 1 100%; color: var(--wp-muted); font-size: 12px; }
+.wear-step-done strong { color: var(--wp-ok); }
+.wear-step-stopped strong { color: var(--wp-error); }
+.wear-step-next, .wear-step-next strong { color: var(--wp-muted); font-weight: 400; }
 .wear-build-error { flex: none; max-height: 45vh; margin: 0; padding: 12px 14px; overflow: auto; background: var(--wp-error-bg); border-bottom: 1px solid var(--wp-error-border); color: var(--wp-error); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wear-runtime-error { flex: none; max-height: 45vh; overflow: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 10px 14px; background: var(--wp-error-bg); border-bottom: 1px solid var(--wp-error-border); color: var(--wp-error); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 .wear-runtime-error-text { flex: 1 1 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

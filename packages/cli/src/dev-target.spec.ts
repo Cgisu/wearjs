@@ -7,6 +7,7 @@ import { stagePreviewEntry } from '../../../test-support/stage-project'
 import { addPlatform, platformContext } from './commands/add'
 import { createConsoleParser, parseConsoleLine, startDevTarget } from './commands/dev-target'
 import type { DevTargetDeps, DevTargetSession } from './commands/dev-target'
+import type { TargetState } from './commands/dev-run'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
 import { projectShellFingerprint } from './commands/dev-fingerprint'
@@ -660,6 +661,88 @@ describe('wear dev --target watchos', () => {
         await started.relaunch()
         expect(installs()).toBe(7)
         expect(consoles).toHaveLength(2)
+      },
+      WAIT,
+    )
+
+    it(
+      'tells the page how far the app is, and starts it again from there',
+      async () => {
+        withTeam()
+        lostInstalls = 4
+        const states: TargetState[] = []
+        const deps = makeDeps()
+        const { startServer } = deps
+        const watching: DevTargetDeps = {
+          ...deps,
+          startServer: async (projectDir, options) => {
+            const started = await startServer!(projectDir, options)
+            const { setTarget } = started
+            started.setTarget = state => {
+              states.push(state)
+              setTarget(state)
+            }
+            return started
+          },
+        }
+        session = await startDevTarget(dir, { target: 'watchos', device: true }, watching)
+        const running = (stage: string, retry?: number): TargetState => ({
+          run: {
+            kind: 'watch',
+            stage: stage as 'build',
+            state: 'running',
+            ...(retry === undefined ? {} : { retry }),
+          },
+        })
+        const stopped = { run: { kind: 'watch', stage: 'install', state: 'stopped' } }
+        expect(states).toEqual([
+          running('build'),
+          running('install'),
+          running('install', 1),
+          running('install', 2),
+          stopped,
+        ])
+
+        // The page that connects now is told; its Try again installs the app.
+        const { port } = session.server
+        const page = await get(port, '/')
+        const config = JSON.parse(/id="wear-config">([^<]*)</.exec(page.body)![1]) as {
+          session: { targetUrl: string }
+        }
+        const again = (action = 'relaunch', origin = `http://127.0.0.1:${port}`) =>
+          get(port, config.session.targetUrl, {
+            method: 'POST',
+            headers: { Origin: origin, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action }),
+          })
+        expect((await again('erase')).status).toBe(400)
+        expect((await again('relaunch', 'http://evil.example')).status).toBe(403)
+        states.length = 0
+        expect((await again()).status).toBe(204)
+        // One at a time: the second one is refused while the first is on its way.
+        expect((await again()).status).toBe(409)
+        await until(() => consoles.length === 1, 'the app to be started')
+        expect(states).toEqual([running('install'), running('install', 1), running('start')])
+
+        consoles[0].say('@@wear-devtools-ready client-1')
+        const id = session.server.sessions.list()[0].id
+        expect(states.at(-1)).toEqual({ session: id })
+
+        // The app ends by itself, or the watch is gone: the page is told.
+        consoles[0].end(1)
+        expect(states.at(-1)).toEqual({
+          run: {
+            kind: 'watch',
+            stage: 'start',
+            state: 'stopped',
+            reason: 'The app on the watch ended, or the connection to the watch dropped.',
+          },
+          session: id,
+        })
+        expect((await again()).status).toBe(204)
+        await until(() => consoles.length === 2, 'the app to be started again')
+        consoles[1].say('@@wear-devtools-ready client-1')
+        expect(states.at(-1)).toEqual({ session: id })
       },
       WAIT,
     )

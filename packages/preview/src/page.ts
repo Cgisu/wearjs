@@ -58,6 +58,8 @@ import {
   readReloadSnapshot,
   RELOAD_SNAPSHOT_KEY,
 } from './page-model'
+import { heldSessions, runAlert, runSteps } from './page-run'
+import type { RunState } from './page-run'
 import { pageStatus, stageNote } from './page-status'
 import type { PageLink, StatusKind } from './page-status'
 import type {
@@ -425,7 +427,11 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   tools.append(skinSelect, sizeSelect, compareButton, inspectButton)
   const side = el('div', 'wear-stage-side')
   side.append(note, tools)
-  stage.append(watches, side)
+  // Where the app of `wear dev --target` is on its way, above the copy in the page.
+  const steps = el('ol', 'wear-steps')
+  steps.setAttribute('aria-label', 'The app on its way to the device')
+  steps.hidden = true
+  stage.append(steps, watches, side)
   const grip = el('div', 'wear-grip')
   grip.tabIndex = 0
   grip.setAttribute('role', 'separator')
@@ -444,7 +450,14 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const list = el('ol', 'wear-console-list')
   panel.append(panelHead, list)
   main.append(stage, grip, panelRoot ?? panel)
-  shell.append(toolbar, overlay, banner, main)
+  const runRow = el('div', 'wear-run-alert')
+  runRow.setAttribute('role', 'alert')
+  runRow.hidden = true
+  const runTitle = el('strong')
+  const runText = el('span')
+  const runButton = button('Try again')
+  runRow.append(runTitle, runText, runButton)
+  shell.append(toolbar, runRow, overlay, banner, main)
   root.appendChild(shell)
 
   skinSelect.value = skin
@@ -1147,8 +1160,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       recordingNote.textContent = `${controls.note}. ${recordings.statement}`
     }
   }
-  const postRecording = (action: RecordingAction): void => {
-    const url = config.session?.recordingUrl
+  const post = (url: string | undefined, action: unknown): void => {
     if (!url || !pageFetch) {
       return
     }
@@ -1164,6 +1176,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       })
       .catch(() => setStatus('the dev server did not answer', 'error'))
   }
+  const postRecording = (action: RecordingAction): void =>
+    post(config.session?.recordingUrl, action)
   recordButton.addEventListener('click', () => postRecording({ action: 'start' }))
   stopButton.addEventListener('click', () => postRecording({ action: 'stop' }))
   const replayChosen = (debug: boolean): void => {
@@ -1201,9 +1215,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       listener(target)
     }
   }
+  let listed: readonly DeviceTarget[] = []
+  let runState: RunState = {}
   const setTargets = (sessions: readonly DeviceTarget[]): void => {
+    listed = sessions
     const before = targets.selected
-    const next = updateTargets(targets, sessions)
+    const next = updateTargets(targets, heldSessions(sessions, runState.run, before))
     targets = next.state
     if (targets.selected !== before) {
       notice = next.notice === undefined ? undefined : { text: next.notice, kind: 'warn' }
@@ -1213,7 +1230,45 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       renderStatus()
     }
   }
-  reloadButton.addEventListener('click', () => win.location.reload())
+  // The app of the target starts again on the device; any other one the page
+  // shows is the copy in the page, which starts again with it.
+  const canRelaunch = (): boolean =>
+    config.session?.targetUrl !== undefined && runState.session === targets.selected
+  const relaunch = (): void => post(config.session?.targetUrl, { action: 'relaunch' })
+  reloadButton.addEventListener('click', () => {
+    if (isDevice()) {
+      relaunch()
+    } else {
+      win.location.reload()
+    }
+  })
+  runButton.addEventListener('click', () => {
+    runButton.disabled = true
+    relaunch()
+  })
+  const renderRun = (): void => {
+    const { run } = runState
+    const alert = runAlert(run)
+    runRow.hidden = alert === undefined
+    if (alert) {
+      runTitle.textContent = alert.title
+      runText.textContent = alert.text
+      runButton.textContent = alert.button
+      runButton.disabled = false
+    }
+    steps.hidden = run === undefined || isDevice()
+    steps.textContent = ''
+    for (const step of run ? runSteps(run) : []) {
+      const item = el('li', `wear-step wear-step-${step.state}`)
+      item.append(el('strong', undefined, step.word), el('span', undefined, step.text))
+      if (step.hint !== undefined) {
+        item.appendChild(el('small', undefined, step.hint))
+      }
+      steps.appendChild(item)
+    }
+    reloadButton.hidden = isDevice() && !canRelaunch()
+    reloadButton.disabled = isDevice() && run?.state === 'running'
+  }
 
   // The status: what a caller or an event of the page said last, or what is on show.
   let link: PageLink = 'none'
@@ -1221,10 +1276,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   let notice: { text: string; kind: StatusKind } | undefined
   function renderStatus(): void {
     const target = currentTarget(targets)
-    const shown = notice ?? pageStatus({ link, buildFailed, target })
+    const { run } = runState
+    const shown = notice ?? pageStatus({ link, buildFailed, target, run })
     statusText.textContent = shown.text
     status.className = `wear-status wear-status-${shown.kind}`
-    note.textContent = stageNote(target)
+    note.textContent = stageNote(target, run)
+    renderRun()
   }
   const setStatus = (text: string, kind: StatusKind = 'info'): void => {
     notice = { text, kind }
@@ -1325,6 +1382,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       } else if (parsed.type === 'recordings') {
         recordings = parsed.state
         renderRecording()
+      } else if (parsed.type === 'target') {
+        runState = parsed.state
+        notice = undefined
+        setTargets(listed)
       } else {
         clearBuildError()
         setLink('open', false)

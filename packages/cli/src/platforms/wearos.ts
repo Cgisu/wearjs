@@ -1521,6 +1521,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
       return [
         ...gradleSteps(ctx, ['assembleDebug']),
         {
+          stage: 'install',
           command: 'adb',
           args: [...adb, 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'],
         },
@@ -1546,6 +1547,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
             ]
           : []),
         {
+          stage: 'start',
           command: 'adb',
           args: [...adb, 'shell', 'am', 'start', '-S', '-n', `${applicationId}/${ACTIVITY_CLASS}`],
           launch: true,

@@ -979,6 +979,7 @@ describe('the console transport reloads a physical watch', () => {
     },
     // The server's own check is covered with a running server above; here the
     // proxy must pass on the ready line's fingerprint and obey the answer.
+    setTarget: () => undefined,
     refuseReload: (_sessionId, reported) => {
       refusals.push(reported)
       return reported !== shell

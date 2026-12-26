@@ -27,6 +27,8 @@ import { requireTeamId, watchAppBundleId } from '../platforms/watchos'
 import { platformContext, platformDirFor } from './add'
 import { startDevServer } from './dev'
 import type { DeviceBuild, DevServer, DevServerOptions } from './dev'
+import { trackRun } from './dev-run'
+import type { RunTracker } from './dev-run'
 import { EMULATOR_HOST, isChannelItem, reloadInstruction } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
@@ -152,6 +154,10 @@ interface ProxyOptions {
    * begins with the bundle it was built with.
    */
   newest: () => DeviceBuild | undefined
+  /** The app that was started reported ready, as this session. */
+  onReady: (sessionId: string) => void
+  /** The app's console ended by itself: the app stopped or the watch is gone. */
+  onEnd: () => void
   out: (line: string) => void
 }
 
@@ -207,6 +213,7 @@ class ConsoleProxy {
       this.options.out(
         `the app's console ${reason}; the dev server keeps running. Type r then Enter to relaunch the app.`,
       )
+      this.options.onEnd()
     })
     if (!this.looping) {
       void this.loop()
@@ -303,6 +310,7 @@ class ConsoleProxy {
         this.readySeen = true
         this.ready = true
         if (firstReady) {
+          this.options.onReady(this.sessionId)
           // A new process runs the bundle it was built with: bring it up to date.
           const newest = this.options.newest()
           if (newest) {
@@ -455,13 +463,18 @@ export async function startDevTarget(
   const watch = options.device ? await findWatch(options, deps) : undefined
   const clientId = (deps.newClientId ?? (() => `dev-${randomBytes(6).toString('hex')}`))()
 
+  let relaunch = async (): Promise<void> => undefined
   const server = await (deps.startServer ?? startDevServer)(projectDir, {
     ...options.server,
     deviceBundle: true,
+    relaunch: () => relaunch(),
     log: out,
   })
+  const progress = trackRun(watch ? 'watch' : 'simulator', state => server.setTarget(state))
   let unsubscribe: (() => void) | undefined
+  let unfollow: (() => void) | undefined
   try {
+    progress.stage('build')
     out('bundling the app with developer tools on')
     for (const result of (deps.sync ?? syncProject)(projectDir, 'watchos', { dev: true })) {
       out(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
@@ -508,14 +521,22 @@ export async function startDevTarget(
               ? current
               : undefined
           },
+          onReady: progress.live,
+          onEnd: () =>
+            progress.stopped(
+              'start',
+              'The app on the watch ended, or the connection to the watch dropped.',
+            ),
           out,
         })
       : undefined
     if (proxy) {
       unsubscribe = server.deviceBundles.subscribe(build => proxy.reload(build))
+    } else {
+      unfollow = progress.followSessions(server.sessions, 'watchos')
     }
 
-    const runDeps: DevTargetDeps = { ...deps, log: out }
+    const runDeps: DevTargetDeps = { ...deps, log: out, onStage: progress.stage }
     let installed = false
     // A connection to the watch that stays lost leaves the server running: the
     // built app is installed again on request.
@@ -536,6 +557,7 @@ export async function startDevTarget(
         if (!(error instanceof AppNotInstalledError)) {
           throw error
         }
+        progress.stopped('install')
         out(
           `${error.reason} The dev server keeps running. Unlock the watch, keep its screen on, ` +
             'then type r then Enter to install it again, or Ctrl+C to stop.',
@@ -545,38 +567,55 @@ export async function startDevTarget(
     await run()
     let installing: Promise<void> | undefined
 
+    relaunch = stoppedByError(progress, async () => {
+      // At once, so that a second request finds the first one on its way.
+      progress.stage(installed ? 'start' : 'install')
+      if (!installed) {
+        // One install at a time, however often it is asked for.
+        installing ??= run({ fromInstall: true }).finally(() => {
+          installing = undefined
+        })
+        return installing
+      }
+      out('relaunching the app')
+      proxy?.detach()
+      const next = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, {
+        launchOnly: true,
+      })
+      if (proxy && next.streams[0]) {
+        proxy.attach(next.streams[0])
+      }
+    })
+
     return {
       server,
       clientId,
-      async relaunch() {
-        if (!installed) {
-          // One install at a time, however often it is asked for.
-          installing ??= run({ fromInstall: true }).finally(() => {
-            installing = undefined
-          })
-          return installing
-        }
-        out('relaunching the app')
-        proxy?.detach()
-        const next = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, {
-          launchOnly: true,
-        })
-        if (proxy && next.streams[0]) {
-          proxy.attach(next.streams[0])
-        }
-      },
+      relaunch,
       async close() {
         unsubscribe?.()
+        unfollow?.()
         proxy?.stop()
         await server.close()
       },
     }
   } catch (error) {
     unsubscribe?.()
+    unfollow?.()
     await server.close()
     throw error
   }
 }
+
+/** A relaunch that shows its failure in the page as well; the caller still gets the error. */
+const stoppedByError =
+  (progress: RunTracker, relaunch: () => Promise<void>) => async (): Promise<void> => {
+    try {
+      await relaunch()
+    } catch (error) {
+      progress.stopped('start', error instanceof Error ? error.message : String(error))
+      throw error
+    }
+  }
 
 /**
  * A device build reaches a physical watch as a file in the app's data
@@ -702,11 +741,17 @@ async function startWearosTarget(
   const serial = device.serial
   const clientId = (deps.newClientId ?? (() => `dev-${randomBytes(6).toString('hex')}`))()
 
+  let relaunch = async (): Promise<void> => undefined
   const server = await (deps.startServer ?? startDevServer)(projectDir, {
     ...options.server,
     deviceBundle: true,
+    relaunch: () => relaunch(),
     log: out,
   })
+  const progress = trackRun(device.physical ? 'watch' : 'emulator', state =>
+    server.setTarget(state),
+  )
+  const unfollow = progress.followSessions(server.sessions, 'wearos')
   let logs: StreamHandle | undefined
   let reverseAdded = false
   const closeLogs = (): void => {
@@ -723,6 +768,7 @@ async function startWearosTarget(
     }
   }
   try {
+    progress.stage('build')
     out('bundling the app with developer tools on')
     for (const result of (deps.sync ?? syncProject)(projectDir, 'wearos', { dev: true })) {
       out(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
@@ -744,6 +790,7 @@ async function startWearosTarget(
     }
     const watched: DevTargetDeps = {
       ...deps,
+      onStage: progress.stage,
       runner: async (command, args, runOptions) => {
         const result = await deps.runner(command, args, runOptions)
         if (command === 'adb' && args.includes('reverse') && result.code === 0) {
@@ -795,22 +842,27 @@ async function startWearosTarget(
     )
     out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
 
+    relaunch = stoppedByError(progress, async () => {
+      progress.stage('start')
+      out('relaunching the app')
+      closeLogs()
+      await runPlatform(projectDir, 'wearos', watched, targetOptions, { launchOnly: true })
+      await followLog()
+    })
+
     return {
       server,
       clientId,
-      async relaunch() {
-        out('relaunching the app')
-        closeLogs()
-        await runPlatform(projectDir, 'wearos', watched, targetOptions, { launchOnly: true })
-        await followLog()
-      },
+      relaunch,
       async close() {
+        unfollow()
         closeLogs()
         await removeReverse()
         await server.close()
       },
     }
   } catch (error) {
+    unfollow()
     closeLogs()
     await removeReverse()
     await server.close()

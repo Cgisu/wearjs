@@ -34,6 +34,7 @@ import { cliVersion } from '../version'
 import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
 import { listRecordings } from '../testing/replay'
 import { RECORDINGS_DIR, createRecordings, recordingForm, recordingStatement } from './dev-record'
+import type { TargetState } from './dev-run'
 import { createRelay, reloadInstruction, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import {
@@ -97,6 +98,12 @@ export interface DevServerOptions {
    * CLI's `bin/wear.js` under the running Node); tests replace it.
    */
   replayCommand?: string[]
+  /**
+   * Starts the app on the target again, or copies it once more when it did not
+   * arrive: the page's Try again and, with the target on show, Reload app.
+   * Set by `wear dev --target`; without it the page offers neither.
+   */
+  relaunch?: () => Promise<void>
   /** Timings of the device sessions; tests shorten them. */
   sessions?: RelayOptions
   /**
@@ -186,6 +193,8 @@ export interface DevServer {
    * and sent to the session's tools as an `error` event.
    */
   refuseReload(sessionId: string, shell: string | undefined): boolean
+  /** Tell the pages where the app is on its way to the target. */
+  setTarget(state: TargetState): void
   port: number
   close(): Promise<void>
 }
@@ -229,6 +238,7 @@ const ROUTE = {
   open: '/__wear/open',
   command: '/__wear/command',
   recording: '/__wear/recording',
+  target: '/__wear/target',
 }
 /**
  * The query (`client=observer`) of an events stream that only watches: the
@@ -967,6 +977,8 @@ export async function startDevServer(
         : {}),
     },
   })
+  let target: TargetState | undefined
+  const targetMessage = (): unknown => ({ type: 'target', ...target })
   const sendRecordings = (): void => {
     if (recordings && !closed) {
       send(recordingsMessage())
@@ -1443,6 +1455,30 @@ export async function startDevServer(
       })
     }
 
+    // The page's Try again and Reload app: the app on the target starts again.
+    const handleTarget = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+      readJson(req, res, MAX_COMMAND_BODY, parsed => {
+        const { relaunch } = options
+        if (!relaunch) {
+          deny(res, 404, 'There is no target: start wear dev with --target.')
+          return
+        }
+        if (!isRecord(parsed) || parsed.action !== 'relaunch') {
+          deny(res, 400, 'Expected relaunch.')
+          return
+        }
+        if (target?.run?.state === 'running') {
+          deny(res, 409, 'The app is on its way to the target already.')
+          return
+        }
+        relaunch().catch((error: unknown) => {
+          out(error instanceof Error ? error.message : String(error))
+        })
+        res.writeHead(204, securityHeaders)
+        res.end()
+      })
+    }
+
     const handleEvents = (res: http.ServerResponse, editor: boolean): void => {
       res.writeHead(200, {
         ...securityHeaders,
@@ -1462,6 +1498,9 @@ export async function startDevServer(
       )
       if (recordings) {
         res.write(`data: ${JSON.stringify(recordingsMessage())}\n\n`)
+      }
+      if (target) {
+        res.write(`data: ${JSON.stringify(targetMessage())}\n\n`)
       }
       clients.add(res)
       if (!editor) {
@@ -1545,6 +1584,7 @@ export async function startDevServer(
         route === ROUTE.open ||
         route === ROUTE.command ||
         route === ROUTE.recording ||
+        route === ROUTE.target ||
         tool
       if (guarded && !tokenMatches(tokenBuffer, url.searchParams.get('token'))) {
         deny(res, 403, 'Forbidden')
@@ -1557,6 +1597,7 @@ export async function startDevServer(
           route !== ROUTE.open &&
           route !== ROUTE.command &&
           route !== ROUTE.recording &&
+          route !== ROUTE.target &&
           route !== TOOL_ROUTE.commands
         ) {
           deny(res, 404, 'Not found')
@@ -1579,6 +1620,8 @@ export async function startDevServer(
           handleCommand(req, res)
         } else if (route === ROUTE.recording) {
           handleRecording(req, res)
+        } else if (route === ROUTE.target) {
+          handleTarget(req, res)
         } else {
           handleLog(req, res)
         }
@@ -1610,6 +1653,7 @@ export async function startDevServer(
                   resolveUrl: `${ROUTE.resolve}?token=${token}`,
                   openUrl: `${ROUTE.open}?token=${token}`,
                   ...(recordings ? { recordingUrl: `${ROUTE.recording}?token=${token}` } : {}),
+                  ...(options.relaunch ? { targetUrl: `${ROUTE.target}?token=${token}` } : {}),
                   buildId: state.id,
                   relay: {
                     eventsUrl: `${TOOL_ROUTE.events}?token=${token}`,
@@ -1725,6 +1769,12 @@ export async function startDevServer(
         },
       },
       refuseReload,
+      setTarget(state) {
+        target = state
+        if (!closed) {
+          send(targetMessage())
+        }
+      },
       port,
       async close() {
         if (closed) {

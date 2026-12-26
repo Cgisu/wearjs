@@ -51,6 +51,9 @@ export interface RetryPolicy {
   gaveUp: string
 }
 
+/** The three stages of a run: the build, the copy to the device, the start. */
+export type RunStage = 'build' | 'install' | 'start'
+
 export interface CommandSpec {
   command: string
   args: string[]
@@ -73,8 +76,8 @@ export interface CommandSpec {
   stream?: boolean
   /** The step that starts the app, so a relaunch can run it alone. */
   launch?: boolean
-  /** Which of the three stages of a run this step is. */
-  stage?: 'build' | 'install' | 'start'
+  /** Which stage of a run begins with this step. */
+  stage?: RunStage
   /** A line shown to the user before the command runs. */
   announce?: string
   /** Run the command again after a failure that passes by itself or with the user's help. */

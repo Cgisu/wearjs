@@ -16,6 +16,7 @@ import {
   PlatformDefinition,
   TargetOptions,
 } from '../platforms'
+import type { RunStage } from '../platforms/types'
 import { platformContext, platformDirFor } from './add'
 
 export interface VendorCommandDeps {
@@ -29,6 +30,8 @@ export interface VendorCommandDeps {
   spawnStream?: StreamSpawner
   /** Shows the lines of a run, such as what a step announces; defaults to the console. */
   log?: (line: string) => void
+  /** Called when a stage of a run begins, and before each retry of it, counted from 1. */
+  onStage?: (stage: RunStage, retry: number) => void
   /** Waits between tries of a step; replaceable in tests. */
   sleep?: (ms: number) => Promise<void>
   /** The operating system the CLI runs on; defaults to `process.platform`. Injected by tests. */
@@ -121,6 +124,9 @@ async function runStep(spec: CommandSpec, cwd: string, deps: VendorCommandDeps):
       throw new AppNotInstalledError(failure, retry.gaveUp)
     }
     log(retry.line(retries + 1))
+    if (spec.stage) {
+      deps.onStage?.(spec.stage, retries + 1)
+    }
     await (deps.sleep ?? sleep)(retry.pauseMs)
   }
 }
@@ -159,6 +165,9 @@ async function runSpecs(
     }
     if (spec.write) {
       writeFileEnsuring(path.join(platformDir, spec.write.path), spec.write.content)
+    }
+    if (spec.stage) {
+      deps.onStage?.(spec.stage, 0)
     }
     if (spec.announce) {
       ;(deps.log ?? ((line: string) => console.log(line)))(spec.announce)
