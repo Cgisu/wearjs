@@ -118,6 +118,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A connection to a real watch that drops while the app is copied to it no
+  longer ends `wear run` or `wear dev` at once: the copy is tried two more
+  times, without a new build. If those fail too, `wear dev` keeps its server
+  running and `r` then Enter installs the app; `wear run` fails as before.
 - `wear run` and `wear dev` say that the app is being copied to a real watch
   before the install, which printed nothing for about half a minute.
 - `--device` of `wear run` and `wear dev` also takes the identifier of a watch,

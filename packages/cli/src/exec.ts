@@ -3,6 +3,8 @@ import { StringDecoder } from 'string_decoder'
 
 export interface RunResult {
   code: number
+  /** With `captureOutput`, the end of what the command wrote to both output streams. */
+  output?: string
 }
 
 /**
@@ -12,9 +14,16 @@ export interface RunResult {
 export type CommandRunner = (
   command: string,
   args: string[],
-  /** `input` is written to the command's standard input, which is then closed. */
-  options?: { cwd?: string; env?: Record<string, string>; input?: string },
+  /**
+   * `input` is written to the command's standard input, which is then closed.
+   * With `captureOutput` the output is still shown as it arrives, and is also
+   * returned, for a caller that decides what a failure was.
+   */
+  options?: { cwd?: string; env?: Record<string, string>; input?: string; captureOutput?: boolean },
 ) => Promise<RunResult>
+
+/** How much of a captured command's output is kept, in characters: errors come last. */
+const CAPTURED_OUTPUT = 64 * 1024
 
 /**
  * What an argument may hold when it goes through `cmd.exe`: letters, digits
@@ -63,14 +72,32 @@ const runner =
   (command, args, options = {}) =>
     new Promise((resolve, reject) => {
       const plan = spawnPlan(command, args)
+      const capture = options.captureOutput === true
       const child = spawn(plan.command, plan.args, {
-        stdio: [options.input === undefined ? 'inherit' : 'pipe', output, 'inherit'],
+        stdio: [
+          options.input === undefined ? 'inherit' : 'pipe',
+          capture ? 'pipe' : output,
+          capture ? 'pipe' : 'inherit',
+        ],
         cwd: options.cwd,
         env: options.env ? { ...process.env, ...options.env } : process.env,
         windowsVerbatimArguments: plan.windowsVerbatimArguments,
       })
+      let captured = ''
+      const show = (from: typeof child.stdout, to: NodeJS.WriteStream): void => {
+        from?.on('data', (chunk: Buffer) => {
+          to.write(chunk)
+          captured = (captured + String(chunk)).slice(-CAPTURED_OUTPUT)
+        })
+      }
+      if (capture) {
+        show(child.stdout, output === 2 ? process.stderr : process.stdout)
+        show(child.stderr, process.stderr)
+      }
       child.on('error', reject)
-      child.on('close', code => resolve({ code: code ?? 1 }))
+      child.on('close', code =>
+        resolve({ code: code ?? 1, ...(capture ? { output: captured } : {}) }),
+      )
       if (options.input !== undefined && child.stdin) {
         // A command that ends before it reads its input reports through its exit code.
         child.stdin.on('error', () => undefined)

@@ -30,7 +30,7 @@ import type { DeviceBuild, DevServer, DevServerOptions } from './dev'
 import { EMULATOR_HOST, isChannelItem, reloadInstruction } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
-import { missingToolError, requireHost, runPlatform } from './vendor'
+import { AppNotInstalledError, missingToolError, requireHost, runPlatform } from './vendor'
 import type { VendorCommandDeps } from './vendor'
 
 /*
@@ -389,8 +389,6 @@ export interface DevTargetDeps extends VendorCommandDeps {
   log?: (line: string) => void
   /** Where command files are staged before they are copied to the watch. */
   tmpDir?: string
-  /** Waits between attempts to find the app's process (Wear OS); replaceable in tests. */
-  sleep?: (ms: number) => Promise<void>
 }
 
 export interface DevTargetSession {
@@ -518,21 +516,46 @@ export async function startDevTarget(
     }
 
     const runDeps: DevTargetDeps = { ...deps, log: out }
-    const first = await runPlatform(projectDir, 'watchos', runDeps, targetOptions)
-    if (proxy && first.streams[0]) {
-      proxy.attach(first.streams[0])
+    let installed = false
+    // A connection to the watch that stays lost leaves the server running: the
+    // built app is installed again on request.
+    const run = async (part: { fromInstall?: boolean } = {}): Promise<void> => {
+      try {
+        const { streams } = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, part)
+        installed = true
+        if (proxy && streams[0]) {
+          proxy.attach(streams[0])
+        }
+        out(
+          watch
+            ? `watchos app started on "${watch.name}"; it appears as a device session once it reports ready`
+            : 'watchos app started on the simulator; it appears as a device session in the dev page',
+        )
+        out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
+      } catch (error) {
+        if (!(error instanceof AppNotInstalledError)) {
+          throw error
+        }
+        out(
+          `${error.reason} The dev server keeps running. Unlock the watch, keep its screen on, ` +
+            'then type r then Enter to install it again, or Ctrl+C to stop.',
+        )
+      }
     }
-    out(
-      watch
-        ? `watchos app started on "${watch.name}"; it appears as a device session once it reports ready`
-        : 'watchos app started on the simulator; it appears as a device session in the dev page',
-    )
-    out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
+    await run()
+    let installing: Promise<void> | undefined
 
     return {
       server,
       clientId,
       async relaunch() {
+        if (!installed) {
+          // One install at a time, however often it is asked for.
+          installing ??= run({ fromInstall: true }).finally(() => {
+            installing = undefined
+          })
+          return installing
+        }
         out('relaunching the app')
         proxy?.detach()
         const next = await runPlatform(projectDir, 'watchos', runDeps, targetOptions, {

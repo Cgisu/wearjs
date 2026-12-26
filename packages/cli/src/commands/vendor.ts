@@ -27,8 +27,10 @@ export interface VendorCommandDeps {
   freeDiskGb?: (dir: string) => number
   /** Starts the commands a plan marks `stream` (a console that outlives the run). */
   spawnStream?: StreamSpawner
-  /** Shows the lines a plan announces before a step; defaults to the console. */
+  /** Shows the lines of a run, such as what a step announces; defaults to the console. */
   log?: (line: string) => void
+  /** Waits between tries of a step; replaceable in tests. */
+  sleep?: (ms: number) => Promise<void>
   /** The operating system the CLI runs on; defaults to `process.platform`. Injected by tests. */
   hostPlatform?: NodeJS.Platform
 }
@@ -83,6 +85,46 @@ export interface ExecutedCommand {
   args: string[]
 }
 
+/** A step was tried as often as its plan allows: the app was built and is not installed. */
+export class AppNotInstalledError extends Error {
+  constructor(
+    failure: string,
+    /** What did not happen and why, without what to do about it. */
+    readonly reason: string,
+  ) {
+    super(`${failure}\n${reason} Unlock the watch, keep its screen on, and run the command again.`)
+    this.name = 'AppNotInstalledError'
+  }
+}
+
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+
+/** Run one command of a plan to its end, again where the plan allows it. */
+async function runStep(spec: CommandSpec, cwd: string, deps: VendorCommandDeps): Promise<void> {
+  const log = deps.log ?? ((line: string) => console.log(line))
+  const { retry } = spec
+  for (let retries = 0; ; retries++) {
+    const result = await deps.runner(spec.command, spec.args, {
+      cwd,
+      ...(spec.env ? { env: spec.env } : {}),
+      ...(spec.input === undefined ? {} : { input: spec.input }),
+      ...(retry ? { captureOutput: true } : {}),
+    })
+    if (result.code === 0) {
+      return
+    }
+    const failure = `"${spec.command} ${spec.args.join(' ')}" failed with exit code ${result.code}`
+    if (!retry?.applies(result.output ?? '')) {
+      throw new Error(failure)
+    }
+    if (retries === retry.times) {
+      throw new AppNotInstalledError(failure, retry.gaveUp)
+    }
+    log(retry.line(retries + 1))
+    await (deps.sleep ?? sleep)(retry.pauseMs)
+  }
+}
+
 async function runSpecs(
   projectDir: string,
   definition: PlatformDefinition,
@@ -131,17 +173,8 @@ async function runSpecs(
       executed.push({ command: spec.command, args: spec.args })
       continue
     }
-    const result = await deps.runner(spec.command, spec.args, {
-      cwd,
-      ...(spec.env ? { env: spec.env } : {}),
-      ...(spec.input === undefined ? {} : { input: spec.input }),
-    })
+    await runStep(spec, cwd, deps)
     executed.push({ command: spec.command, args: spec.args })
-    if (result.code !== 0) {
-      throw new Error(
-        `"${spec.command} ${spec.args.join(' ')}" failed with exit code ${result.code}`,
-      )
-    }
   }
   return { executed, streams }
 }
@@ -180,8 +213,12 @@ export async function runPlatform(
   name: string,
   deps: VendorCommandDeps,
   options: TargetOptions = {},
-  /** With `launchOnly`, only the step that starts the app runs (a relaunch). */
-  { launchOnly = false }: { launchOnly?: boolean } = {},
+  /**
+   * With `launchOnly`, only the step that starts the app runs (a relaunch).
+   * With `fromInstall`, the plan runs from its install step on, for an app that
+   * was built and did not reach the watch.
+   */
+  { launchOnly = false, fromInstall = false }: { launchOnly?: boolean; fromInstall?: boolean } = {},
 ): Promise<{ executed: ExecutedCommand[]; notes: string[]; streams: StreamHandle[] }> {
   const definition = getPlatformDefinition(name)
   requireHost(definition, deps)
@@ -193,7 +230,11 @@ export async function runPlatform(
       ? deps.capture(command, args, captureOptions)
       : Promise.reject(missingToolError(definition, command))
   const planned = await definition.runCommands(ctx, { capture }, options)
-  const specs = launchOnly ? planned.filter(spec => spec.launch) : planned
+  const specs = launchOnly
+    ? planned.filter(spec => spec.launch)
+    : fromInstall
+      ? planned.slice(planned.findIndex(spec => spec.stage === 'install'))
+      : planned
   const { executed, streams } = await runSpecs(projectDir, definition, specs, deps, {
     needsDisk: !launchOnly,
   })

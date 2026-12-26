@@ -39,6 +39,18 @@ export interface GeneratedFile {
   toolRewrites?: boolean
 }
 
+export interface RetryPolicy {
+  /** How many more times the command may run after its first failure. */
+  times: number
+  pauseMs: number
+  /** Whether a failure with this output is one to try again; any other ends the run. */
+  applies: (output: string) => boolean
+  /** The line shown before retry number `retry`. */
+  line: (retry: number) => string
+  /** What to say when the last try failed too: what did not happen, and why. */
+  gaveUp: string
+}
+
 export interface CommandSpec {
   command: string
   args: string[]
@@ -65,6 +77,8 @@ export interface CommandSpec {
   stage?: 'build' | 'install' | 'start'
   /** A line shown to the user before the command runs. */
   announce?: string
+  /** Run the command again after a failure that passes by itself or with the user's help. */
+  retry?: RetryPolicy
   /** A line shown to the user after the run, for something the plan left out. */
   note?: string
 }

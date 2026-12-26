@@ -143,6 +143,21 @@ export function pickPhysicalPhone(devices: CoreDevice[]): CoreDevice | undefined
   )
 }
 
+// What devicectl prints when the link to a device fails. The cause that the
+// output names decides, never a CoreDevice error number alone.
+const LOST_CONNECTION = [
+  /kAMDRemoteConnectError/,
+  /ControlChannelConnectionError/,
+  /\bNWError\b/,
+  /connection reset by peer/i,
+  /\bconnection (?:was )?(?:interrupted|invalidated|lost)\b/i,
+  /connection to this device could not be established/i,
+]
+
+/** Whether a failed devicectl command says that the connection to the device was lost. */
+export const isLostConnection = (output: string): boolean =>
+  LOST_CONNECTION.some(pattern => pattern.test(output))
+
 /** Readiness wording for `wear devices`. */
 export const describeWatch = (device: CoreDevice): string => {
   if (!device.physical) return device.booted ? 'booted' : 'shut down'

@@ -260,6 +260,14 @@ Follow [Running on an Apple Watch](getting-started.md#running-on-an-apple-watch)
 "xcrun devicectl list devices" failed — is Xcode 15 or later installed?
 ```
 
+### The app was not installed on the watch
+
+```text message
+The app was not installed on the watch: the connection to it was lost.
+```
+
+The connection to the Apple Watch dropped while the app was being copied, and two more tries failed too. Unlock the watch and keep its screen on. After `wear run`, run the command again; `wear dev` keeps running, and `r` then Enter installs the app that is already built.
+
 ### No physical Wear OS watch
 
 ```text message

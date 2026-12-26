@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import type {
   CommandSpec,
+  RetryPolicy,
   DeviceListing,
   GeneratedFile,
   PlatformContext,
@@ -16,6 +17,7 @@ import {
   parseDevicectlDevices,
   pickPhysicalPhone,
   pickPhysicalWatch,
+  isLostConnection,
 } from './watchos-device'
 import {
   bridgingHeader,
@@ -139,6 +141,18 @@ export const requireTeamId = (
 /** Shown before the app is copied to a real watch, which prints nothing for a while. */
 const COPY_TO_WATCH_LINE =
   'Copying the app to the watch. This can take about half a minute; keep the watch unlocked with its screen on.'
+
+/** The copy to a watch is tried again when the connection drops; the build stays valid. */
+const INSTALL_RETRIES = 2
+const installRetry: RetryPolicy = {
+  times: INSTALL_RETRIES,
+  pauseMs: 5000,
+  applies: isLostConnection,
+  line: retry =>
+    'The connection to the watch was lost while the app was being copied. ' +
+    `Unlock the watch and keep its screen on; trying again (retry ${retry} of ${INSTALL_RETRIES}).`,
+  gaveUp: 'The app was not installed on the watch: the connection to it was lost.',
+}
 
 /**
  * xcodebuild for a real watch: automatic signing with the configured team
@@ -927,6 +941,7 @@ export const watchosPlatform: PlatformDefinition = {
         ],
         stage: 'install',
         announce: COPY_TO_WATCH_LINE,
+        retry: installRetry,
       }
       const start: CommandSpec = {
         stage: 'start',

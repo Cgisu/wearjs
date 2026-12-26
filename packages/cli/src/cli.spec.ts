@@ -8,6 +8,7 @@ import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
 import {
+  AppNotInstalledError,
   buildPlatform,
   doctor,
   listDevices,
@@ -18,7 +19,12 @@ import {
 import { getPlatformDefinition } from './platforms'
 import { readNativeFile } from './platforms/native-files'
 import { parallelJobsArgs } from './platforms/watchos'
-import { describeWatch, parseDevicectlDevices, pickPhysicalWatch } from './platforms/watchos-device'
+import {
+  isLostConnection,
+  describeWatch,
+  parseDevicectlDevices,
+  pickPhysicalWatch,
+} from './platforms/watchos-device'
 import { GRADLE_WRAPPER_ARGS, parseAdbDevices } from './platforms/wearos'
 import { buildProgram } from './index'
 import { log } from './log'
@@ -1064,6 +1070,128 @@ describe('deploying to a real watch', () => {
       'install',
       'xcrun',
     ])
+  })
+
+  describe('when the connection drops during the install', () => {
+    const LOST =
+      'ERROR: The operation couldn’t be completed. (com.apple.dt.CoreDeviceError error 3002 (0xBBA))\n' +
+      '       kAMDRemoteConnectError\n'
+
+    // The first `failures` installs fail with `output`.
+    const run = async (failures: number, output = LOST) => {
+      const dir = projectWithTeam('ABCDE12345')
+      addPlatform(dir, 'watchos')
+      const { deps } = recorder({ xcrun: devicectlJson() })
+      const steps: string[] = []
+      const lines: string[] = []
+      const pauses: number[] = []
+      let left = failures
+      const outcome = await runPlatform(
+        dir,
+        'watchos',
+        {
+          ...deps,
+          runner: async (command, args, options) => {
+            const step = args.includes('install')
+              ? 'install'
+              : args.includes('launch')
+                ? 'launch'
+                : command
+            steps.push(step)
+            expect(options?.captureOutput === true).toBe(step === 'install')
+            return step === 'install' && left-- > 0 ? { code: 1, output } : { code: 0 }
+          },
+          log: line => lines.push(line),
+          sleep: async ms => {
+            pauses.push(ms)
+          },
+        },
+        { device: true },
+      ).then(
+        () => undefined,
+        (error: unknown) => error as Error,
+      )
+      return { steps, lines: lines.slice(1), pauses, outcome }
+    }
+
+    const retryLine = (retry: number): string =>
+      'The connection to the watch was lost while the app was being copied. ' +
+      `Unlock the watch and keep its screen on; trying again (retry ${retry} of 2).`
+
+    it('installs again without building again, then starts the app', async () => {
+      const { steps, lines, pauses, outcome } = await run(2)
+      expect(outcome).toBeUndefined()
+      expect(steps).toEqual(['xcodegen', 'xcodebuild', 'install', 'install', 'install', 'launch'])
+      expect(lines).toEqual([retryLine(1), retryLine(2)])
+      expect(pauses).toEqual([5000, 5000])
+    })
+
+    it('fails after the last retry and says that the app was not installed', async () => {
+      const { steps, lines, outcome } = await run(3)
+      expect(steps.filter(step => step === 'install')).toHaveLength(3)
+      expect(steps).not.toContain('launch')
+      expect(lines).toHaveLength(2)
+      expect(outcome).toBeInstanceOf(AppNotInstalledError)
+      expect(outcome?.message).toMatch(/devicectl device install app .* failed with exit code 1\n/)
+      expect(outcome?.message).toContain(
+        'The app was not installed on the watch: the connection to it was lost. ' +
+          'Unlock the watch, keep its screen on, and run the command again.',
+      )
+    })
+
+    it('ends at once on any other failure', async () => {
+      const { steps, lines, outcome } = await run(
+        1,
+        'ERROR: Failed to install the app on the device. (com.apple.dt.CoreDeviceError error 3002 (0xBBA))\n' +
+          '       A valid provisioning profile for this executable was not found.\n',
+      )
+      expect(steps).toEqual(['xcodegen', 'xcodebuild', 'install'])
+      expect(lines).toEqual([])
+      expect(outcome).not.toBeInstanceOf(AppNotInstalledError)
+      expect(outcome?.message).toMatch(/failed with exit code 1$/)
+    })
+
+    it.each([
+      'NSLocalizedDescription = kAMDRemoteConnectError',
+      'RemotePairing.ControlChannelConnectionError error 1',
+      'NWError error 54 - Connection reset by peer',
+      'The connection was interrupted.',
+      'The connection was invalidated',
+      'A connection to this device could not be established.',
+    ])('reads "%s" as a lost connection', output => {
+      expect(isLostConnection(output)).toBe(true)
+    })
+
+    it.each([
+      '',
+      'com.apple.dt.CoreDeviceError error 3002',
+      'A valid provisioning profile for this executable was not found.',
+      'Unable to install: there is not enough storage.',
+    ])('does not read "%s" as one', output => {
+      expect(isLostConnection(output)).toBe(false)
+    })
+
+    it('shows a captured command’s output as it arrives and returns it', async () => {
+      const shown: string[] = []
+      const write = (chunk: unknown): boolean => shown.push(String(chunk)) > 0
+      const out = vi.spyOn(process.stdout, 'write').mockImplementation(write)
+      const err = vi.spyOn(process.stderr, 'write').mockImplementation(write)
+      try {
+        const result = await runCommand(
+          process.execPath,
+          ['-e', 'process.stdout.write("copying"); process.stderr.write("lost"); process.exit(3)'],
+          { captureOutput: true },
+        )
+        expect(result.code).toBe(3)
+        for (const text of ['copying', 'lost']) {
+          expect(result.output).toContain(text)
+          expect(shown.join('')).toContain(text)
+        }
+      } finally {
+        out.mockRestore()
+        err.mockRestore()
+      }
+    })
   })
 
   it('refuses to guess a signing team', async () => {

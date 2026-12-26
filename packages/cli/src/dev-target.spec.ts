@@ -442,10 +442,16 @@ describe('wear dev --target watchos', () => {
   let session: DevTargetSession | undefined
   let failStep: string | undefined
   let copyExit: number
+  /** How many of the next installs lose the connection to the watch. */
+  let lostInstalls: number
 
   const makeDeps = (): DevTargetDeps => ({
     runner: async (command, args, options) => {
       runs.push({ command, args, cwd: options?.cwd, env: options?.env })
+      if (args.includes('install') && lostInstalls > 0) {
+        lostInstalls--
+        return { code: 1, output: 'kAMDRemoteConnectError' }
+      }
       return { code: failStep !== undefined && args.includes(failStep) ? 65 : 0 }
     },
     checker: () => true,
@@ -489,6 +495,7 @@ describe('wear dev --target watchos', () => {
     sync: () => [{ platform: 'watchos', bundleBytes: 2048, refreshed: [] }],
     newClientId: () => 'client-1',
     log: line => lines.push(line),
+    sleep: async () => undefined,
     tmpDir: tmp,
   })
 
@@ -514,6 +521,7 @@ describe('wear dev --target watchos', () => {
     session = undefined
     failStep = undefined
     copyExit = 0
+    lostInstalls = 0
   })
 
   afterEach(async () => {
@@ -620,6 +628,42 @@ describe('wear dev --target watchos', () => {
   })
 
   describe('on a watch', () => {
+    it(
+      'keeps the server when the app cannot be copied, and installs it on relaunch',
+      async () => {
+        withTeam()
+        lostInstalls = 6
+        const started = await start(true)
+        const installs = (): number => runs.filter(call => call.args.includes('install')).length
+        const builds = (): number => runs.filter(call => call.command === 'xcodebuild').length
+        const notInstalled =
+          'The app was not installed on the watch: the connection to it was lost. ' +
+          'The dev server keeps running. Unlock the watch, keep its screen on, ' +
+          'then type r then Enter to install it again, or Ctrl+C to stop.'
+        expect(installs()).toBe(3)
+        expect(consoles).toHaveLength(0)
+        expect(lines.at(-1)).toBe(notInstalled)
+        expect((await get(started.server.port, '/')).status).toBe(200)
+
+        // Lost again: nothing is thrown, and it can be asked once more.
+        await started.relaunch()
+        expect(installs()).toBe(6)
+        expect(lines.at(-1)).toBe(notInstalled)
+
+        // Asked twice at once: one install, no build, and the app starts.
+        await Promise.all([started.relaunch(), started.relaunch()])
+        expect(installs()).toBe(7)
+        expect(builds()).toBe(1)
+        expect(consoles).toHaveLength(1)
+
+        // From now on a relaunch only starts the app.
+        await started.relaunch()
+        expect(installs()).toBe(7)
+        expect(consoles).toHaveLength(2)
+      },
+      WAIT,
+    )
+
     it(
       'builds for the device and streams the console with the channel variables',
       async () => {
