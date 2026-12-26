@@ -331,7 +331,7 @@ With `--target` or `--devices`, saving a source file updates the running app wit
 - An app that connects after an edit is brought up to date at once. The native build bundles the source as it was when `wear dev` started, and a relaunch with `r` starts from that bundle. Over HTTP the hello carries the build the running script was loaded from (absent for the built-in bundle), and the server queues a reload when a newer build exists. On a physical Apple Watch the CLI pushes the newest build at the first ready line of each app process. Nothing is sent while only the first build exists, and the hello after a reload names the loaded build, so a reload is never repeated.
 - A debug build refuses a bundle over 8 MB and loads one only from the dev server's bundle route or from `Documents/wear-dev/bundle` (physical Apple Watch). None of this exists in release builds: on watchOS it sits inside `#if DEBUG`, and on Wear OS in the debug source set, while the release stand-in holds no bundle loading.
 
-Status: the Wear OS path has run on an emulator and not on a watch, and the watchOS path on a simulator. `pnpm test:emulator:wearos` and `pnpm test:simulator:watchos` check the channel, a reload, a reload that keeps the app's place and a mapped error. [ROADMAP.md](../../ROADMAP.md) lists what remains: the Wear OS path on a watch.
+Status: this loop has run on an Apple Watch, on a Wear OS watch, on a watchOS simulator and on a Wear OS emulator. `pnpm test:emulator:wearos` and `pnpm test:simulator:watchos` check the channel, a reload, a reload that keeps the app's place and a mapped error.
 
 `wear run <platform> --dev` builds and launches a development build without a session.
 
