@@ -947,6 +947,22 @@ describe('real Apple Watch targets', () => {
     expect(describeWatch({ ...watch, developerModeKnown: true })).toBe('developer mode off')
   })
 
+  it('takes a watch by its whole identifier, which wins over a name', async () => {
+    const watches = parseDevicectlDevices(devicectlJson())
+    const [listed] = (
+      await listDevices({ capture: async () => ({ code: 0, stdout: devicectlJson() }) })
+    ).filter(d => d.platform === 'watchos' && d.kind === 'physical')
+    // What `wear devices` prints, as it is and in the other case.
+    for (const wanted of [listed.id, listed.id.toLowerCase(), 'udid-watch']) {
+      expect(pickPhysicalWatch(watches, wanted).id).toBe('CORE-WATCH')
+    }
+    expect(() => pickPhysicalWatch(watches, 'CORE-WAT')).toThrow(/No paired Apple Watch matches/)
+    const real = watches.find(d => d.id === 'CORE-WATCH')!
+    const namesake = { ...real, id: 'OTHER', udid: '', name: 'Spare of core-watch' }
+    expect(pickPhysicalWatch([namesake, real], 'CORE-WATCH').id).toBe('CORE-WATCH')
+    expect(pickPhysicalWatch([namesake, real], 'spare').id).toBe('OTHER')
+  })
+
   it('limits parallel compile jobs only on small Macs', () => {
     expect(parallelJobsArgs(8 * 1024 ** 3)).toEqual(['-jobs', '2'])
     expect(parallelJobsArgs(16 * 1024 ** 3)).toEqual([])

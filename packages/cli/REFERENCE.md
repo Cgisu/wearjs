@@ -59,7 +59,7 @@ Serve the app in a browser preview that rebuilds and reloads on change.
 | `--devices`           |         | print the address and token a device-side client uses to connect                                                                           |
 | `--editor <command>`  |         | editor a click on a stack frame opens (default: WEAR_EDITOR, VISUAL, EDITOR, then code)                                                    |
 | `--target <platform>` |         | also build and launch a development build (watchos \| wearos) that appears as a device session                                             |
-| `--device [name]`     |         | with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial)                                      |
+| `--device [name]`     |         | with --target: a real watch instead of a simulator or emulator (optionally matched by name, identifier or serial)                          |
 | `--record`            |         | with --target or --devices: record each script start of a device session to .wear/recordings/                                              |
 | `--include-app-data`  |         | with --record: also write the session's events, with the app's state and screens, and let a reload offer the app's saved snapshot          |
 | `--redact <name>`     | ``      | with --record: withhold the answers and events of a plugin, or the response bodies of a host, from the recording; repeat it for more names |
@@ -87,10 +87,10 @@ Sync, build, and launch on a simulator/emulator, or a real watch with --device.
 | ------------ | ----------------- |
 | `<platform>` | watchos \| wearos |
 
-| Option            | Default | Description                                             |
-| ----------------- | ------- | ------------------------------------------------------- |
-| `--device [name]` |         | run on a paired real watch (optionally matched by name) |
-| `--dev`           |         | build with developer-tools hooks enabled                |
+| Option            | Default | Description                                                           |
+| ----------------- | ------- | --------------------------------------------------------------------- |
+| `--device [name]` |         | run on a paired real watch (optionally matched by name or identifier) |
+| `--dev`           |         | build with developer-tools hooks enabled                              |
 
 ### `wear devices`
 

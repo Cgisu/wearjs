@@ -74,7 +74,7 @@ export interface RunQueryDeps {
 /**
  * Target selection for `wear build` / `wear run`. Without `device` the
  * target is a simulator or emulator; with it, a real watch — `true` for the
- * first suitable one, or a string matched against the device name.
+ * first suitable one, or a string matched against the device name or identifier.
  */
 export interface LaunchOptions {
   /** watchOS: variables the app reads from its process environment (development channel); `{}` elsewhere. */

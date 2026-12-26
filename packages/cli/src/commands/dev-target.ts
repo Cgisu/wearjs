@@ -375,7 +375,7 @@ class ConsoleProxy {
 export interface DevTargetOptions {
   /** `watchos` or `wearos`. */
   target: string
-  /** A real watch: `true` for the first suitable one, or a name to match (Wear OS: also an adb serial). */
+  /** A real watch: `true` for the first suitable one, or a name or identifier (Wear OS: an adb serial). */
   device?: boolean | string
   server?: DevServerOptions
 }

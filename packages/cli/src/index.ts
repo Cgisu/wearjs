@@ -273,7 +273,7 @@ export function buildProgram(cwd = process.cwd()): Command {
     )
     .option(
       '--device [name]',
-      'with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial)',
+      'with --target: a real watch instead of a simulator or emulator (optionally matched by name, identifier or serial)',
     )
     .option(
       '--record',
@@ -408,7 +408,10 @@ export function buildProgram(cwd = process.cwd()): Command {
     .command('run')
     .description('Sync, build, and launch on a simulator/emulator, or a real watch with --device')
     .argument('<platform>', platformList)
-    .option('--device [name]', 'run on a paired real watch (optionally matched by name)')
+    .option(
+      '--device [name]',
+      'run on a paired real watch (optionally matched by name or identifier)',
+    )
     .option('--dev', 'build with developer-tools hooks enabled')
     .action(async (platform: string, options: { device?: boolean | string; dev?: boolean }) => {
       // Like Capacitor's `cap run`: sync first so the deployed app always

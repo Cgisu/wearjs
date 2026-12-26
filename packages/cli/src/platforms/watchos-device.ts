@@ -80,9 +80,14 @@ const PAIRING_HELP =
 // space in "Apple Watch"), so compare on normalized lowercase text.
 const normalize = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase()
 
+// An identifier is compared whole, in either case; a device without one never matches.
+const hasIdentifier = (device: CoreDevice, wanted: string): boolean =>
+  [device.id, device.udid].some(id => id !== '' && id.toLowerCase() === wanted.toLowerCase())
+
 /**
- * Choose the real watch to deploy to. `wanted` (from `--device <name>`)
- * matches part of the device name; without it the first paired watch with
+ * Choose the real watch to deploy to. `wanted` (from `--device <name or
+ * identifier>`) is the whole CoreDevice identifier or hardware UDID of a
+ * watch, and otherwise matches part of the device name; without it the first paired watch with
  * Developer Mode on is used, preferring one that is connected right now. A
  * watch whose Developer Mode state is unknown (asleep or out of reach) is
  * still tried: the build waits for it to connect.
@@ -92,9 +97,14 @@ export function pickPhysicalWatch(devices: CoreDevice[], wanted?: string): CoreD
   if (watches.length === 0) {
     throw new Error(`No Apple Watch is paired with this Mac for development. ${PAIRING_HELP}`)
   }
-  const named = wanted
-    ? watches.filter(d => normalize(d.name).includes(normalize(wanted)))
-    : watches
+  let named = watches
+  if (wanted) {
+    const identified = watches.filter(d => hasIdentifier(d, wanted))
+    named =
+      identified.length > 0
+        ? identified
+        : watches.filter(d => normalize(d.name).includes(normalize(wanted)))
+  }
   if (named.length === 0) {
     throw new Error(
       `No paired Apple Watch matches "${wanted}". Paired: ${watches.map(d => `"${d.name}"`).join(', ')}.`,

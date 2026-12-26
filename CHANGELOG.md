@@ -118,6 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--device` of `wear run` and `wear dev` also takes the identifier of a watch,
+  as `wear devices` prints it, or its hardware UDID. It matched names only.
 - App Store Connect accepts a watch app with `capabilities.health` and haptics
   or speech: the project declares the mode `audio` under `UIBackgroundModes`.
   It was under `WKBackgroundModes`, and an upload was refused with "The value

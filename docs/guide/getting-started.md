@@ -178,7 +178,7 @@ npx wear devices
 npx wear run watchos --device
 ```
 
-`--device` builds the app signed with that team, registers the watch with the team when needed, installs it with `devicectl`, and launches it. `--device <name>` picks a watch by part of its name. `wear sync` writes the team into the generated Xcode project, so building from Xcode signs with it too. Each missing prerequisite fails with the step to take; [Troubleshooting](troubleshooting.md) lists the messages.
+`--device` builds the app signed with that team, registers the watch with the team when needed, installs it with `devicectl`, and launches it. `--device <name>` picks a watch by part of its name, and `--device <identifier>` the watch with exactly that identifier: the one `wear devices` prints in parentheses, or the hardware UDID. `wear sync` writes the team into the generated Xcode project, so building from Xcode signs with it too. Each missing prerequisite fails with the step to take; [Troubleshooting](troubleshooting.md) lists the messages.
 
 `wear run wearos --device` does the same on a physical Wear OS watch that `adb` lists, after the watch is paired with `adb pair` over wireless debugging ([Android: debugging a Wear OS app](https://developer.android.com/training/wearables/get-started/debugging)). It never picks an emulator.
 
