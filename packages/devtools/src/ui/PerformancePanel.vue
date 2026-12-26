@@ -64,7 +64,7 @@ function clear(): void {
           <figcaption>
             Payload per render
             <span class="wd-muted">
-              (peak {{ formatBytes(Math.round(bytesChart.max)) }}, dashed line
+              (peak {{ formatBytes(Math.round(bytesChart.peak)) }}, dashed line
               {{ formatBytes(thresholds.payloadBytes) }})
             </span>
           </figcaption>
@@ -77,7 +77,7 @@ function clear(): void {
           <figcaption>
             Render time
             <span class="wd-muted">
-              (peak {{ ms(timeChart.max) }}, dashed line {{ thresholds.renderMs }} ms)
+              (peak {{ ms(timeChart.peak) }}, dashed line {{ thresholds.renderMs }} ms)
             </span>
           </figcaption>
           <BarChart

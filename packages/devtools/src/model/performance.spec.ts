@@ -173,11 +173,13 @@ describe('barChart', () => {
   it('includes the limit in the scale and marks bars above it', () => {
     const below = barChart([5, 10], { height: 100, limit: 20 })
     expect(below.max).toBe(20)
+    expect(below.peak).toBe(10)
     expect(below.limitY).toBe(0)
     expect(below.bars.map(bar => bar.height)).toEqual([25, 50])
     expect(below.bars.some(bar => bar.over)).toBe(false)
     const above = barChart([5, 40], { height: 100, limit: 20 })
     expect(above.max).toBe(40)
+    expect(above.peak).toBe(40)
     expect(above.limitY).toBe(50)
     expect(above.bars.map(bar => bar.over)).toEqual([false, true])
   })

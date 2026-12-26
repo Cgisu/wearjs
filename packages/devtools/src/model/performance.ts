@@ -114,7 +114,9 @@ export interface ChartGeometry {
   readonly width: number
   readonly height: number
   readonly bars: readonly ChartBar[]
-  /** The value that reaches the top of the chart. */
+  /** The highest value of the series; 0 for an empty one. */
+  readonly peak: number
+  /** The top of the scale: the larger of `peak` and the limit. */
   readonly max: number
   /** Vertical position of the limit line, or null without a limit. */
   readonly limitY: number | null
@@ -143,7 +145,8 @@ export interface ChartOptions {
 export function barChart(values: readonly number[], options: ChartOptions = {}): ChartGeometry {
   const { width = 300, height = 60, gap = 2, maxBarWidth = 14, minBarHeight = 1, limit } = options
   const finite = values.map(value => (isFinite(value) && value > 0 ? value : 0))
-  const max = Math.max(0, ...finite, limit !== undefined && isFinite(limit) ? limit : 0)
+  const peak = Math.max(0, ...finite)
+  const max = Math.max(peak, limit !== undefined && isFinite(limit) ? limit : 0)
   const count = finite.length
   const slot = count === 0 ? 0 : (width + gap) / count
   const barWidth = Math.max(1, Math.min(maxBarWidth, slot - gap))
@@ -165,6 +168,7 @@ export function barChart(values: readonly number[], options: ChartOptions = {}):
     width,
     height,
     bars,
+    peak,
     max,
     limitY: limit === undefined || max === 0 ? null : height - scale(limit),
   }

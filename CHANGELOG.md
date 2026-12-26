@@ -148,6 +148,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The charts of the inspector's Performance panel name the highest value as the
+  peak. They named the top of the scale, which is the limit when every render is
+  below it.
 - A connection to a real watch that drops while the app is copied to it no
   longer ends `wear run` or `wear dev` at once: the copy is tried two more
   times, without a new build. If those fail too, `wear dev` keeps its server
