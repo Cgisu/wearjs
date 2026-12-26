@@ -234,6 +234,8 @@ export interface ConsoleEntry {
   readonly lastAt: number
   /** Consecutive identical occurrences collapsed into this entry. */
   readonly count: number
+  /** Place of the latest occurrence in the session's order; see `BridgeCall.seq`. */
+  readonly seq: number
 }
 
 export interface ConsoleState {
@@ -249,7 +251,19 @@ export interface ActionEntry {
   readonly value?: unknown
   readonly renderId?: number
   readonly outcome: ActionOutcome | string
+  /** When the action was reported: after its handler returned. */
   readonly at: number
+  /** When its handler started, from an app that says so. */
+  readonly startedAt?: number
+  /**
+   * Place in the session's order; see `BridgeCall.seq`. An action the app
+   * reported with the time its handler started stands before what the handler did.
+   */
+  readonly seq: number
+  /** The label of the node the action came from, when its render was still held. */
+  readonly label?: string
+  /** The type of that node (`button`, `toggle`). */
+  readonly nodeType?: string
 }
 
 /** The open request a navigation event reports, as the session keeps it. */
@@ -300,6 +314,12 @@ export interface StateModel {
 
 export interface BridgeCall {
   readonly id: string
+  /**
+   * Place in the session's order. Calls, events, requests, actions and console
+   * entries count on one row of numbers, so entries of different lists can be
+   * put in order when their times are equal.
+   */
+  readonly seq: number
   readonly plugin: string
   readonly method: string
   readonly args?: unknown

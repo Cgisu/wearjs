@@ -11,7 +11,7 @@ import type { ParseResult } from './input'
 import type { AnswersModel, BridgeCall, ReportedFailureTable } from './types'
 
 /*
- * The Bridge panel's answers to plugin calls: what the app reported
+ * The Simulate panel's answers to plugin calls: what the app reported
  * (`failureTables`, `pluginAnswers`), and the commands that set and clear an
  * answer (`setPluginAnswer`, `clearPluginAnswers`). The app checks every
  * answer again and says why when it refuses one; these helpers only keep
@@ -175,6 +175,12 @@ export interface FailureChoice {
   readonly label: string
 }
 
+/** The shell's failures in words, for the form. */
+const SHELL_LABELS: Readonly<Record<string, string>> = {
+  disabled: 'turned off in wear.config.json',
+  notImplemented: 'not built for this watch',
+}
+
 const shellSites = (entry: FailureTableEntry): FailureSiteName[] =>
   entry.sites.filter(site => site === 'watchos' || site === 'wearos')
 
@@ -208,7 +214,7 @@ export function failureChoices(
     choices.push({
       value: PERMISSIONS_DENIED_CHOICE,
       params: [],
-      label: 'Every permission denied (resolves)',
+      label: 'every permission denied',
     })
   }
   const entries: FailureChoice[] = []
@@ -223,7 +229,7 @@ export function failureChoices(
       code: entry.code,
       message: entry.message,
       params: failureParams(entry.message),
-      label: `${entry.id} (${entry.code})`,
+      label: `${entry.code} (${entry.id})`,
     })
   }
   const denied = entries.filter(entry => entry.code === 'PERMISSION_DENIED')
@@ -247,7 +253,7 @@ export function failureChoices(
         )
         .replace(/\{platform\}/g, onWatch(model) ? (platform as string) : '{platform}'),
       params: failureParams(entry.message, filled),
-      label: `Shell: ${entry.id} (${entry.code})`,
+      label: `${entry.code} (${SHELL_LABELS[entry.id] ?? entry.id})`,
     })
   }
   return choices
@@ -274,6 +280,14 @@ export function answerMethods(
     if (call.plugin === plugin && call.method !== '') found.add(call.method)
   }
   return Array.from(found).sort()
+}
+
+/** The method of `plugin` the app called last. */
+export function latestMethod(calls: readonly BridgeCall[], plugin: string): string | undefined {
+  for (let i = calls.length - 1; i >= 0; i--) {
+    if (calls[i].plugin === plugin && calls[i].method !== '') return calls[i].method
+  }
+  return undefined
 }
 
 /** What the form holds when Set is pressed. */
@@ -334,7 +348,8 @@ export function clearAnswerCommand(rule?: PluginAnswerRule): ClearPluginAnswersC
 /** What an answer does to a call, in a few words: its code, or every permission denied. */
 export const answerEffect = (code: string | undefined): string => code ?? 'every permission denied'
 
-/** One line for an answer the app holds: `Health.readHeartRate: NATIVE_ERROR, next call`. */
-export function describeAnswer(rule: PluginAnswerRule): string {
-  return `${rule.plugin}.${rule.method}: ${answerEffect(rule.code)}, ${rule.repeat ? 'every call until cleared' : 'next call'}`
-}
+/** One line for an answer the app holds: `The next call of Health.readHeartRate gets NATIVE_ERROR.` */
+export const describeAnswer = (rule: PluginAnswerRule): string =>
+  rule.repeat
+    ? `Every call of ${rule.plugin}.${rule.method} gets ${answerEffect(rule.code)}, until you remove this.`
+    : `The next call of ${rule.plugin}.${rule.method} gets ${answerEffect(rule.code)}.`

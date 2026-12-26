@@ -12,12 +12,14 @@ import {
   clickPreview,
   clickTab,
   clickTreeRow,
-  waitForHistoryLine,
   panelText,
   previewText,
   previewTitle,
   sendOpenRequest,
+  showActivity,
+  showScreen,
   treeText,
+  waitForHistoryLine,
 } from './lib/inspector.mjs'
 
 const TARGET = 'select[aria-label=Target]'
@@ -56,6 +58,7 @@ await runSuite('device sessions', async suite => {
       async () => (await previewTitle(page)) === 'Workouts',
       'the web preview to show Workouts',
     )
+    await showScreen(page)
     await page.waitFor(
       async () => (await treeText(page)).includes('Outdoor Run'),
       'the inspector tree to show the web preview',
@@ -234,12 +237,12 @@ await runSuite('device sessions', async suite => {
         /Refused home open request from devtools for e2e-open/,
         'the newest history line to read "Refused … open request from devtools for e2e-open"',
       )
-      await clickTab(page, 'Tree')
+      await clickTab(page, 'Screen')
     },
   )
 
   await suite.step(
-    'an error the device reports shows its source file and line in the Console panel and the terminal',
+    'an error the device reports shows its source file and line in the Activity panel and the terminal',
     async () => {
       const sourceLine =
         fs
@@ -252,7 +255,7 @@ await runSuite('device sessions', async suite => {
       const row = rows.findIndex(text => text.includes('e2e-device-marker'))
       if (row < 0) throw new Error('the marker is not in the served device bundle')
       const column = rows[row].indexOf('e2e-device-marker') + 1
-      await clickTab(page, 'Console')
+      await showActivity(page, 'Logs')
 
       await device.reportError({
         name: 'TypeError',
@@ -267,7 +270,7 @@ await runSuite('device sessions', async suite => {
       await page.waitFor(async () => {
         const text = await panelText(page)
         return text.includes('e2e-device-quickjs') && place.test(text)
-      }, `the Console panel to show the error with app/app.js:${sourceLine}:<column>`)
+      }, `the Activity panel to show the error with app/app.js:${sourceLine}:<column>`)
       await dev.waitForOutput(
         `\\[Scripted watch:error\\] TypeError: e2e-device-quickjs \\(app/app\\.js:${sourceLine}:\\d+\\)`,
         'the terminal line for the QuickJS error',
@@ -284,15 +287,15 @@ await runSuite('device sessions', async suite => {
           text.includes('e2e-device-line-only') &&
           new RegExp(`app/app\\.js:${sourceLine}(?!:)`).test(text)
         )
-      }, `the Console panel to show the error with app/app.js:${sourceLine} and no column`)
+      }, `the Activity panel to show the error with app/app.js:${sourceLine} and no column`)
       await dev.waitForOutput(
         `\\[Scripted watch:error\\] Error: e2e-device-line-only \\(app/app\\.js:${sourceLine}\\)`,
         'the terminal line for the error without a column',
       )
       const shown = (await panelText(page)).replace(/app\/app\.js/g, '')
       if (/\bapp\.js:\d/.test(shown))
-        throw new Error(`the Console panel shows a position of the device bundle: ${shown}`)
-      await clickTab(page, 'Tree')
+        throw new Error(`the Activity panel shows a position of the device bundle: ${shown}`)
+      await clickTab(page, 'Screen')
     },
   )
 

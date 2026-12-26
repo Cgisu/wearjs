@@ -363,6 +363,7 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
     value: 'row',
     renderId: 'keep',
     outcome: 'keep',
+    startedAt: 'keep',
   },
   navigation: { type: 'keep', at: 'keep', stack: 'stack', reason: 'keep', open: 'keep' },
   state: {

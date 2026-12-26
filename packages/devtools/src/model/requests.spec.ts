@@ -110,7 +110,7 @@ describe('requests in the session', () => {
   })
 })
 
-describe('the Requests panel', () => {
+describe('the requests of the app', () => {
   const session = createSession()
   session.pushAll([
     request(1, 'https://api.example.com/items?page=2', 1),

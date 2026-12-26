@@ -47,6 +47,11 @@ export interface MountOptions {
    * connected, and the file cannot be closed. For a host that opens files only.
    */
   file?: SessionFile
+  /**
+   * The host has a bar of its own that shows the connection and dims the
+   * screen, as the page of `wear dev` does: the inspector leaves both out.
+   */
+  hostBar?: boolean
 }
 
 export interface DevtoolsHandle {
@@ -251,7 +256,7 @@ export function mountDevtools(
 
   const render = (context: DevtoolsContext): void => {
     app?.unmount()
-    app = createApp(DevtoolsShell, { panels })
+    app = createApp(DevtoolsShell, { panels, hostBar: options.hostBar === true })
     app.provide(contextKey, context)
     app.mount(root)
   }

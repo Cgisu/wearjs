@@ -38,11 +38,11 @@ This extension adds a wear.js panel to Chrome DevTools. It shows the same inspec
 
 Panels:
 
-- Tree: the outline of the latest render, with each node's props. On a wear dev page, selecting a node outlines it in the preview and a click in the preview can pick a node; a node's action (tap, select, change) can be sent to the app. A filter box narrows the outline, and a mark shows nodes that a renderer will not draw as written or that have no accessible label.
+- Activity: what the app did, in one list: taps, plugin calls, requests, plugin events, console output and errors, each with its result and duration. Filters choose a kind or the problems, a search box finds text, and a line opens its details, which can be copied. On a wear dev page, stack frames point at the source files and open them in the editor.
+- Screen: the outline of the latest render, with each node's props. On a wear dev page, selecting a node outlines it in the preview and a click in the preview can pick a node; a node's action (tap, select, change) can be sent to the app. A filter box narrows the outline, and a mark shows nodes that a renderer will not draw as written or that have no accessible label.
 - State: the app state and each named store, with the changed keys and a timeline of changes with diffs. A value can be edited and an earlier snapshot restored.
 - Navigation: the screen stack with its parameters and the history of changes. It can go back or open a screen with JSON parameters.
-- Bridge: plugin calls with arguments, results and durations, and plugin events. Ready-made sensor events (a heart rate ramp, a short walk, steps, button presses and more) and custom events try the app's handlers without a watch.
-- Console: console output and errors with their stacks, with level and text filters and repeated entries collapsed. On a wear dev page, stack frames point at the source files and open them in the editor.
+- Simulate: makes a plugin call fail, and sends ready-made sensor events (a heart rate ramp, a short walk, steps, button presses and more) and custom events, to try the app's handlers without a watch.
 - Performance: render counts, payload size and render time as charts, with warnings for large payloads, slow renders and slow plugin calls.
 
 On a wear dev page that lists apps running on a watch, simulator or emulator, the panel can follow one of them, as the page does. A session can be saved to a file and opened again later, with the app's data left out unless you include it.
@@ -62,15 +62,15 @@ writes these files into `e2e/.store/`, which git ignores:
 | Store item           | Size       | File                                                               |
 | -------------------- | ---------- | ------------------------------------------------------------------ |
 | Store icon           | 128 x 128  | `icons/chrome-icon-128.png` (96 x 96 artwork, 16 px clear padding) |
-| Screenshots (1 to 5) | 1280 x 800 | `chrome/light/01-tree.png` … `05-performance.png`                  |
+| Screenshots (1 to 5) | 1280 x 800 | `chrome/light/01-activity.png` … `05-performance.png`              |
 | Small promo tile     | 440 x 280  | `promo/small-promo-tile-440x280.png`                               |
 | Marquee promo tile   | 1400 x 560 | not made; optional                                                 |
 
 The screenshots show the extension's panel page, built from
 `packages/chrome-extension/dist` and served with its extension-page policy,
-inspecting `examples/tempo` in `wear dev`: Tree with a selected node,
-State with the timeline of the `run` store, Bridge with the heart rate ramp
-running, Console with an error and its stack, and Performance.
+inspecting `examples/tempo` in `wear dev`: Activity with an error and its
+stack, Screen with a selected node, State with the timeline of the `run`
+store, Simulate with the heart rate ramp running, and Performance.
 `chrome/dark/` holds the same views in the dark theme, and `dev-page/` the
 `wear dev` page with the preview beside the inspector. Images have square
 corners and no padding. The promo tile is drawn from
@@ -151,4 +151,4 @@ Questions: open an issue in the wear.js repository.
 | Public home for the privacy text | The documentation site, once its domain is chosen.                                                                                                         |
 | Minified inspector               | Ship `inspector.js` unminified for review, which needs a build option in `@wearjs/devtools`, or keep the minified build.                                   |
 | Public repository                | The description, the privacy text and the panel's guide link refer to the repository, which has to be public before submission.                            |
-| Screenshot choice                | The store takes up to five; the set is Tree, State, Bridge, Console, Performance. Navigation is not captured.                                              |
+| Screenshot choice                | The store takes up to five; the set is Activity, Screen, State, Simulate, Performance. Navigation is not captured.                                         |

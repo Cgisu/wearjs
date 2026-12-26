@@ -59,6 +59,12 @@ export interface ActionEvent extends EventBase {
   value?: unknown
   renderId?: number
   outcome: ActionOutcome
+  /**
+   * `Date.now()` when the handler started, for an action that reached one.
+   * The event is emitted when the handler returns, so what the handler did
+   * is reported before it; this is what puts the action first.
+   */
+  startedAt?: number
 }
 
 export interface NavigationStackEntry {

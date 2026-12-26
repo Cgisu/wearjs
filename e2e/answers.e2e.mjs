@@ -3,12 +3,17 @@ import { launchBrowser } from './lib/browser.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
-  chooseOption,
+  activityLines,
+  answerPlugins,
   clickByText,
   clickPreview,
   clickTab,
+  heldAnswers,
+  offeredAnswers,
   previewText,
   previewTitle,
+  setAnswer,
+  showActivity,
 } from './lib/inspector.mjs'
 
 // An app that shows what its last plugin call settled with: the code of a
@@ -64,10 +69,6 @@ const app = defineApp({
 app.start()
 `
 
-const PLUGIN = '.wd-panel select[aria-label="Plugin to answer"]'
-const METHOD = '.wd-panel input[aria-label="Method to answer"]'
-const ANSWER = '.wd-panel select[aria-label="Answer of the call"]'
-
 await runSuite('answers to plugin calls from the inspector', async suite => {
   const project = createProject({ example: 'tempo' })
   suite.cleanup(() => project.remove())
@@ -90,139 +91,113 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
       `the preview to show "result ${expected}"`,
     )
   }
-  const setInput = (selector, value) =>
-    page.evaluate(`(() => {
-      const input = document.querySelector(${JSON.stringify(selector)})
-      if (!input) return false
-      input.value = ${JSON.stringify(value)}
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      return true
-    })()`)
-  const pickRepeat = every =>
-    page.evaluate(`(() => {
-      const radios = [...document.querySelectorAll('.wd-panel .answer-repeat input[type=radio]')]
-      const radio = radios[${every ? 1 : 0}]
-      if (!radio) return false
-      radio.click()
-      return true
-    })()`)
-  const offered = () =>
-    page.evaluate(
-      `[...(document.querySelector(${JSON.stringify(ANSWER)})?.options ?? [])].map(o => o.textContent.trim())`,
-    )
-  const answerList = () =>
-    page.evaluate(
-      `[...document.querySelectorAll('.wd-panel .answer-list li .answer-text')].map(e => e.textContent.trim())`,
-    )
   const status = () =>
     page.evaluate(
       `document.querySelector('.wd-panel .answers [role=status]')?.textContent.trim() ?? ''`,
     )
-  const callRows = () =>
-    page.evaluate(
-      `[...document.querySelectorAll('.wd-panel table.calls tbody tr')].map(r => r.textContent.replace(/\\s+/g, ' ').trim())`,
-    )
+  /** The calls the Activity tab lists; the form is on the Simulate tab, shown again after. */
+  const callRows = async () => {
+    await showActivity(page, 'Plugin calls')
+    const lines = await activityLines(page, 'call')
+    await clickTab(page, 'Simulate')
+    return lines
+  }
   const lastError = () =>
     page.evaluate(
       `(globalThis.__WEAR_DEVTOOLS__.buffered().filter(e => e.type === 'bridge' && e.phase === 'response').pop() || {}).error ?? ''`,
     )
-  /** Fill the form and set the answer; `params` maps a placeholder to its value. */
-  const setAnswer = async ({ plugin, method, answer, params = {}, every = false }) => {
-    if (!(await chooseOption(page, PLUGIN, plugin))) throw new Error(`no ${plugin} option`)
-    if (!(await setInput(METHOD, method))) throw new Error('no method field')
-    await page.waitFor(
-      async () => (await offered()).includes(answer),
-      `the answer list to offer "${answer}" for ${plugin}.${method}`,
-    )
-    if (!(await chooseOption(page, ANSWER, answer))) throw new Error(`could not choose ${answer}`)
-    for (const [name, value] of Object.entries(params)) {
-      if (!(await setInput(`.wd-panel input[aria-label="Value for ${name}"]`, value)))
-        throw new Error(`no field for {${name}}`)
-    }
-    if (!(await pickRepeat(every))) throw new Error('no choice of calls')
-    if (!(await clickByText(page, '.wd-panel .answer-form button', '^Set answer$')))
-      throw new Error('no Set answer button')
-  }
-
-  await suite.step('the app renders and the Bridge panel offers its plugins', async () => {
+  await suite.step('the app renders and the Simulate tab offers its plugins', async () => {
     await page.waitFor(async () => (await previewTitle(page)) === 'Answers', 'the Answers screen')
     if ((await result()) !== '0 none') throw new Error(`unexpected first result: ${await result()}`)
-    await clickTab(page, 'Bridge')
-    await page.waitForExpression(
-      `['Storage', 'Health'].every(name => [...(document.querySelector(${JSON.stringify(PLUGIN)})?.options ?? [])].some(o => o.value === name))`,
-      'the answer form to offer the Storage and Health plugins',
-    )
+    await clickTab(page, 'Simulate')
+    await page.waitFor(async () => {
+      const plugins = await answerPlugins(page)
+      return plugins.includes('Storage') && plugins.includes('Health')
+    }, 'the answer form to offer the Storage and Health plugins')
   })
 
-  await suite.step('the panel lists a call the development fallback answered', async () => {
+  await suite.step('Activity lists a call the development fallback answered', async () => {
     await tap('Load', '1 ok')
     await page.waitFor(
-      async () => (await callRows()).some(row => /Storage\.get.*ok.*fallback/.test(row)),
+      async () =>
+        (await callRows()).some(row => /^Storage\.get \|.*\| Done \|.*fallback$/.test(row)),
       'the Storage.get call marked "fallback"',
     )
   })
 
   await suite.step("the next call fails with a failure of the plugin's table", async () => {
-    await setAnswer({
+    await setAnswer(page, {
       plugin: 'Storage',
       method: 'get',
-      answer: 'getNeedsKey (INVALID_ARGUMENT)',
+      answer: 'INVALID_ARGUMENT (getNeedsKey)',
     })
     // Failures of other methods are not offered.
-    if ((await offered()).some(label => label.startsWith('setNeedsKeyAndValue')))
-      throw new Error(`a failure of Storage.set is offered for Storage.get: ${await offered()}`)
+    if ((await offeredAnswers(page)).some(label => label.includes('setNeedsKeyAndValue')))
+      throw new Error(
+        `a failure of Storage.set is offered for Storage.get: ${await offeredAnswers(page)}`,
+      )
     await page.waitFor(
-      async () => (await answerList()).includes('Storage.get: INVALID_ARGUMENT, next call'),
+      async () =>
+        (await heldAnswers(page)).includes('The next call of Storage.get gets INVALID_ARGUMENT.'),
       'the app to report the answer it holds',
     )
     await tap('Load', '2 INVALID_ARGUMENT')
     await page.waitFor(
-      async () => (await answerList()).length === 0,
+      async () => (await heldAnswers(page)).length === 0,
       'the answer to be used up by the call',
     )
     await page.waitFor(
-      async () => /Storage\.get was answered with INVALID_ARGUMENT/.test(await status()),
+      async () => /^Storage\.get got INVALID_ARGUMENT at /.test(await status()),
       'the panel to say which call used the answer',
     )
     const rows = await callRows()
-    if (!rows.some(row => /Storage\.get.*error.*INVALID_ARGUMENT.*answered/.test(row)))
+    if (!rows.some(row => /^Storage\.get \|.*\| Failed \| INVALID_ARGUMENT \| answered$/.test(row)))
       throw new Error(`no answered Storage.get call with its code in the list: ${rows.join(' | ')}`)
     await tap('Load', '3 ok')
   })
 
   await suite.step(
-    "the shell's NOT_IMPLEMENTED answers every call of a plugin of the app until it is cleared",
+    "the shell's NOT_IMPLEMENTED answers every call of a plugin of the app until it is removed",
     async () => {
       // A built-in plugin has a handler in its shell: it is not offered.
-      if ((await offered()).includes('Shell: notImplemented (NOT_IMPLEMENTED)'))
-        throw new Error(`NOT_IMPLEMENTED is offered for Storage.get: ${await offered()}`)
-      await setAnswer({
+      if ((await offeredAnswers(page)).includes('NOT_IMPLEMENTED (not built for this watch)'))
+        throw new Error(`NOT_IMPLEMENTED is offered for Storage.get: ${await offeredAnswers(page)}`)
+      await setAnswer(page, {
         plugin: 'Greeter',
         method: 'greet',
-        answer: 'Shell: notImplemented (NOT_IMPLEMENTED)',
+        answer: 'NOT_IMPLEMENTED (not built for this watch)',
         params: { platform: 'wearos' },
         every: true,
       })
       await page.waitFor(
         async () =>
-          (await answerList()).includes('Greeter.greet: NOT_IMPLEMENTED, every call until cleared'),
+          (await heldAnswers(page)).includes(
+            'Every call of Greeter.greet gets NOT_IMPLEMENTED, until you remove this.',
+          ),
         'the app to hold the NOT_IMPLEMENTED answer',
       )
       await tap('Greet', '4 NOT_IMPLEMENTED')
       await tap('Greet', '5 NOT_IMPLEMENTED')
       if ((await lastError()) !== 'Greeter.greet is not implemented on wearos')
         throw new Error(`not the shell's message: ${await lastError()}`)
-      if (!(await clickByText(page, '.wd-panel .answer-list button', '^Clear$')))
-        throw new Error('no Clear button beside the answer')
-      await page.waitFor(async () => (await answerList()).length === 0, 'the answer to be cleared')
+      if (!(await clickByText(page, '.wd-panel .answer-list button', '^Remove$')))
+        throw new Error('no Remove button beside the answer')
+      await page.waitFor(
+        async () => (await heldAnswers(page)).length === 0,
+        'the answer to be removed',
+      )
       await tap('Greet', '6 ok')
     },
   )
 
   await suite.step("the shell's DISABLED names the plugin's capability", async () => {
-    await setAnswer({ plugin: 'Storage', method: 'get', answer: 'Shell: disabled (DISABLED)' })
+    await setAnswer(page, {
+      plugin: 'Storage',
+      method: 'get',
+      answer: 'DISABLED (turned off in wear.config.json)',
+    })
     await page.waitFor(
-      async () => (await answerList()).includes('Storage.get: DISABLED, next call'),
+      async () => (await heldAnswers(page)).includes('The next call of Storage.get gets DISABLED.'),
       'the app to hold the DISABLED answer',
     )
     await tap('Load', '7 DISABLED')
@@ -235,21 +210,21 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
   await suite.step(
     'a permission request resolves with every permission denied, and the fallback agrees',
     async () => {
-      await setAnswer({
+      await setAnswer(page, {
         plugin: 'Health',
         method: 'requestPermissions',
-        answer: 'Every permission denied (resolves)',
+        answer: 'every permission denied',
       })
       await page.waitFor(
         async () =>
-          (await answerList()).includes(
-            'Health.requestPermissions: every permission denied, next call',
+          (await heldAnswers(page)).includes(
+            'The next call of Health.requestPermissions gets every permission denied.',
           ),
         'the app to hold the denial',
       )
       await tap('Ask', '8 heartRate-denied')
       const rows = await callRows()
-      if (!rows.some(row => /Health\.requestPermissions.*ok.*answered/.test(row)))
+      if (!rows.some(row => /^Health\.requestPermissions \|.*\| Done \|.*answered$/.test(row)))
         throw new Error(`no answered request that resolved: ${rows.join(' | ')}`)
       // The development fallback recorded the denial.
       await tap('Check', '9 heartRate-denied')
@@ -266,10 +241,10 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
       await page.waitFor(
         async () =>
           (await status()) ===
-          'Refused by the app: Storage has no failure "melted" in its failure table.',
+          'The app refused the change: Storage has no failure "melted" in its failure table.',
         'the refusal in the panel',
       )
-      if ((await answerList()).length !== 0) throw new Error('a refused answer is listed')
+      if ((await heldAnswers(page)).length !== 0) throw new Error('a refused answer is listed')
       await tap('Load', '11 ok')
     },
   )

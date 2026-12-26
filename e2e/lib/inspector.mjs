@@ -30,6 +30,92 @@ export const clickTreeRow = (page, text) =>
 
 export const clickTab = (page, name) => clickByText(page, '[role=tab]', `^${name}`)
 
+/** Show the Screen tab, whose outline `treeText` and `clickTreeRow` read. */
+export const showScreen = page =>
+  page.waitFor(() => clickTab(page, 'Screen'), 'the Screen tab of the inspector')
+
+/** Show the Activity tab with one of its filters (`All`, `Logs`, `Requests`, …). */
+export async function showActivity(page, filter = 'All') {
+  await page.waitFor(() => clickTab(page, 'Activity'), 'the Activity tab of the inspector')
+  if (!(await clickByText(page, '.wd-panel .filters .wd-chip', `^${filter}\\b`)))
+    throw new Error(`no "${filter}" filter in the Activity panel`)
+}
+
+/**
+ * The lines of the Activity panel, newest first, as
+ * `<title> | <preview> | <status> | <code> | <mark>`; `kind` keeps one kind
+ * (`tap`, `call`, `request`, `event`, `log`).
+ */
+export const activityLines = (page, kind = '') =>
+  page.evaluate(
+    `[...document.querySelectorAll('.wd-panel tr.line${kind && `[data-kind="${kind}"]`}')].map(r => ['.title', '.preview', '.status', '.code', '.wd-pill'].map(s => (r.querySelector(s)?.textContent ?? '').${squash}).join(' | '))`,
+  )
+
+const ANSWER_FORM = {
+  plugin: '.wd-panel select[aria-label="Plugin to answer"]',
+  method: '.wd-panel select[aria-label="Method to answer"]',
+  answer: '.wd-panel select[aria-label="Answer of the call"]',
+  often: '.wd-panel select[aria-label="How often"]',
+}
+
+const setField = (page, selector, value) =>
+  page.evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)})
+    if (!input) return false
+    input.value = ${JSON.stringify(value)}
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+
+/** The plugins the form of the Simulate tab offers. */
+export const answerPlugins = page =>
+  page.evaluate(
+    `[...(document.querySelector(${JSON.stringify(ANSWER_FORM.plugin)})?.options ?? [])].map(o => o.value)`,
+  )
+
+/** The answers the form offers for the plugin and the method chosen. */
+export const offeredAnswers = page =>
+  page.evaluate(
+    `[...(document.querySelector(${JSON.stringify(ANSWER_FORM.answer)})?.options ?? [])].map(o => o.textContent.trim())`,
+  )
+
+/** The answers the app holds, as the Simulate tab words them. */
+export const heldAnswers = page =>
+  page.evaluate(
+    `[...document.querySelectorAll('.wd-panel .answer-list li .answer-text')].map(e => e.textContent.trim())`,
+  )
+
+/** Fill the form of the Simulate tab and set the answer; `params` maps a placeholder to its value. */
+export async function setAnswer(page, { plugin, method, answer, params = {}, every = false }) {
+  if (!(await chooseOption(page, ANSWER_FORM.plugin, plugin)))
+    throw new Error(`no ${plugin} option`)
+  if (!(await chooseOption(page, ANSWER_FORM.method, method))) {
+    // A method the app has not called and no table names is typed.
+    if (!(await chooseOption(page, ANSWER_FORM.method, 'Another method…')))
+      throw new Error('no choice of another method')
+    await page.waitFor(
+      () => setField(page, '.wd-panel input[aria-label="Name of the method"]', method),
+      'the field for the name of the method',
+    )
+  }
+  await page.waitFor(
+    async () => (await offeredAnswers(page)).includes(answer),
+    `the answers to offer "${answer}" for ${plugin}.${method}`,
+  )
+  if (!(await chooseOption(page, ANSWER_FORM.answer, answer)))
+    throw new Error(`could not choose ${answer}`)
+  for (const [name, value] of Object.entries(params)) {
+    await page.waitFor(
+      () => setField(page, `.wd-panel input[aria-label="Value for ${name}"]`, value),
+      `the field for {${name}}`,
+    )
+  }
+  if (!(await chooseOption(page, ANSWER_FORM.often, every ? 'every time' : 'the next time')))
+    throw new Error('no choice of how often')
+  if (!(await clickByText(page, '.wd-panel .answer-form button', '^Set answer$')))
+    throw new Error('no Set answer button')
+}
+
 /** Click a button drawn by the preview (the stage) whose text matches the regex source. */
 export const clickPreview = (page, pattern, scope = '.wear-watch') =>
   clickByText(page, `${scope} button[data-wear-path]`, pattern)

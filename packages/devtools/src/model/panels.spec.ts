@@ -8,23 +8,14 @@ import type { DevtoolsEvent } from '@wearjs/core/devtools'
 describe('panel registry', () => {
   it('lists the panels in tab order with unique ids', () => {
     const ids = PANEL_META.map(panel => panel.id)
-    expect(ids).toEqual([
-      'tree',
-      'state',
-      'navigation',
-      'bridge',
-      'requests',
-      'console',
-      'performance',
-    ])
+    expect(ids).toEqual(['activity', 'tree', 'state', 'navigation', 'simulate', 'performance'])
     expect(new Set(ids).size).toBe(ids.length)
     expect(PANEL_META.map(panel => panel.title)).toEqual([
-      'Tree',
+      'Activity',
+      'Screen',
       'State',
       'Navigation',
-      'Bridge',
-      'Requests',
-      'Console',
+      'Simulate',
       'Performance',
     ])
   })
@@ -36,7 +27,7 @@ describe('panel registry', () => {
     expect(ids).toEqual(PANEL_META.map(panel => panel.id))
   })
 
-  it('counts the failed and refused requests in the badge of the Requests panel', () => {
+  it('counts what failed in the badge of the Activity panel', () => {
     const session = createSession()
     session.pushAll([
       { type: 'request', phase: 'request', id: 1, method: 'GET', url: 'https://a.test/', at: 1 },
@@ -63,11 +54,12 @@ describe('panel registry', () => {
       },
       { type: 'request', phase: 'request', id: 3, method: 'GET', url: 'https://a.test/x', at: 5 },
     ] satisfies DevtoolsEvent[])
-    const requests = PANEL_META.find(panel => panel.id === 'requests')
-    expect(requests?.badge?.(session.snapshot, DEFAULT_THRESHOLDS)).toBe(1)
+    const activity = PANEL_META.find(panel => panel.id === 'activity')
+    // The answer 500 and the refusal; the pending request has not failed.
+    expect(activity?.badge?.(session.snapshot, DEFAULT_THRESHOLDS)).toBe(2)
   })
 
-  it('counts bridge errors and performance warnings in the badges', () => {
+  it('counts failed calls, waiting answers and performance warnings in the badges', () => {
     const session = createSession()
     const events: DevtoolsEvent[] = [
       { type: 'bridge', phase: 'request', plugin: 'A', method: 'm', callbackId: '1', at: 1 },
@@ -100,7 +92,8 @@ describe('panel registry', () => {
       bridgeCallMs: 1000,
       slowPendingMs: 5000,
     }
-    expect(byId.bridge.badge?.(session.snapshot, thresholds)).toBe(1)
+    expect(byId.activity.badge?.(session.snapshot, thresholds)).toBe(1)
+    expect(byId.simulate.badge?.(session.snapshot, thresholds)).toBe(0)
     expect(byId.performance.badge?.(session.snapshot, thresholds)).toBe(1)
     expect(byId.performance.badgeTone).toBe('warn')
     expect(byId.tree.badge).toBeUndefined()

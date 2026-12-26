@@ -491,7 +491,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     win.location.reload()
   }
 
-  // Console panel and the bounded log queue the terminal reads.
+  // Activity panel and the bounded log queue the terminal reads.
   let errors = 0
   const forward = new BoundedQueue<ConsoleEntry>(QUEUE_LIMIT)
   let flushTimer: ReturnType<typeof setTimeout> | undefined

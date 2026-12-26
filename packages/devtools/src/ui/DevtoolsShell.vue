@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef } from 'vue'
 import {
   APP_DATA_INCLUDED_NOTE,
   APP_DATA_REMOVED_NOTE,
@@ -12,8 +12,11 @@ import {
 import type { ColorScheme } from '../model'
 import { useDevtools } from './context'
 import type { PanelDefinition } from './panels'
+import { pickedKey } from './picked'
+import { simulateKey } from './simulate'
+import type { SimulateRequest } from './simulate'
 
-const props = defineProps<{ panels: readonly PanelDefinition[] }>()
+const props = defineProps<{ panels: readonly PanelDefinition[]; hostBar?: boolean }>()
 
 const { adapter, snapshot, send, instruct, thresholds, files, file } = useDevtools()
 
@@ -29,6 +32,32 @@ function activate(id: string): void {
   active.value = id
   adapter.storage.set(TAB_KEY, id)
 }
+
+// A panel can hand a call or an event to the forms of the Simulate panel.
+const SIMULATE = 'simulate'
+const simulateRequest = shallowRef<SimulateRequest | null>(null)
+provide(simulateKey, {
+  request: simulateRequest,
+  ...(file || !props.panels.some(panel => panel.id === SIMULATE)
+    ? {}
+    : {
+        show(request: SimulateRequest) {
+          simulateRequest.value = request
+          activate(SIMULATE)
+        },
+      }),
+})
+
+// A node picked in the preview is shown where its details are.
+const SCREEN = 'tree'
+const picked = shallowRef<string | null>(null)
+provide(pickedKey, picked)
+const stopPicks = adapter.onPreviewSelect?.(path => {
+  if (props.panels.some(panel => panel.id === SCREEN)) {
+    picked.value = path
+    activate(SCREEN)
+  }
+})
 
 const tabEls = ref<HTMLElement[]>([])
 
@@ -154,6 +183,7 @@ onMounted(() => {
   }, 600)
 })
 onBeforeUnmount(() => {
+  stopPicks?.()
   darkMedia?.removeEventListener('change', onDarkChange)
   contrastMedia?.removeEventListener('change', onContrastChange)
   stopHostScheme?.()
@@ -169,100 +199,118 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 <template>
   <div class="wd-root" :data-scheme="theme.scheme" :data-contrast="theme.contrast">
     <header class="wd-bar">
-      <span v-if="file" class="wd-status wd-status-file" role="status">
-        <span class="wd-dot" aria-hidden="true"></span>
-        Session file
-      </span>
-      <span
-        v-else
-        class="wd-status"
-        :class="status.status === 'connected' ? 'wd-status-on' : 'wd-status-off'"
-        role="status"
-      >
-        <span class="wd-dot" aria-hidden="true"></span>
-        {{ status.status === 'connected' ? 'Connected' : 'Waiting for app' }}
-      </span>
-      <span v-if="hello" class="wd-bar-app">
-        <span class="wd-mono">{{ hello.appId ?? 'app' }}</span>
-        <span class="wd-muted">{{ hello.platform }}</span>
-      </span>
-      <span class="wd-spacer"></span>
-      <span class="wd-counts" aria-label="Session counts">
-        <span title="Renders"
-          >{{ snapshot.performance.renderCount }}
-          {{ snapshot.performance.renderCount === 1 ? 'render' : 'renders' }}</span
+      <div class="wd-tabs" role="tablist" aria-label="Inspector panels">
+        <button
+          v-for="(panel, index) in panels"
+          :id="`wd-tab-${panel.id}`"
+          :key="panel.id"
+          :ref="el => (tabEls[index] = el as HTMLElement)"
+          type="button"
+          role="tab"
+          class="wd-tab"
+          :aria-selected="panel.id === active"
+          :aria-controls="`wd-panel-${panel.id}`"
+          :tabindex="panel.id === active ? 0 : -1"
+          @click="activate(panel.id)"
+          @keydown="onTabKey($event, index)"
         >
-        <span v-if="snapshot.display.phase" title="The app's phase and the screen">
-          {{ snapshot.display.phase }}{{ snapshot.display.dimmed ? ' · dimmed' : '' }}
+          {{ panel.title }}
+          <span
+            v-if="badgeOf(panel)"
+            class="wd-badge"
+            :class="{ 'wd-badge-warn': panel.badgeTone === 'warn' }"
+          >
+            {{ badgeOf(panel) }}
+          </span>
+        </button>
+      </div>
+      <div class="wd-tools">
+        <span v-if="file" class="wd-status wd-status-file" role="status">
+          <span class="wd-dot" aria-hidden="true"></span>
+          Session file
         </span>
         <span
-          v-if="snapshot.display.rendersWhileDimmed > 0"
-          title="Renders sent while the screen was dimmed"
+          v-else-if="!hostBar"
+          class="wd-status"
+          :class="status.status === 'connected' ? 'wd-status-on' : 'wd-status-off'"
+          role="status"
         >
-          {{ snapshot.display.rendersWhileDimmed }}
-          {{ snapshot.display.rendersWhileDimmed === 1 ? 'render' : 'renders' }} while dimmed
+          <span class="wd-dot" aria-hidden="true"></span>
+          {{ status.status === 'connected' ? 'Connected' : 'Waiting for app' }}
         </span>
-        <span v-if="snapshot.console.errors > 0" class="wd-count-error">
-          {{ snapshot.console.errors }} {{ snapshot.console.errors === 1 ? 'error' : 'errors' }}
+        <span v-if="hello && (file || !hostBar)" class="wd-bar-app">
+          <span>{{ hello.appId ?? 'app' }}</span>
+          <span class="wd-muted">{{ hello.platform }}</span>
         </span>
-        <span v-if="snapshot.console.warnings > 0" class="wd-count-warn">
-          {{ snapshot.console.warnings }}
-          {{ snapshot.console.warnings === 1 ? 'warning' : 'warnings' }}
+        <span class="wd-counts" aria-label="Session counts">
+          <span
+            v-if="snapshot.display.phase && snapshot.display.phase !== 'active'"
+            title="The app's phase and the screen"
+          >
+            {{ snapshot.display.phase }}{{ snapshot.display.dimmed ? ' · dimmed' : '' }}
+          </span>
+          <span
+            v-if="snapshot.display.rendersWhileDimmed > 0"
+            title="Renders sent while the screen was dimmed"
+          >
+            {{ snapshot.display.rendersWhileDimmed }}
+            {{ snapshot.display.rendersWhileDimmed === 1 ? 'render' : 'renders' }} while dimmed
+          </span>
         </span>
-      </span>
-      <button
-        v-if="!file"
-        type="button"
-        class="wd-btn"
-        title="Ask the app for its current state"
-        :disabled="!canSend"
-        @click="send({ type: 'requestSnapshot' })"
-      >
-        Refresh
-      </button>
-      <button
-        v-if="!file && instruct && isWatch"
-        type="button"
-        class="wd-btn"
-        :aria-pressed="snapshot.display.dimmed ? 'true' : 'false'"
-        title="Dim the watch's screen as the always-on display does (debug builds)"
-        :disabled="!canSend"
-        @click="
-          instruct?.({ channel: 'display', state: snapshot.display.dimmed ? 'on' : 'dimmed' })
-        "
-      >
-        Dim
-      </button>
-      <button
-        v-if="files.save"
-        type="button"
-        class="wd-btn"
-        title="Save this session to a file"
-        :aria-expanded="saving"
-        aria-controls="wd-save-form"
-        @click="startSave"
-      >
-        Save
-      </button>
-      <button
-        v-if="files.open"
-        type="button"
-        class="wd-btn"
-        title="Open a saved session file"
-        :disabled="busy"
-        @click="open"
-      >
-        Open
-      </button>
-      <button
-        v-if="files.close"
-        type="button"
-        class="wd-btn"
-        title="Close the file and show the app again"
-        @click="files.close()"
-      >
-        Close file
-      </button>
+        <button
+          v-if="!file"
+          type="button"
+          class="wd-btn wd-btn-quiet"
+          title="Ask the app for its current state"
+          :disabled="!canSend"
+          @click="send({ type: 'requestSnapshot' })"
+        >
+          Refresh
+        </button>
+        <button
+          v-if="!file && !hostBar && instruct && isWatch"
+          type="button"
+          class="wd-btn wd-btn-quiet"
+          :aria-pressed="snapshot.display.dimmed ? 'true' : 'false'"
+          title="Dim the watch's screen as the always-on display does (debug builds)"
+          :disabled="!canSend"
+          @click="
+            instruct?.({ channel: 'display', state: snapshot.display.dimmed ? 'on' : 'dimmed' })
+          "
+        >
+          Dim
+        </button>
+        <button
+          v-if="files.save"
+          type="button"
+          class="wd-btn wd-btn-quiet"
+          title="Save this session to a file"
+          :aria-expanded="saving"
+          aria-controls="wd-save-form"
+          @click="startSave"
+        >
+          Save
+        </button>
+        <button
+          v-if="files.open"
+          type="button"
+          class="wd-btn wd-btn-quiet"
+          title="Open a saved session file"
+          :disabled="busy"
+          @click="open"
+        >
+          Open
+        </button>
+        <button
+          v-if="files.close"
+          type="button"
+          class="wd-btn wd-btn-quiet"
+          title="Close the file and show the app again"
+          @click="files.close()"
+        >
+          Close file
+        </button>
+      </div>
     </header>
 
     <form
@@ -305,32 +353,6 @@ function badgeOf(panel: PanelDefinition): string | undefined {
     </p>
 
     <p v-if="mismatch" class="wd-banner" role="alert">{{ mismatch }}</p>
-
-    <div class="wd-tabs" role="tablist" aria-label="Inspector panels">
-      <button
-        v-for="(panel, index) in panels"
-        :id="`wd-tab-${panel.id}`"
-        :key="panel.id"
-        :ref="el => (tabEls[index] = el as HTMLElement)"
-        type="button"
-        role="tab"
-        class="wd-tab"
-        :aria-selected="panel.id === active"
-        :aria-controls="`wd-panel-${panel.id}`"
-        :tabindex="panel.id === active ? 0 : -1"
-        @click="activate(panel.id)"
-        @keydown="onTabKey($event, index)"
-      >
-        {{ panel.title }}
-        <span
-          v-if="badgeOf(panel)"
-          class="wd-badge"
-          :class="{ 'wd-badge-warn': panel.badgeTone === 'warn' }"
-        >
-          {{ badgeOf(panel) }}
-        </span>
-      </button>
-    </div>
 
     <main
       v-if="activePanel"
@@ -547,7 +569,9 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   overflow: hidden;
   background: var(--wd-bg);
   color: var(--wd-fg);
-  font: 12px/1.45 var(--wd-sans);
+  /* The bar and the forms answer to the room the inspector has, not to the window. */
+  container-type: inline-size;
+  font: 13px/1.5 var(--wd-sans);
 }
 
 .wd-root button,
@@ -572,11 +596,18 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-root .wd-btn {
-  padding: 3px 9px;
+  padding: 4px 11px;
   border: 1px solid var(--wd-border);
-  border-radius: 4px;
-  background: var(--wd-bg-alt);
+  border-radius: 7px;
+  background: var(--wd-bg);
   cursor: pointer;
+  white-space: nowrap;
+}
+
+/* An action that matters less than the content beside it. */
+.wd-root .wd-btn-quiet {
+  border-color: transparent;
+  color: var(--wd-muted);
 }
 
 .wd-root .wd-btn:hover {
@@ -602,21 +633,26 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 
 .wd-bar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  padding: 5px 10px;
   border-bottom: 1px solid var(--wd-border);
-  background: var(--wd-bg-alt);
+  background: var(--wd-bg);
+}
+
+.wd-tools {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  margin-left: auto;
+  padding: 4px 10px;
 }
 
 .wd-bar-app {
   display: inline-flex;
   gap: 6px;
-}
-
-.wd-spacer {
-  flex: 1 1 0;
 }
 
 .wd-status {
@@ -648,23 +684,14 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   color: var(--wd-muted);
 }
 
-.wd-count-error {
-  color: var(--wd-error);
-  font-weight: 600;
-}
-
-.wd-count-warn {
-  color: var(--wd-warn);
-  font-weight: 600;
-}
-
 .wd-tabs {
   display: flex;
-  /* Six tabs do not fit a side panel; the strip scrolls instead of clipping. */
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 4px;
+  /* Where the tabs do not fit, the strip scrolls instead of clipping. */
   overflow-x: auto;
-  scrollbar-width: thin;
-  border-bottom: 1px solid var(--wd-border);
-  background: var(--wd-bg);
+  scrollbar-width: none;
 }
 
 .wd-tab {
@@ -673,7 +700,7 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-  padding: 6px 14px;
+  padding: 9px 12px 8px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -686,9 +713,20 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-tab[aria-selected='true'] {
-  border-bottom-color: var(--wd-accent);
+  border-bottom-color: var(--wd-brand);
   color: var(--wd-fg);
   font-weight: 600;
+}
+
+/* Little room: every tab stays in sight, on a second line if need be. */
+@container (max-width: 620px) {
+  .wd-tabs {
+    flex-wrap: wrap;
+  }
+
+  .wd-tab {
+    padding: 7px 9px 6px;
+  }
 }
 
 .wd-badge {
@@ -708,9 +746,9 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-root .wd-input {
-  padding: 3px 7px;
+  padding: 4px 9px;
   border: 1px solid var(--wd-border);
-  border-radius: 4px;
+  border-radius: 7px;
   background: var(--wd-bg);
 }
 
@@ -724,14 +762,21 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-root .wd-btn:disabled:hover {
-  background: var(--wd-bg-alt);
+  background: var(--wd-bg);
+}
+
+.wd-root .wd-btn[aria-pressed='true'] {
+  border-color: var(--wd-accent);
+  background: var(--wd-accent-bg);
+  color: var(--wd-accent);
+  font-weight: 600;
 }
 
 /* A toggle button that belongs to a group of filters. */
 .wd-root .wd-chip {
-  padding: 2px 9px;
+  padding: 4px 10px;
   border: 1px solid var(--wd-border);
-  border-radius: 11px;
+  border-radius: 7px;
   background: var(--wd-bg);
   cursor: pointer;
 }
@@ -745,33 +790,51 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 
 .wd-root .wd-heading {
   margin: 0;
-  padding: 5px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--wd-border);
-  background: var(--wd-bg-alt);
+  background: var(--wd-bg);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* A small heading over one part of the details. */
+.wd-root .wd-sub {
+  margin: 0;
+  padding: 6px 12px 0;
   color: var(--wd-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* The controls over a list; they stay while the list scrolls. */
+.wd-root .wd-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-bg);
 }
 
 .wd-root .wd-empty {
   margin: 0;
-  padding: 14px 12px;
+  padding: 18px 16px;
   color: var(--wd-muted);
 }
 
 .wd-root .wd-note {
   margin: 0;
-  padding: 4px 10px;
+  padding: 4px 12px;
   color: var(--wd-muted);
-  font-size: 11px;
 }
 
 .wd-root .wd-form-problem {
   margin: 0;
   color: var(--wd-error);
-  font-size: 11px;
 }
 
 .wd-root .wd-pill {

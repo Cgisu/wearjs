@@ -1,11 +1,10 @@
 import type { Component } from 'vue'
 import { PANEL_META } from '../model'
 import type { PanelId, PanelMeta } from '../model'
-import BridgePanel from './BridgePanel.vue'
-import ConsolePanel from './ConsolePanel.vue'
+import ActivityPanel from './ActivityPanel.vue'
 import NavigationPanel from './NavigationPanel.vue'
 import PerformancePanel from './PerformancePanel.vue'
-import RequestsPanel from './RequestsPanel.vue'
+import SimulatePanel from './SimulatePanel.vue'
 import StatePanel from './StatePanel.vue'
 import TreePanel from './TreePanel.vue'
 
@@ -18,12 +17,11 @@ export interface PanelDefinition extends PanelMeta {
 }
 
 const COMPONENTS: Record<PanelId, Component> = {
+  activity: ActivityPanel,
   tree: TreePanel,
   state: StatePanel,
   navigation: NavigationPanel,
-  bridge: BridgePanel,
-  requests: RequestsPanel,
-  console: ConsolePanel,
+  simulate: SimulatePanel,
   performance: PerformancePanel,
 }
 

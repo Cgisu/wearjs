@@ -14,7 +14,7 @@ export interface PresetEvent {
   readonly data: unknown
 }
 
-/** A ready-made plugin event, or a timed sequence of them, that the Bridge panel can send. */
+/** A ready-made plugin event, or a timed sequence of them, that the Simulate panel can send. */
 export interface SensorPreset {
   /** Stable id, `<capability>.<name>`. */
   readonly id: string

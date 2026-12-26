@@ -38,7 +38,7 @@ describe('empty states', () => {
       expect(`${state.title} ${state.step}`).not.toMatch(/sorry|unfortunately|oops/i)
     }
     expect(emptyState('tree', connected).refresh).toBe(true)
-    expect(emptyState('console', connected).refresh).toBeUndefined()
+    expect(emptyState('activity', connected).refresh).toBeUndefined()
   })
 
   it('gives every panel the message of another developer-tools protocol, and refuses commands', () => {
@@ -58,7 +58,7 @@ describe('empty states', () => {
     expect(treeShown(otherTools)).toBe(false)
   })
 
-  it('gives only the Tree panel the message of another schema, and still allows commands', () => {
+  it('gives only the Screen panel the message of another schema, and still allows commands', () => {
     const message = otherSchema.connection.compatibility.ok
       ? ''
       : otherSchema.connection.compatibility.message

@@ -29,6 +29,8 @@ import {
   panelText,
   previewText,
   previewTitle,
+  showActivity,
+  showScreen,
   treeText,
 } from './lib/inspector.mjs'
 
@@ -98,6 +100,7 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
     await app.navigate(dev.url)
     await app.waitFor(async () => (await previewTitle(app)) === 'Workouts', 'the dev page')
     await fireNavigated()
+    await showScreen(panel)
     await panel.waitFor(
       async () => (await treeText(panel)).includes('Outdoor Run'),
       'the panel tree',
@@ -109,13 +112,13 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
     'an error in the panel shows its source position and opens the editor',
     async () => {
       await app.waitFor(async () => /Explode/.test(await previewText(app)), 'the Explode button')
-      await clickTab(panel, 'Console')
+      await showActivity(panel, 'Logs')
       if (!(await clickPreview(app, '^Explode'))) throw new Error('no "Explode" button')
       const place = new RegExp(`app/app\\.js:${boomLine}:\\d+`)
       await panel.waitFor(async () => {
         const text = await panelText(panel)
         return text.includes('e2e-panel-boom') && place.test(text)
-      }, `the panel Console to map the error to app/app.js:${boomLine}`)
+      }, `the panel to map the error to app/app.js:${boomLine}`)
       if (/__wear\/app\.js/.test(await panelText(panel)))
         throw new Error('the panel shows a position of the served bundle')
       if (!(await clickByText(panel, '.wd-panel button.frame', `app/app\\.js:${boomLine}`)))
@@ -124,7 +127,7 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
         () => new RegExp(`--goto\\n.*/app/app\\.js:${boomLine}:\\d+\\n`).test(opened()),
         `the editor to be started at app/app.js:${boomLine}; it recorded: ${JSON.stringify(opened())}`,
       )
-      await clickTab(panel, 'Tree')
+      await clickTab(panel, 'Screen')
     },
   )
 
@@ -181,7 +184,7 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
     const row = rows.findIndex(text => text.includes('e2e-panel-device-marker'))
     if (row < 0) throw new Error('the marker is not in the served device bundle')
     const column = rows[row].indexOf('e2e-panel-device-marker') + 1
-    await clickTab(panel, 'Console')
+    await showActivity(panel, 'Logs')
     await device.reportError({
       name: 'TypeError',
       message: 'e2e-panel-device-error',
@@ -193,8 +196,8 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
         text.includes('e2e-panel-device-error') &&
         new RegExp(`app/app\\.js:${sourceLine}:\\d+`).test(text)
       )
-    }, `the panel Console to map the device error to app/app.js:${sourceLine}`)
-    await clickTab(panel, 'Tree')
+    }, `the panel to map the device error to app/app.js:${sourceLine}`)
+    await clickTab(panel, 'Screen')
   })
 
   let saved

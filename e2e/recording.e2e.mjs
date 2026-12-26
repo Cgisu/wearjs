@@ -11,7 +11,7 @@ import { createDeviceClient } from './lib/device-client.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { recordScript } from './lib/recording.mjs'
 import { runSuite } from './lib/suite.mjs'
-import { chooseOption, previewText, treeText } from './lib/inspector.mjs'
+import { chooseOption, previewText, showScreen, treeText } from './lib/inspector.mjs'
 
 const TARGET = 'select[aria-label=Target]'
 const MIRROR = '.wear-stage .wear-watch:not([hidden])'
@@ -156,6 +156,7 @@ await runSuite('recording and replay in the page', async suite => {
         'the mirror to draw the replayed app',
       )
       if (await hasButton(page, 'Record')) throw new Error('Record is offered for a replay')
+      await showScreen(page)
       await page.waitFor(
         async () => (await treeText(page)).length > 20 && !/Pulse/.test(await treeText(page)),
         'the inspector to read the replay',

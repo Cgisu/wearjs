@@ -8,8 +8,8 @@
 //   chrome/<theme>/   the extension's panel page (built output, served with its
 //                     extension-page policy, `chrome.devtools` simulated)
 //   dev-page/<theme>/ the wear dev page, the preview beside the inspector
-// the views Tree (a node selected), State (the run store's timeline), Bridge
-// (the heart rate ramp running), Console (an error with its stack) and
+// the views Activity (an error with its stack), Screen (a node selected), State
+// (the run store's timeline), Simulate (the heart rate ramp running) and
 // Performance; plus promo/small-promo-tile-440x280.png from
 // packages/chrome-extension/store/promo-tile.html and the built icons.
 // Everything goes to e2e/.store/, which git ignores.
@@ -32,13 +32,15 @@ import {
   previewTitle,
   schemes,
   selectedRow,
+  showActivity,
+  showScreen,
   treeText,
 } from './lib/inspector.mjs'
 
 const outDir = path.join(e2eDir, '.store')
 const SHOT = { width: 1280, height: 800 }
 const TILE = { width: 440, height: 280 }
-const VIEWS = ['tree', 'state', 'bridge', 'console', 'performance']
+const VIEWS = ['activity', 'screen', 'state', 'simulate', 'performance']
 const vscodeIcon = path.join(repoRoot, 'packages/vscode-extension/dist/icon.png')
 const promoTemplate = path.join(repoRoot, 'packages/chrome-extension/store/promo-tile.html')
 
@@ -162,6 +164,7 @@ await runSuite('store screenshots', async suite => {
     )
     await connection.open()
     await connection.fireNavigated()
+    await showScreen(panel)
     await panel.waitFor(
       async () => (await treeText(panel)).includes('Intervals'),
       'the panel tree to show the home screen',
@@ -172,10 +175,10 @@ await runSuite('store screenshots', async suite => {
   await suite.step('the History bug reports an error', async () => {
     if (!(await clickPreview(devPage, '^History'))) throw new Error('no History row in the preview')
     for (const target of targets) {
-      await clickTab(target.page, 'Console')
+      await showActivity(target.page, 'Logs')
       await target.page.waitFor(
         async () => /TypeError/.test(await panelText(target.page)),
-        `the ${target.name} Console to list the TypeError`,
+        `the ${target.name} Activity panel to list the TypeError`,
       )
     }
     await dev.waitForOutput('\\[app:error\\] .*TypeError', 'the error in the terminal')
@@ -200,10 +203,10 @@ await runSuite('store screenshots', async suite => {
 
   for (const target of targets) {
     const { page } = target
-    await suite.step(`${target.name}: Bridge with the heart rate ramp running`, async () => {
+    await suite.step(`${target.name}: Simulate with the heart rate ramp running`, async () => {
       // A background tab draws no frames; the one captured is in front.
       await page.send('Page.bringToFront')
-      await clickTab(page, 'Bridge')
+      await clickTab(page, 'Simulate')
       await page.waitForExpression(`!!${runButton('Run Heart rate ramp')}`, 'the ramp preset')
       await page.evaluate(`${runButton('Run Heart rate ramp')}.click()`)
       await page.waitForExpression(
@@ -211,11 +214,11 @@ await runSuite('store screenshots', async suite => {
         'the ramp to reach sample 5',
         { timeout: 20000 },
       )
-      await both(target, VIEWS.indexOf('bridge'), 'bridge')
+      await both(target, VIEWS.indexOf('simulate'), 'simulate')
     })
 
-    await suite.step(`${target.name}: Tree with the heart rate metric selected`, async () => {
-      await clickTab(page, 'Tree')
+    await suite.step(`${target.name}: Screen with the heart rate metric selected`, async () => {
+      await clickTab(page, 'Screen')
       await page.waitFor(() => clickTreeRow(page, 'Heart rate'), 'the Heart rate row')
       await page.waitFor(
         async () => (await selectedRow(page)).includes('Heart rate'),
@@ -232,7 +235,7 @@ await runSuite('store screenshots', async suite => {
       await devPage.evaluate(
         "document.querySelector('.wear-watch .wear-highlight').scrollIntoView({ block: 'center' })",
       )
-      await both(target, VIEWS.indexOf('tree'), 'tree')
+      await both(target, VIEWS.indexOf('screen'), 'screen')
     })
 
     await suite.step(`${target.name}: State with the run store's timeline`, async () => {
@@ -248,13 +251,13 @@ await runSuite('store screenshots', async suite => {
       await both(target, VIEWS.indexOf('state'), 'state')
     })
 
-    await suite.step(`${target.name}: Console with the error`, async () => {
-      await clickTab(page, 'Console')
+    await suite.step(`${target.name}: Activity with the error`, async () => {
+      await showActivity(page, 'Logs')
       await page.waitFor(
         async () => /TypeError/.test(await panelText(page)),
-        'the TypeError in the Console',
+        'the TypeError in the Activity list',
       )
-      await both(target, VIEWS.indexOf('console'), 'console')
+      await both(target, VIEWS.indexOf('activity'), 'activity')
     })
 
     await suite.step(`${target.name}: Performance`, async () => {
@@ -264,7 +267,7 @@ await runSuite('store screenshots', async suite => {
         'the Performance figures',
       )
       await both(target, VIEWS.indexOf('performance'), 'performance')
-      await clickTab(page, 'Tree')
+      await clickTab(page, 'Screen')
     })
   }
 

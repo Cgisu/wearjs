@@ -22,11 +22,13 @@ import {
   clickDetailsAction,
   clickTab,
   clickTreeRow,
-  waitForHistoryLine,
   panelText,
   previewTitle,
   sendOpenRequest,
+  showActivity,
+  showScreen,
   treeText,
+  waitForHistoryLine,
 } from './lib/inspector.mjs'
 
 await runSuite('Chrome extension panel', async suite => {
@@ -93,6 +95,7 @@ await runSuite('Chrome extension panel', async suite => {
       'the inspected page to show Workouts',
     )
     await fireNavigated()
+    await showScreen(panel)
     await panel.waitFor(
       async () => (await treeText(panel)).includes('Outdoor Run'),
       'the panel tree to show the render',
@@ -131,11 +134,11 @@ await runSuite('Chrome extension panel', async suite => {
 
   await suite.step('console output and app state reach the panel', async () => {
     const marker = `e2e-ext-${Date.now().toString(36)}`
-    await clickTab(panel, 'Console')
+    await showActivity(panel, 'Logs')
     await app.evaluate(`console.log(${JSON.stringify(marker)})`)
     await panel.waitFor(
       async () => (await panelText(panel)).includes(marker),
-      'the log line in the panel console',
+      'the log line in the panel',
     )
     await clickTab(panel, 'State')
     await panel.waitFor(
@@ -143,7 +146,7 @@ await runSuite('Chrome extension panel', async suite => {
         /App state/.test(await panelText(panel)) && /details/.test(await panelText(panel)),
       'the State panel to show the app state',
     )
-    await clickTab(panel, 'Tree')
+    await clickTab(panel, 'Screen')
   })
 
   await suite.step('reloading the inspected page resets and reattaches the panel', async () => {
@@ -188,7 +191,7 @@ await runSuite('Chrome extension panel', async suite => {
         async () => (await appTitle()) === 'Workouts',
         'the app to go back to Workouts',
       )
-      await clickTab(panel, 'Tree')
+      await clickTab(panel, 'Screen')
     },
   )
 

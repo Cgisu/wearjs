@@ -10,7 +10,7 @@ import { allowDownloads, clickAsUser, sessionFiles, waitForDownload } from './li
 import { createProject, startDev } from './lib/project.mjs'
 import { startStaticServer } from './lib/static-server.mjs'
 import { runSuite } from './lib/suite.mjs'
-import { schemes, treeText, previewTitle } from './lib/inspector.mjs'
+import { previewTitle, schemes, showScreen, treeText } from './lib/inspector.mjs'
 
 const framing = (src, script = '') =>
   `<!doctype html><meta charset="utf-8"><title>framing page</title><iframe id="frame" src="${src}" style="width:900px;height:700px;border:0"></iframe>${script}`
@@ -140,6 +140,7 @@ await runSuite('embed mode', async suite => {
         async () => (await previewTitle(frame)) === 'Workouts',
         'the framed page to render the app',
       )
+      await showScreen(frame)
       await frame.waitFor(
         async () => (await treeText(frame)).includes('Outdoor Run'),
         'the framed inspector to show the render',
@@ -166,6 +167,7 @@ await runSuite('embed mode', async suite => {
 
   /** Save the session from the framed inspector: the bar's Save, then the form's. */
   const saveFromFrame = async frame => {
+    await showScreen(frame)
     await frame.waitFor(
       async () => (await treeText(frame)).includes('Outdoor Run'),
       'the framed inspector to show the render',

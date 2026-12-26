@@ -6,6 +6,7 @@ import { launchBrowser } from './lib/browser.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
+  activityLines,
   buildErrorText,
   chooseOption,
   clickByText,
@@ -21,6 +22,8 @@ import {
   previewTitle,
   schemes,
   selectedRow,
+  showActivity,
+  showScreen,
   tabNames,
   treeText,
   typeText,
@@ -91,6 +94,7 @@ await runSuite('dev page and inspector', async suite => {
   })
 
   await suite.step('the inspector mounts and its tree shows the render', async () => {
+    await showScreen(page)
     await page.waitFor(
       async () => (await treeText(page)).includes('Outdoor Run'),
       'the tree to list the "Outdoor Run" row',
@@ -100,8 +104,9 @@ await runSuite('dev page and inspector', async suite => {
       if (!text.includes(part)) throw new Error(`the tree has no "${part}": ${text}`)
     }
     const tabs = await tabNames(page)
-    for (const tab of ['Tree', 'State', 'Navigation', 'Console']) {
-      if (!tabs.includes(tab)) throw new Error(`no "${tab}" tab among ${tabs.join(', ')}`)
+    for (const tab of ['Activity', 'Screen', 'State', 'Navigation', 'Simulate', 'Performance']) {
+      if (!tabs.some(name => name.startsWith(tab)))
+        throw new Error(`no "${tab}" tab among ${tabs.join(', ')}`)
     }
   })
 
@@ -124,6 +129,8 @@ await runSuite('dev page and inspector', async suite => {
         "[...document.querySelectorAll('.wear-toolbar button')].find(b => b.textContent.trim() === 'Inspect')?.getAttribute('aria-pressed')",
       )
     if ((await pressed()) !== 'false') throw new Error('Inspect starts pressed')
+    // A pick shows the Screen tab, whichever was open.
+    await showActivity(page)
     await page.evaluate(
       "[...document.querySelectorAll('.wear-toolbar button')].find(b => b.textContent.trim() === 'Inspect').click()",
     )
@@ -176,13 +183,13 @@ await runSuite('dev page and inspector', async suite => {
     },
   )
 
-  await suite.step('console output reaches the Console panel and the terminal', async () => {
+  await suite.step('console output reaches the Activity panel and the terminal', async () => {
     const marker = `e2e-log-${Date.now().toString(36)}`
-    await clickTab(page, 'Console')
+    await showActivity(page, 'Logs')
     await page.evaluate(`console.log(${JSON.stringify(marker)}, { a: 1 })`)
     await page.waitFor(
       async () => (await panelText(page)).includes(marker),
-      'the log line in the Console panel',
+      'the log line in the Activity panel',
     )
     await dev.waitForOutput(
       `\\[app\\] ${marker}`,
@@ -212,7 +219,7 @@ await runSuite('dev page and inspector', async suite => {
       async () => /details\s*(changed\s*)?false/.test(await panelText(page)),
       'the State panel to show details = false',
     )
-    await clickTab(page, 'Tree')
+    await clickTab(page, 'Screen')
   })
 
   await suite.step('the State panel shows a named store, and a patch of it renders', async () => {
@@ -256,21 +263,21 @@ await runSuite('dev page and inspector', async suite => {
       async () => new RegExp(`\\b${count}\\s*workouts\\b`).test(await previewText(page)),
       `the preview to count ${count} workouts again`,
     )
-    await clickTab(page, 'Tree')
+    await clickTab(page, 'Screen')
   })
 
   await suite.step('an empty panel says what appears there and the next step', async () => {
-    await clickTab(page, 'Bridge')
+    await showActivity(page)
     if (!(await clickByText(page, '.wd-panel button', '^Clear$')))
-      throw new Error('no Clear button in the Bridge panel')
+      throw new Error('no Clear button in the Activity panel')
     await page.waitFor(
       async () =>
-        /Plugin calls appear here.*Use a feature of the app that calls a plugin/.test(
+        /Everything the app does appears here.*Tap something in the app/.test(
           await panelText(page),
         ),
-      'the Bridge empty state',
+      'the empty state of the Activity panel',
     )
-    await clickTab(page, 'Tree')
+    await clickTab(page, 'Screen')
   })
 
   await suite.step('skin and size selection apply and persist', async () => {
@@ -431,16 +438,16 @@ await runSuite('dev page and inspector', async suite => {
       )
       const lines = fs.readFileSync(project.appFile, 'utf8').split('\n')
       const boomLine = lines.findIndex(line => line.includes('e2e-boom')) + 1
-      await clickTab(page, 'Console')
+      await showActivity(page, 'Logs')
       if (!(await clickPreview(page, '^Explode'))) throw new Error('no "Explode" button')
       const place = new RegExp(`app/app\\.js:${boomLine}:\\d+`)
       await page.waitFor(async () => {
         const text = await panelText(page)
         return text.includes('e2e-boom') && place.test(text)
-      }, `the Console panel to show the error with app/app.js:${boomLine}`)
+      }, `the Activity panel to show the error with app/app.js:${boomLine}`)
       const shown = (await panelText(page)).match(place)?.[0]
       if (/__wear/.test(await panelText(page)))
-        throw new Error('the Console panel shows a position of the served bundle')
+        throw new Error('the Activity panel shows a position of the served bundle')
       await dev.waitForOutput(
         `\\[app:error\\] .*e2e-boom \\(app/app\\.js:${boomLine}:\\d+\\)`,
         `the terminal line for the error with app/app.js:${boomLine}`,
@@ -515,7 +522,7 @@ await runSuite('dev page and inspector', async suite => {
           ),
         '"type":"slider"',
       )
-      await clickTab(page, 'Tree')
+      await clickTab(page, 'Screen')
       await page.waitFor(
         async () => /slider/.test(await treeText(page)),
         'the tree to list the added slider',
@@ -572,19 +579,21 @@ await runSuite('dev page and inspector', async suite => {
     },
   )
 
-  await suite.step('a sensor preset runs from the Bridge panel and its events arrive', async () => {
+  await suite.step('a sensor preset runs from the Simulate tab and its events arrive', async () => {
     // The workouts example does not use Health, so nothing in the preview
-    // reacts; the events still reach the native events list.
+    // reacts; the events still reach the Activity list.
     const button = label => `document.querySelector('.wd-panel button[aria-label="${label}"]')`
-    const healthSamples = () =>
-      page.evaluate(
-        // Each row: time, plugin, event, data.
-        `[...document.querySelectorAll('.wd-panel .events summary')].map(s => [...s.querySelectorAll('span')].map(x => x.textContent.trim())).filter(([, plugin, event]) => plugin === 'Health' && event === 'sample').map(row => row[3])`,
-      )
-    await clickTab(page, 'Bridge')
+    /** The previews of the Health samples in the Activity list, newest first. */
+    const healthSamples = async () => {
+      await showActivity(page, 'Events')
+      const lines = await activityLines(page, 'event')
+      await clickTab(page, 'Simulate')
+      return lines.filter(line => line.startsWith('Health.sample |'))
+    }
+    await clickTab(page, 'Simulate')
     await page.waitForExpression(
       `!!${button('Run Heart rate ramp')}`,
-      'the Bridge panel to offer the heart rate ramp',
+      'the Simulate tab to offer the heart rate ramp',
     )
     // The example leaves capabilities.health off; the dev build declares it in its hello.
     await page.waitForExpression(
@@ -595,7 +604,7 @@ await runSuite('dev page and inspector', async suite => {
     await page.evaluate(`${button('Run Heart rate ramp')}.click()`)
     await page.waitFor(
       async () => (await healthSamples()).length >= before + 3,
-      'three Health sample events in the native events list',
+      'three Health sample events in the Activity list',
     )
     const progress = await page.waitFor(
       () =>
@@ -605,7 +614,7 @@ await runSuite('dev page and inspector', async suite => {
       'the progress to read "Sample 3 of 31" or later',
     )
     const samples = await healthSamples()
-    if (!/"value":70[,}]/.test(samples[samples.length - 1]))
+    if (!/\bvalue: 70\b/.test(samples[samples.length - 1]))
       throw new Error(`the first sample is not 70 bpm: ${samples[samples.length - 1]}`)
     await page.evaluate(`${button('Stop Heart rate ramp')}.click()`)
     const status = await page.waitFor(

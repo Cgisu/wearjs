@@ -42,6 +42,7 @@ import type {
   StateChange,
   StateModel,
   StateScope,
+  TreeNode,
 } from './types'
 
 export const DEFAULT_LIMITS: SessionLimits = {
@@ -52,6 +53,35 @@ export const DEFAULT_LIMITS: SessionLimits = {
   state: 100,
   bridge: 200,
   requests: 200,
+}
+
+/** How many renders keep their tree, to name the node of an action. */
+const HELD_TREES = 8
+
+/**
+ * The node an action came from: the one with its handler, and for rows that
+ * share a handler the one that sends its value.
+ */
+const nodeOfAction = (
+  tree: TreeNode | null | undefined,
+  handlerId: string,
+  value: unknown,
+): TreeNode | undefined => {
+  let found: TreeNode | undefined
+  const visit = (node: TreeNode): boolean => {
+    if (node.action?.handlerId === handlerId) {
+      if (node.action.value === undefined || node.action.value === value) {
+        found = node
+        return true
+      }
+      found ??= node
+    }
+    return node.children.some(visit)
+  }
+  if (tree) {
+    visit(tree)
+  }
+  return found
 }
 
 const num = (value: unknown, fallback = 0): number =>
@@ -186,6 +216,9 @@ export function createSession(options: SessionOptions = {}): Session {
   let totalDuration = 0
   let latestAt = 0
   let performance = EMPTY_PERFORMANCE
+  // The trees of the latest renders, by render id: an action names the render
+  // it came from, which may not be the latest any more.
+  const trees = new Map<number, TreeNode | null>()
   // The events as they arrived, for a saved session.
   const log = createEventLog(limits)
 
@@ -266,6 +299,13 @@ export function createSession(options: SessionOptions = {}): Session {
       at: event.at,
       nodeCount: countNodes(tree),
     }
+    if (typeof event.renderId === 'number') {
+      trees.delete(event.renderId)
+      trees.set(event.renderId, tree)
+      if (trees.size > HELD_TREES) {
+        trees.delete(trees.keys().next().value as number)
+      }
+    }
     const previous = performance
     const count = previous.renderCount + 1
     totalBytes += summary.bytes
@@ -309,8 +349,8 @@ export function createSession(options: SessionOptions = {}): Session {
       last.stack.length === stack.length &&
       last.stack.every((frame, i) => frame.text === stack[i].text)
     const entry: ConsoleEntry = same
-      ? { ...last, count: last.count + 1, lastAt: at }
-      : { id: ++nextId, level, text, context, stack, at, lastAt: at, count: 1 }
+      ? { ...last, count: last.count + 1, lastAt: at, seq: ++nextId }
+      : { id: ++nextId, level, text, context, stack, at, lastAt: at, count: 1, seq: nextId }
     const entries = same
       ? [...current.entries.slice(0, -1), entry]
       : append(current.entries, entry, limits.console)
@@ -342,9 +382,38 @@ export function createSession(options: SessionOptions = {}): Session {
     )
   }
 
+  // The place of an action that started at `startedAt`: before the first entry
+  // that is not older. Its handler reported those entries before the action.
+  const placeBefore = (startedAt: number): number => {
+    const { console: lines, bridge, requests } = snapshot
+    let first = Infinity
+    const consider = (at: number, seq: number): void => {
+      if (at >= startedAt && seq < first) {
+        first = seq
+      }
+    }
+    lines.entries.forEach(entry => consider(entry.lastAt, entry.seq))
+    bridge.calls.forEach(call => consider(call.at, call.seq))
+    bridge.events.forEach(item => consider(item.at, item.id))
+    requests.entries.forEach(entry => consider(entry.at, entry.key))
+    return first === Infinity ? nextId : first - 0.5
+  }
+
   const onAction = (event: ActionEvent): Partial<SessionSnapshot> => {
+    const id = ++nextId
+    const node = nodeOfAction(
+      typeof event.renderId === 'number' ? trees.get(event.renderId) : undefined,
+      str(event.handlerId),
+      event.value,
+    )
     const entry: ActionEntry = {
-      id: ++nextId,
+      id,
+      ...(typeof event.startedAt === 'number'
+        ? { startedAt: event.startedAt, seq: placeBefore(event.startedAt) }
+        : { seq: id }),
+      ...(node === undefined
+        ? {}
+        : { nodeType: node.type, ...(node.label === '' ? {} : { label: node.label }) }),
       handlerId: str(event.handlerId),
       value: event.value,
       renderId: typeof event.renderId === 'number' ? event.renderId : undefined,
@@ -429,6 +498,7 @@ export function createSession(options: SessionOptions = {}): Session {
     if (event.phase === 'request') {
       const call: BridgeCall = {
         id,
+        seq: ++nextId,
         plugin: str(event.plugin),
         method: str(event.method),
         args: event.args,
@@ -445,6 +515,7 @@ export function createSession(options: SessionOptions = {}): Session {
         index === -1
           ? {
               id,
+              seq: ++nextId,
               plugin: str(event.plugin),
               method: str(event.method),
               pending: true,
@@ -658,6 +729,7 @@ export function createSession(options: SessionOptions = {}): Session {
     },
     reset() {
       log.reset()
+      trees.clear()
       renderTimes = []
       totalBytes = 0
       totalDuration = 0

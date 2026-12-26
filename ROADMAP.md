@@ -546,7 +546,7 @@ of the following hold.
   browser check sets a breakpoint through the map. A bridge trace carries
   the failure code. The preview lists every plugin call, answered by the
   development fallbacks, with the calls that carry credentials redacted as
-  on a watch. The Bridge panel answers a plugin call as a shell would: with
+  on a watch. The Simulate panel answers a plugin call as a shell would: with
   a failure of the plugin's table, with the shell's `DISABLED` or
   `NOT_IMPLEMENTED`, or, for a permission request, with every permission
   denied, which resolves with the data the shells send for a denial. The
@@ -594,7 +594,7 @@ of the following hold.
     cover it.
   - **Requests.** A view of `fetch` calls with status, timing and refusals
     by the network policy; the preview applies `network.allow` as a shell
-    does. In place: the Requests panel lists each call from the script's
+    does. In place: the Activity panel lists each call from the script's
     side, in the preview and in a development build on a watch, with no
     change to the shells, and the preview applies `network.allow` and a
     debug build's rules with the shells' messages; the core specs, a

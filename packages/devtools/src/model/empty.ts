@@ -20,6 +20,10 @@ export const WAITING_STATE: EmptyState = {
 }
 
 const CONNECTED: Record<PanelId, EmptyState> = {
+  activity: {
+    title: 'Everything the app does appears here: taps, plugin calls, requests, events and logs.',
+    step: 'Tap something in the app.',
+  },
   tree: {
     title: 'The screen tree appears here after the app renders.',
     step: 'Ask the app for its current screen.',
@@ -35,17 +39,10 @@ const CONNECTED: Record<PanelId, EmptyState> = {
     step: 'Ask the app for its stack.',
     refresh: true,
   },
-  bridge: {
-    title: 'Plugin calls appear here, with arguments, results and durations.',
-    step: 'Use a feature of the app that calls a plugin, such as haptics or storage.',
-  },
-  requests: {
-    title: 'Fetch calls appear here, with status, timing and refusals by the network policy.',
-    step: 'Use a screen of the app that loads data with fetch.',
-  },
-  console: {
-    title: 'Logs and errors from the app appear here.',
-    step: 'Call console.log in the app, or use a screen that logs.',
+  simulate: {
+    title: 'Sensor data and plugin failures to try appear here.',
+    step: 'Ask the app for its plugins.',
+    refresh: true,
   },
   performance: {
     title: 'Render times, payload sizes and slow calls appear here.',
@@ -57,7 +54,7 @@ const CONNECTED: Record<PanelId, EmptyState> = {
  * The empty state of a panel for a snapshot: the waiting text before the app
  * connects, the panel's own text after. An app that speaks another protocol
  * gets the compatibility message instead: on every panel for the
- * developer-tools protocol, whose events are not read, and on the Tree panel
+ * developer-tools protocol, whose events are not read, and on the Screen panel
  * for the render-tree schema, whose tree is not shown. It says nothing about
  * whether the panel has content; each panel decides that.
  */

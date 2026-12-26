@@ -26,7 +26,7 @@ const { send } = useDevtools()
 
 <style>
 .wd-root .wd-empty-state {
-  padding: 14px 12px;
+  padding: 22px 18px;
 }
 
 .wd-root .wd-empty-state p {

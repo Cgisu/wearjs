@@ -1,6 +1,5 @@
-import { bridgeErrorCount } from './bridge'
+import { activityProblems } from './activity'
 import { performanceWarnings } from './performance'
-import { requestFailureCount } from './requests'
 import { DEFAULT_THRESHOLDS } from './thresholds'
 import type { Thresholds } from './thresholds'
 import type { SessionSnapshot } from './types'
@@ -21,23 +20,16 @@ export interface PanelMeta {
 
 /** The tabs the inspector ships with, in order. The UI attaches a component to each id. */
 export const PANEL_META = [
-  { id: 'tree', title: 'Tree' },
+  { id: 'activity', title: 'Activity', badge: activityProblems },
+  { id: 'tree', title: 'Screen' },
   { id: 'state', title: 'State' },
   { id: 'navigation', title: 'Navigation' },
   {
-    id: 'bridge',
-    title: 'Bridge',
-    badge: snapshot => bridgeErrorCount(snapshot.bridge.calls),
-  },
-  {
-    id: 'requests',
-    title: 'Requests',
-    badge: snapshot => requestFailureCount(snapshot.requests.entries),
-  },
-  {
-    id: 'console',
-    title: 'Console',
-    badge: snapshot => snapshot.console.errors,
+    id: 'simulate',
+    title: 'Simulate',
+    // The answers that still wait for a call.
+    badge: snapshot => snapshot.answers.active.length,
+    badgeTone: 'warn',
   },
   {
     id: 'performance',

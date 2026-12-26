@@ -23,6 +23,8 @@ import {
   panelText,
   previewText,
   previewTitle,
+  showActivity,
+  showScreen,
   treeText,
 } from './lib/inspector.mjs'
 
@@ -95,16 +97,17 @@ await runSuite('session files on the dev page', async suite => {
 
   await suite.step('an error of the app is shown with its source position', async () => {
     await page.waitFor(async () => (await previewTitle(page)) === 'Workouts', 'the preview')
+    await showScreen(page)
     await page.waitFor(
       async () => (await treeText(page)).includes('Outdoor Run'),
       'the inspector tree',
     )
     await page.waitFor(async () => /Explode/.test(await previewText(page)), 'the Explode button')
-    await clickTab(page, 'Console')
+    await showActivity(page, 'Logs')
     if (!(await clickPreview(page, '^Explode'))) throw new Error('no "Explode" button')
     await page.waitFor(
       async () => new RegExp(`app/app\\.js:${boomLine}:\\d+`).test(await panelText(page)),
-      `the Console panel to map the error to app/app.js:${boomLine}`,
+      `the Activity panel to map the error to app/app.js:${boomLine}`,
     )
   })
 
@@ -163,7 +166,7 @@ await runSuite('session files on the dev page', async suite => {
     )
     if (buttons.includes('Refresh') || buttons.includes('Save') || !buttons.includes('Close file'))
       throw new Error(`unexpected controls of a file: ${buttons.join(', ')}`)
-    await clickTab(page, 'Tree')
+    await clickTab(page, 'Screen')
     await page.waitFor(
       async () => (await treeText(page)).includes('[removed]'),
       'the tree of the file with its texts removed',
@@ -173,7 +176,7 @@ await runSuite('session files on the dev page', async suite => {
   })
 
   await suite.step('a mapped frame of the file still opens the editor', async () => {
-    await clickTab(page, 'Console')
+    await showActivity(page, 'Logs')
     const place = new RegExp(`app/app\\.js:${boomLine}:\\d+`)
     await page.waitFor(
       async () =>
@@ -190,7 +193,7 @@ await runSuite('session files on the dev page', async suite => {
 
   await suite.step('Close file returns to the app', async () => {
     if (!(await clickByText(page, BAR, '^Close file$'))) throw new Error('no Close file button')
-    await clickTab(page, 'Tree')
+    await clickTab(page, 'Screen')
     await page.waitFor(
       async () =>
         (await barText()).includes('Connected') && (await treeText(page)).includes('Outdoor Run'),

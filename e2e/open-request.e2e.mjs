@@ -9,11 +9,12 @@ import { runSuite } from './lib/suite.mjs'
 import {
   clickPreview,
   clickTab,
-  waitForHistoryLine,
   panelText,
   previewTitle,
   sendOpenRequest,
+  showScreen,
   treeText,
+  waitForHistoryLine,
 } from './lib/inspector.mjs'
 
 /** The workouts app with `open` on its detail screen and a Notify button. */
@@ -71,6 +72,7 @@ await runSuite('open requests in the dev page', async suite => {
 
   await suite.step('the edited app renders and the Navigation panel offers the form', async () => {
     await waitTitle('Workouts')
+    await showScreen(page)
     await page.waitFor(
       async () => (await treeText(page)).includes('Notify'),
       'the inspector tree to show the Notify button',
@@ -165,7 +167,7 @@ await runSuite('open requests in the dev page', async suite => {
     )
     await page.evaluate("window.__WEAR_DEVTOOLS__.send({ type: 'back' })")
     await waitTitle('Workouts')
-    await clickTab(page, 'Tree')
+    await clickTab(page, 'Screen')
   })
 
   await suite.step('the page reported no uncaught errors', async () => {

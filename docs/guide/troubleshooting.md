@@ -348,7 +348,7 @@ The inspector is the `@wearjs/devtools` package, and its script and stylesheet e
 No editor is configured. Start wear dev with --editor <command>, or set WEAR_EDITOR (for example WEAR_EDITOR=code).
 ```
 
-The Console panel shows this once. Start `wear dev --editor code` (any command that opens a file), or set `WEAR_EDITOR`; `VISUAL`, `EDITOR` and `code` on `PATH` are tried after that.
+The Activity panel shows this once. Start `wear dev --editor code` (any command that opens a file), or set `WEAR_EDITOR`; `VISUAL`, `EDITOR` and `code` on `PATH` are tried after that.
 
 ```text message
 "<name>" runs in a terminal and is not launched from the dev server. Set --editor or WEAR_EDITOR to an editor with a window, for example code.
@@ -362,7 +362,7 @@ The terminal prints the last line once. `ENOENT` means the executable is not on 
 
 ### A frame shows the address of the bundle
 
-A frame that reads `http://127.0.0.1:<port>/__wear/app.js:<line>:<column>` was not mapped; the Console panel marks it with a tooltip:
+A frame that reads `http://127.0.0.1:<port>/__wear/app.js:<line>:<column>` was not mapped; the Activity panel marks it with a tooltip:
 
 ```text message
 This position could not be mapped to a source file. Reload the page after a rebuild.
@@ -372,7 +372,7 @@ The server maps only positions of the build the page loaded, so an error from be
 
 ### A frame of a device shows `app.js` and a line
 
-A frame that reads `at app.js:<line>:<column>` was not mapped; the Console panel marks it with a tooltip:
+A frame that reads `at app.js:<line>:<column>` was not mapped; the Activity panel marks it with a tooltip:
 
 ```text message
 This position could not be mapped to a source file. The app runs a script this server did not build, or one it no longer keeps.

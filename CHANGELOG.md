@@ -80,6 +80,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The inspector is laid out anew. One Activity panel lists what the app did,
+  newest first, in place of the Bridge, Requests and Console panels: taps,
+  plugin calls, requests, plugin events, `console` output and errors, with
+  filters, a search box and a badge that counts what failed. A tap is named by
+  its button and stands before what its handler did (the `action` event of a
+  development build carries `startedAt`). The Simulate panel makes a plugin
+  call fail and sends sensor data; "Make this call fail" in the details of a
+  call opens it with that call filled in, and the method is chosen from a
+  list. The Tree panel is called Screen, and Inspect opens it.
+- The text of the inspector can be selected, and Copy buttons take a line's
+  details, the lines shown, the outline, a node's props or a state. The
+  divider between two parts of a panel moves with the mouse and the keyboard,
+  its place is remembered, and in a narrow panel the parts stand one above the
+  other. Rows were buttons before, whose text a browser does not select.
 - A `wear` command stops with an error when it is given more arguments than it
   takes, where it ignored them before: `wear doctor extra` reports
   `error: too many arguments for 'doctor'. Expected 0 arguments but got 1.`

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   countNodes,
   describeNode,
@@ -16,7 +16,10 @@ import {
 import type { TreeNode } from '../model'
 import { useDevtools } from './context'
 import EmptyState from './EmptyState.vue'
+import CopyButton from './CopyButton.vue'
 import NodeDetails from './NodeDetails.vue'
+import { usePicked } from './picked'
+import SplitPane from './SplitPane.vue'
 
 const { adapter, snapshot } = useDevtools()
 
@@ -197,19 +200,29 @@ function clearFilter(): void {
   warningsOnly.value = false
 }
 
-let stopPicks: (() => void) | undefined
-onMounted(() => {
-  stopPicks = adapter.onPreviewSelect?.(path => {
+const picked = usePicked()
+watch(
+  picked,
+  path => {
+    if (path === null) {
+      return
+    }
+    picked.value = null
     const node = findNode(tree.value, path)
     if (node) {
       select(node, true)
     }
-  })
-})
+  },
+  { immediate: true },
+)
 onBeforeUnmount(() => {
-  stopPicks?.()
   adapter.highlight?.(null)
 })
+
+const outlineText = (): string =>
+  rows.value
+    .map(row => `${'  '.repeat(row.depth)}${row.node.type} ${row.node.label}`.trimEnd())
+    .join('\n')
 
 const rowId = (path: string): string => `wd-node-${path.replace(/\./g, '-')}`
 const activeId = computed(() =>
@@ -222,143 +235,106 @@ const markOf = (path: string): string | undefined => {
 </script>
 
 <template>
-  <div class="tree" @keydown="onPanelKey">
-    <section class="outline-pane" aria-label="Outline">
-      <div v-if="tree" class="filter-bar">
-        <input
-          ref="filterInput"
-          v-model="query"
-          class="wd-input filter"
-          type="search"
-          placeholder="Filter nodes"
-          aria-label="Filter nodes by type, label or value"
-          aria-keyshortcuts="/ Control+F Meta+F"
-          title="Filter nodes (/ or Ctrl+F). Escape clears it."
-          spellcheck="false"
-          autocomplete="off"
-          @keydown="onFilterKey"
-        />
-        <button
-          v-if="warningCount > 0"
-          type="button"
-          class="wd-chip warn-chip"
-          :aria-pressed="warningsOnly"
-          title="Show only the nodes with warnings"
-          @click="warningsOnly = !warningsOnly"
-        >
-          <span class="glyph" aria-hidden="true">▲</span>
-          {{ warningCount }} {{ warningCount === 1 ? 'warning' : 'warnings' }}
-        </button>
-        <span class="filter-status wd-muted" role="status">{{ filterStatus }}</span>
-      </div>
-      <div
-        v-if="tree && rows.length > 0"
-        ref="outline"
-        class="outline"
-        role="tree"
-        tabindex="0"
-        aria-label="Render tree"
-        :aria-activedescendant="activeId"
-        @keydown="onKey"
-      >
-        <div
-          v-for="row in rows"
-          :id="rowId(row.node.path)"
-          :key="row.node.path"
-          class="row"
-          :class="{ selected: row.node.path === selection?.path, hit: filtering && row.match }"
-          role="treeitem"
-          :aria-level="row.depth + 1"
-          :aria-expanded="row.expandable ? row.expanded : undefined"
-          :aria-selected="row.node.path === selection?.path"
-          :style="{ paddingLeft: `${6 + row.depth * 14}px` }"
-          @click="select(row.node)"
-          @mouseenter="adapter.highlight?.(row.node.path)"
-          @mouseleave="adapter.highlight?.(selection?.path ?? null)"
-        >
-          <span
-            class="twisty"
-            :class="{ open: row.expanded, leaf: !row.expandable }"
-            aria-hidden="true"
-            @click.stop="row.expandable && !filtering && setCollapsed(row.node.path, row.expanded)"
-          ></span>
-          <span class="type wd-mono">{{ row.node.type }}</span>
-          <span v-if="row.node.label" class="label">{{ row.node.label }}</span>
-          <span v-if="row.node.action" class="verb">{{ row.node.action.verb }}</span>
-          <template v-if="markOf(row.node.path)">
-            <span class="mark" :title="markOf(row.node.path)" aria-hidden="true">▲</span>
-            <span class="wd-sr">{{ markOf(row.node.path) }}</span>
-          </template>
+  <SplitPane
+    name="screen"
+    class="tree"
+    label="Resize the outline"
+    :initial="[46, 45]"
+    @keydown="onPanelKey"
+  >
+    <template #first>
+      <section class="outline-pane" aria-label="Outline">
+        <div v-if="tree" class="wd-toolbar">
+          <input
+            ref="filterInput"
+            v-model="query"
+            class="wd-input filter"
+            type="search"
+            placeholder="Filter nodes"
+            aria-label="Filter nodes by type, label or value"
+            aria-keyshortcuts="/ Control+F Meta+F"
+            title="Filter nodes (/ or Ctrl+F). Escape clears it."
+            spellcheck="false"
+            autocomplete="off"
+            @keydown="onFilterKey"
+          />
+          <button
+            v-if="warningCount > 0"
+            type="button"
+            class="wd-chip warn-chip"
+            :aria-pressed="warningsOnly"
+            title="Show only the nodes with warnings"
+            @click="warningsOnly = !warningsOnly"
+          >
+            <span class="glyph" aria-hidden="true">▲</span>
+            {{ warningCount }} {{ warningCount === 1 ? 'warning' : 'warnings' }}
+          </button>
+          <span class="filter-status wd-muted" role="status">{{ filterStatus }}</span>
+          <CopyButton label="Copy the outline" :text="outlineText" />
         </div>
-      </div>
-      <div v-else-if="tree" class="wd-empty-state">
-        <p class="wd-empty-title">No nodes match the filter.</p>
-        <p class="wd-empty-step">
-          Filter by a node type such as <span class="wd-mono">button</span>, or by a word on the
-          screen.
-          <button type="button" class="wd-btn" @click="clearFilter">Clear the filter</button>
-        </p>
-      </div>
-      <EmptyState v-else :state="emptyState('tree', snapshot)" />
-    </section>
-
-    <section class="details-pane" aria-label="Details">
-      <NodeDetails v-if="details" :key="details.path" :details="details" />
-      <p v-else-if="tree" class="empty">Select a node to see its props, schema and warnings.</p>
-    </section>
-  </div>
+        <div
+          v-if="tree && rows.length > 0"
+          ref="outline"
+          class="outline"
+          role="tree"
+          tabindex="0"
+          aria-label="Render tree"
+          :aria-activedescendant="activeId"
+          @keydown="onKey"
+        >
+          <div
+            v-for="row in rows"
+            :id="rowId(row.node.path)"
+            :key="row.node.path"
+            class="row"
+            :class="{ selected: row.node.path === selection?.path, hit: filtering && row.match }"
+            role="treeitem"
+            :aria-level="row.depth + 1"
+            :aria-expanded="row.expandable ? row.expanded : undefined"
+            :aria-selected="row.node.path === selection?.path"
+            :style="{ paddingLeft: `${10 + row.depth * 16}px` }"
+            @click="select(row.node)"
+            @mouseenter="adapter.highlight?.(row.node.path)"
+            @mouseleave="adapter.highlight?.(selection?.path ?? null)"
+          >
+            <span
+              class="twisty"
+              :class="{ open: row.expanded, leaf: !row.expandable }"
+              aria-hidden="true"
+              @click.stop="
+                row.expandable && !filtering && setCollapsed(row.node.path, row.expanded)
+              "
+            ></span>
+            <span class="type wd-mono">{{ row.node.type }}</span>
+            <span v-if="row.node.label" class="label">{{ row.node.label }}</span>
+            <span v-if="row.node.action" class="verb">{{ row.node.action.verb }}</span>
+            <template v-if="markOf(row.node.path)">
+              <span class="mark" :title="markOf(row.node.path)" aria-hidden="true">▲</span>
+              <span class="wd-sr">{{ markOf(row.node.path) }}</span>
+            </template>
+          </div>
+        </div>
+        <div v-else-if="tree" class="wd-empty-state">
+          <p class="wd-empty-title">No nodes match the filter.</p>
+          <p class="wd-empty-step">
+            Filter by a node type such as <span class="wd-mono">button</span>, or by a word on the
+            screen.
+            <button type="button" class="wd-btn" @click="clearFilter">Clear the filter</button>
+          </p>
+        </div>
+        <EmptyState v-else :state="emptyState('tree', snapshot)" />
+      </section>
+    </template>
+    <template #second>
+      <section class="details-pane" aria-label="Details">
+        <NodeDetails v-if="details" :key="details.path" :details="details" />
+        <p v-else-if="tree" class="empty">Select a node to see its props, schema and warnings.</p>
+      </section>
+    </template>
+  </SplitPane>
 </template>
 
 <style scoped>
-/* The panel element in the shell is the size container: an element cannot
-   answer a container query about itself. */
-.tree {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 45%) minmax(0, 1fr);
-  min-height: 0;
-}
-
-@container (min-width: 640px) {
-  .tree {
-    grid-template-columns: minmax(240px, 5fr) minmax(300px, 6fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .outline-pane {
-    border-bottom: 0;
-    border-right: 1px solid var(--wd-border);
-  }
-}
-
-.outline-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  border-bottom: 1px solid var(--wd-border);
-}
-
-.details-pane {
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-}
-
-.filter-bar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--wd-border);
-  background: var(--wd-bg);
-}
-
 .filter {
   flex: 1 1 140px;
   min-width: 0;
@@ -375,16 +351,11 @@ const markOf = (path: string): string | undefined => {
   font-size: 9px;
 }
 
-.filter-status {
-  font-size: 11px;
-}
-
 .filter-status:empty {
   display: none;
 }
 
 .outline {
-  flex: 1 0 auto;
   padding: 4px 0;
 }
 
@@ -396,8 +367,8 @@ const markOf = (path: string): string | undefined => {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 8px 0 6px;
+  min-height: 27px;
+  padding: 0 12px 0 6px;
   cursor: default;
   white-space: nowrap;
 }

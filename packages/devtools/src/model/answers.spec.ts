@@ -5,6 +5,7 @@ import {
   answerMethods,
   clearAnswerCommand,
   describeAnswer,
+  latestMethod,
   failureChoices,
   failureParams,
   readAnswers,
@@ -139,6 +140,20 @@ describe('the answers the form offers', () => {
 })
 
 describe('the methods the form suggests', () => {
+  it('start with the one the app called last, when it called one', () => {
+    const call = (plugin: string, method: string): BridgeCall => ({
+      id: method,
+      seq: 1,
+      plugin,
+      method,
+      pending: false,
+      at: 1,
+    })
+    const calls = [call('Storage', 'get'), call('Storage', 'set'), call('Health', 'stop')]
+    expect(latestMethod(calls, 'Storage')).toBe('set')
+    expect(latestMethod(calls, 'Location')).toBeUndefined()
+  })
+
   it('come from the table, the permission requests and the calls so far', () => {
     const calls: BridgeCall[] = [
       { id: '1', plugin: 'Health', method: 'getDailyTotals', pending: false, at: 1 },
@@ -309,9 +324,11 @@ describe('an answer the app holds', () => {
   }
 
   it('reads as one line and is cleared by its plugin and method', () => {
-    expect(describeAnswer(rule)).toBe('Health.readHeartRate: PERMISSION_DENIED, next call')
+    expect(describeAnswer(rule)).toBe(
+      'The next call of Health.readHeartRate gets PERMISSION_DENIED.',
+    )
     expect(describeAnswer({ ...rule, repeat: true })).toBe(
-      'Health.readHeartRate: PERMISSION_DENIED, every call until cleared',
+      'Every call of Health.readHeartRate gets PERMISSION_DENIED, until you remove this.',
     )
     expect(
       describeAnswer({
@@ -320,7 +337,7 @@ describe('an answer the app holds', () => {
         answer: { kind: 'permissionsDenied' },
         repeat: false,
       }),
-    ).toBe('Location.requestPermissions: every permission denied, next call')
+    ).toBe('The next call of Location.requestPermissions gets every permission denied.')
     expect(clearAnswerCommand(rule)).toEqual({
       type: 'clearPluginAnswers',
       plugin: 'Health',

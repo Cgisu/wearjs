@@ -24,6 +24,26 @@ export {
 } from './warnings'
 export { isColorScheme, resolveColorScheme, themeAttributes } from './theme'
 export type { ColorScheme, SystemPreference, ThemeAttributes } from './theme'
+export {
+  ACTIVITY_FILTERS,
+  activityCounts,
+  activityItems,
+  activityKindTitle,
+  activityListText,
+  activityProblems,
+  activityText,
+  filterActivity,
+  formatDuration,
+} from './activity'
+export type {
+  ActivityFilter,
+  ActivityItem,
+  ActivityKind,
+  ActivitySource,
+  ActivityTone,
+} from './activity'
+export { clampSplit, splitKey, storedSplit } from './split'
+export type { SplitLimits } from './split'
 export { commandsAllowed, emptyState, treeShown, WAITING_STATE } from './empty'
 export type { EmptyState } from './empty'
 export {

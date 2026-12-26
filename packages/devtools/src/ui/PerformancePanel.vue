@@ -40,10 +40,10 @@ function clear(): void {
 
 <template>
   <div class="perf">
-    <div class="toolbar">
+    <div class="wd-toolbar bar">
       <span class="wd-muted">
         Limits: payload {{ formatBytes(thresholds.payloadBytes) }}, render
-        {{ thresholds.renderMs }} ms, {{ thresholds.rendersPerSecond }} renders per second, bridge
+        {{ thresholds.renderMs }} ms, {{ thresholds.rendersPerSecond }} renders per second, plugin
         call {{ thresholds.bridgeCallMs }} ms.
       </span>
       <button type="button" class="wd-btn" @click="clear">Clear</button>
@@ -101,11 +101,9 @@ function clear(): void {
       </ul>
     </section>
 
-    <section aria-label="Slowest bridge calls">
-      <h3 class="wd-heading">Slowest bridge calls</h3>
-      <p v-if="slowest.length === 0" class="wd-empty">
-        No completed bridge calls with a duration yet.
-      </p>
+    <section aria-label="Slowest plugin calls">
+      <h3 class="wd-heading">Slowest plugin calls</h3>
+      <p v-if="slowest.length === 0" class="wd-empty">No plugin call has been answered yet.</p>
       <ol v-else class="slowest">
         <li v-for="call in slowest" :key="call.id + ':' + call.at">
           <span class="wd-mono wd-muted time">{{ formatTime(call.at) }}</span>
@@ -129,15 +127,8 @@ function clear(): void {
   overflow: auto;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.bar {
   justify-content: space-between;
-  gap: 4px 10px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--wd-border);
-  background: var(--wd-bg-alt);
 }
 
 .figures {
@@ -150,12 +141,8 @@ function clear(): void {
 }
 
 .figure {
-  padding: 5px 10px;
+  padding: 8px 12px;
   background: var(--wd-bg);
-}
-
-.figure dt {
-  font-size: 11px;
 }
 
 .figure dd {
@@ -183,8 +170,8 @@ function clear(): void {
 .charts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 14px;
+  padding: 12px;
   border-bottom: 1px solid var(--wd-border);
 }
 
@@ -213,7 +200,7 @@ function clear(): void {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 4px 10px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--wd-border);
   background: var(--wd-warn-bg);
 }
@@ -227,12 +214,8 @@ function clear(): void {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 3px 10px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--wd-border);
-}
-
-.time {
-  font-size: 11px;
 }
 
 .name {

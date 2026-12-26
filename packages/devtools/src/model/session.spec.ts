@@ -432,6 +432,7 @@ describe('bridge', () => {
     expect(session.snapshot.bridge.calls).toEqual([
       {
         id: 'a',
+        seq: 1,
         plugin: 'Storage',
         method: 'get',
         args: { key: 'k' },

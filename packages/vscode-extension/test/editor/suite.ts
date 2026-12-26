@@ -641,7 +641,7 @@ async function steps(): Promise<void> {
   )
 
   await step(
-    "the Bridge panel's answer form in the framed inspector answers the next plugin call of the app",
+    "the Simulate panel's answer form in the framed inspector answers the next plugin call of the app",
     async () => {
       const [dev] = runsOf('dev', '--port', '0', '--embed')
       const frame = await previewFrame(dev)
@@ -651,11 +651,11 @@ async function steps(): Promise<void> {
       }
       // The tab's label may carry a count after the name.
       const tab = await frame.evaluate<boolean>(
-        `(() => { const el = [...document.querySelectorAll('[role=tab]')].find(e => e.textContent.trim().startsWith('Bridge')); if (!el) return false; el.click(); return true })()`,
+        `(() => { const el = [...document.querySelectorAll('[role=tab]')].find(e => e.textContent.trim().startsWith('Simulate')); if (!el) return false; el.click(); return true })()`,
         true,
       )
       if (!tab) {
-        throw new Error('no Bridge tab in the framed inspector')
+        throw new Error('no Simulate tab in the framed inspector')
       }
       const form = '.wd-panel .answer-form'
       await waitFor(
@@ -672,10 +672,15 @@ async function steps(): Promise<void> {
       if (!(await set(`${form} select[aria-label="Plugin to answer"]`, 'Greeter', 'change'))) {
         throw new Error('no plugin field')
       }
-      if (!(await set(`${form} input[aria-label="Method to answer"]`, 'greet', 'input'))) {
-        throw new Error('no method field')
-      }
-      const answer = 'Shell: notImplemented (NOT_IMPLEMENTED)'
+      // The method the app called last is the first choice.
+      await waitFor(
+        () =>
+          frame.evaluate<boolean>(
+            `document.querySelector('${form} select[aria-label="Method to answer"]')?.value === 'greet'`,
+          ),
+        'the form to choose the method the app called',
+      )
+      const answer = 'NOT_IMPLEMENTED (not built for this watch)'
       await waitFor(
         () =>
           frame.evaluate<boolean>(
@@ -685,7 +690,7 @@ async function steps(): Promise<void> {
       )
       await set(`${form} input[aria-label="Value for platform"]`, 'wearos', 'input')
       await clickIn(frame, `${form} button`, 'Set answer')
-      const held = 'Greeter.greet: NOT_IMPLEMENTED, next call'
+      const held = 'The next call of Greeter.greet gets NOT_IMPLEMENTED.'
       await waitFor(
         () =>
           frame.evaluate<boolean>(

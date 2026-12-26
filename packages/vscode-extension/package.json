@@ -418,7 +418,7 @@
           {
             "id": "inspect",
             "title": "Inspect a screen",
-            "description": "The preview panel holds the inspector. Select a node in its Tree tab to see the props it was drawn with; the State and Bridge tabs show the stores and the plugin calls.\n[Open the Inspector](command:wear.openPreview)",
+            "description": "The preview panel holds the inspector. Its Activity tab lists what the app did; select a node in the Screen tab to see the props it was drawn with, and the State tab shows the stores.\n[Open the Inspector](command:wear.openPreview)",
             "media": {
               "svg": "media/walkthrough/inspect.svg",
               "altText": "The inspector next to the watch preview, with a tree of screen nodes and the props of the selected one."

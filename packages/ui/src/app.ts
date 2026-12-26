@@ -1302,7 +1302,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.scheduler.runAction(() => this.run(action))
   }
 
-  private traceAction(action: ActionPayload, outcome: ActionOutcome): void {
+  private traceAction(action: ActionPayload, outcome: ActionOutcome, startedAt?: number): void {
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({
         type: 'action',
@@ -1310,6 +1310,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
         value: action.value,
         renderId: action.renderId,
         outcome,
+        ...(startedAt === undefined ? {} : { startedAt }),
       })
     }
   }
@@ -1342,6 +1343,10 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     const screenId = this.currentFrame().screenId
     let outcome: ActionOutcome = 'handled'
+    let startedAt: number | undefined
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      startedAt = Date.now()
+    }
     try {
       if (
         !rendered.registry.dispatch(
@@ -1356,7 +1361,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       outcome = 'error'
       reportError(error, `handler on screen "${screenId}"`)
     }
-    this.traceAction(action, outcome)
+    this.traceAction(action, outcome, startedAt)
   }
 }
 

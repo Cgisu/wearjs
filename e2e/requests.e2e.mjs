@@ -1,12 +1,18 @@
 // The app's fetch calls in the preview: the network policy of the project
-// applied as a shell applies it, and the calls listed in the Requests panel.
+// applied as a shell applies it, and the calls listed in the Activity panel.
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { launchBrowser } from './lib/browser.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
-import { clickByText, clickPreview, clickTab, previewText, tabNames } from './lib/inspector.mjs'
+import {
+  activityLines,
+  clickByText,
+  clickPreview,
+  previewText,
+  showActivity,
+} from './lib/inspector.mjs'
 
 /** An app that shows what its last fetch settled with. */
 const app = origin => `import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'
@@ -86,12 +92,6 @@ await runSuite('requests in the preview', async suite => {
       `the preview to show "result ${expected}"`,
     )
   }
-  /** Each row of the Requests panel as `<request> | <status> | <kind>`. */
-  const rows = () =>
-    page.evaluate(
-      `[...document.querySelectorAll('.wd-panel table.list tbody tr')].map(r => [r.querySelector('.name'), r.querySelector('.wd-pill'), r.querySelector('.code')].map(e => (e ? e.textContent.replace(/\\s+/g, ' ').trim() : '')).join(' | '))`,
-    )
-
   await suite.step('an allowed call reaches the server and the app reads the answer', async () => {
     await page.waitFor(async () => (await result()) === 'none', 'the app to render')
     await tap('Load', '200 3')
@@ -110,21 +110,21 @@ await runSuite('requests in the preview', async suite => {
   )
 
   await suite.step(
-    'the Requests panel lists the allowed call and the refused one with its reason',
+    'Activity lists the allowed call and the refused one with its reason',
     async () => {
-      const tabs = await tabNames(page)
-      if (!tabs.some(tab => tab.startsWith('Requests')))
-        throw new Error(`no Requests tab among ${tabs.join(', ')}`)
-      if (!(await clickTab(page, 'Requests'))) throw new Error('could not open the Requests tab')
-      await page.waitFor(async () => (await rows()).length === 2, 'two rows in the Requests panel')
-      const [refused, loaded] = await rows()
+      await showActivity(page, 'Requests')
+      await page.waitFor(
+        async () => (await activityLines(page, 'request')).length === 2,
+        'two requests in the Activity list',
+      )
+      const [refused, loaded] = await activityLines(page, 'request')
       const host = new URL(origin).host
-      if (loaded !== `GET ${host}/items | 200 | `)
+      if (loaded !== `GET ${host}/items |  | 200 |  | `)
         throw new Error(`the allowed call is not listed with its status: ${loaded}`)
-      if (refused !== 'GET not-listed.example/items | refused | BLOCKED')
+      if (refused !== 'GET not-listed.example/items |  | Refused | BLOCKED | ')
         throw new Error(`the refused call is not listed as refused: ${refused}`)
       // The page's own requests to the dev server (logs, source positions) are not the app's.
-      if ((await rows()).some(row => row.includes('__wear')))
+      if ((await activityLines(page, 'request')).some(row => row.includes('__wear')))
         throw new Error('a request of the page is listed as one of the app')
     },
   )
@@ -132,14 +132,15 @@ await runSuite('requests in the preview', async suite => {
   await suite.step(
     'the details of the refusal give the policy’s reason, credentials redacted',
     async () => {
-      if (!(await clickByText(page, '.wd-panel table.list button.pick', 'not-listed\\.example')))
-        throw new Error('no row button for the refused call')
+      if (!(await clickByText(page, '.wd-panel tr.line', 'not-listed\\.example')))
+        throw new Error('no line for the refused call')
       const details = () =>
         page.evaluate(
           `(document.querySelector('.wd-panel .detail')?.innerText ?? '').replace(/\\s+/g, ' ')`,
         )
       await page.waitFor(
-        async () => (await details()).includes('Refused by the network policy'),
+        async () =>
+          (await details()).includes('The app may only reach the hosts under network.allow'),
         'the details of the refused call',
       )
       const text = await details()

@@ -224,7 +224,7 @@ const isChanged = (row: ValueRow): boolean => row.depth === 0 && props.changed.i
         :aria-level="row.depth + 1"
         :aria-expanded="row.expandable ? row.expanded : undefined"
         :aria-selected="row.path === active"
-        :style="{ paddingLeft: `${6 + row.depth * 14}px` }"
+        :style="{ paddingLeft: `${10 + row.depth * 16}px` }"
         @click="select(row)"
         @dblclick="begin(row)"
       >
@@ -288,9 +288,8 @@ const isChanged = (row: ValueRow): boolean => row.depth === 0 && props.changed.i
   display: flex;
   align-items: baseline;
   gap: 6px;
-  min-height: 22px;
-  padding: 1px 8px 1px 6px;
-  white-space: nowrap;
+  min-height: 24px;
+  padding: 2px 12px 2px 6px;
 }
 
 .vt-row:hover {
@@ -356,8 +355,8 @@ const isChanged = (row: ValueRow): boolean => row.depth === 0 && props.changed.i
 
 .val {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .kind-string {
@@ -387,14 +386,12 @@ const isChanged = (row: ValueRow): boolean => row.depth === 0 && props.changed.i
 .vt-edit {
   flex: none;
   margin-left: auto;
-  padding: 0 7px;
-  font-size: 11px;
+  padding: 0 9px;
 }
 
 .wd-problem {
   margin: 0;
   padding-right: 8px;
   color: var(--wd-error);
-  font-size: 11px;
 }
 </style>

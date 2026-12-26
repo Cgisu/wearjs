@@ -1162,6 +1162,8 @@ describe('developer tools', () => {
       ['back', ['home']],
     ])
     expect(only('action').map(e => e.outcome)).toEqual(['handled', 'back'])
+    // The time the handler started, for tools that put the action before what it did.
+    expect(only('action').map(e => typeof e.startedAt)).toEqual(['number', 'undefined'])
   })
 
   it('reports a render event for each payload sent, and none for a render that sends nothing', async () => {

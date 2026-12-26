@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { describeOutcome, formatValue, numberCommand } from '../model'
 import type { NodeDetails, NodeWarningKind } from '../model'
 import { useDevtools } from './context'
+import CopyButton from './CopyButton.vue'
 
 const props = defineProps<{ details: NodeDetails }>()
 
@@ -14,6 +15,16 @@ const WARNING_KINDS: Record<NodeWarningKind, string> = {
 }
 
 const { snapshot, send } = useDevtools()
+
+const nodeText = (): string =>
+  JSON.stringify(
+    {
+      type: props.details.type,
+      ...Object.fromEntries(props.details.props.map(prop => [prop.name, prop.value])),
+    },
+    null,
+    2,
+  )
 
 const sent = ref<{ handlerId: string; after: number } | null>(null)
 
@@ -83,6 +94,7 @@ const outcomeTone = computed(() =>
       <div class="title">
         <span class="type wd-mono">{{ details.type }}</span>
         <span class="path wd-mono wd-muted">{{ details.path }}</span>
+        <CopyButton class="copy" label="Copy the node as JSON" :text="nodeText" />
       </div>
       <p v-if="details.label" class="label">{{ details.label }}</p>
       <p v-if="details.reference" class="summary">{{ details.reference.summary }}</p>
@@ -189,7 +201,7 @@ const outcomeTone = computed(() =>
 
 <style scoped>
 .details {
-  padding: 8px 12px 16px;
+  padding: 12px 14px 20px;
 }
 
 .head p {
@@ -209,6 +221,10 @@ const outcomeTone = computed(() =>
   font-weight: 600;
 }
 
+.copy {
+  margin-left: auto;
+}
+
 .label {
   color: var(--wd-fg);
 }
@@ -225,9 +241,9 @@ const outcomeTone = computed(() =>
 
 .warning {
   margin: 6px 0;
-  padding: 4px 8px;
+  padding: 8px 12px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--wd-warn-bg);
   color: var(--wd-warn);
 }
@@ -255,16 +271,13 @@ const outcomeTone = computed(() =>
 }
 
 .block {
-  margin-top: 12px;
+  margin-top: 18px;
 }
 
 h3 {
-  margin: 0 0 4px;
-  color: var(--wd-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  margin: 0 0 5px;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .action {
@@ -310,7 +323,7 @@ h3 {
 }
 
 .props td {
-  padding: 4px 6px 4px 0;
+  padding: 6px 6px 6px 0;
   border-bottom: 1px solid var(--wd-border);
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -327,7 +340,6 @@ h3 {
 .doc {
   display: block;
   color: var(--wd-muted);
-  font-size: 11px;
 }
 
 .flag {
