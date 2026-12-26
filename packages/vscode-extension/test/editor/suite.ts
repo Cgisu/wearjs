@@ -391,8 +391,8 @@ async function steps(): Promise<void> {
   await step('a configuration finding of wear doctor shows on wear.config.json', async () => {
     const original = fs.readFileSync(configUri.fsPath, 'utf8')
     const config = JSON.parse(original) as { capabilities?: Record<string, boolean> }
-    // Valid against the schema, refused across keys: health needs its usage descriptions.
-    config.capabilities = { ...config.capabilities, health: true }
+    // Valid against the schema, refused across keys, in a project with no platform yet.
+    config.capabilities = { ...config.capabilities, push: true, notifications: false }
     await setText(configUri, `${JSON.stringify(config, null, 2)}\n`)
     const found = await waitFor(
       () => wearDiagnostics(configUri).find(item => codeOf(item) === 'config-invalid'),
