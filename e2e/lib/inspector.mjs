@@ -232,4 +232,32 @@ export const emulateScheme = (page, value) =>
   })
 
 /** Click a toolbar button of the dev page by its text. */
-export const clickToolbar = (page, label) => clickByText(page, '.wear-toolbar button', `^${label}$`)
+export const clickToolbar = (page, label) =>
+  clickByText(page, '.wear-toolbar button, .wear-stage-tools button', `^${label}$`)
+
+/** What the page's bar says about the app on show. */
+export const pageStatus = page =>
+  page.evaluate("document.querySelector('.wear-status')?.textContent.trim() ?? ''")
+
+/** The name of the app that runs in the page itself, among the targets. */
+export const WEB_TARGET = 'Copy on this computer'
+
+/** The targets the page's bar offers, and which one is chosen; empty while it offers none. */
+export const pageTargets = page =>
+  page.evaluate(`(() => {
+    const group = document.querySelector('[role=radiogroup][aria-label=Target]')
+    return group && !group.hidden
+      ? [...group.querySelectorAll('[role=radio]')].map(b => ({ label: b.textContent.trim(), chosen: b.getAttribute('aria-checked') === 'true' }))
+      : []
+  })()`)
+
+export const chosenTarget = async page =>
+  (await pageTargets(page)).find(target => target.chosen)?.label
+
+/** Choose the target whose name contains `label`. */
+export const chooseTarget = (page, label) =>
+  page.evaluate(`(() => {
+    const found = [...document.querySelectorAll('[role=radiogroup][aria-label=Target] [role=radio]')].find(b => b.textContent.includes(${JSON.stringify(label)}))
+    if (found) found.click()
+    return Boolean(found)
+  })()`)

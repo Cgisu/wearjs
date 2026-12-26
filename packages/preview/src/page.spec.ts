@@ -38,7 +38,7 @@ import {
 } from './page-model'
 import type { DeviceTarget } from './page-model'
 import { BACK_HANDLER } from './render'
-import { PAGE_CSS } from './index'
+import { PAGE_CSS, PREVIEW_CSS } from './index'
 import type { ActionPayload, RenderPayload } from '@wearjs/ui'
 
 describe('eventToEntry', () => {
@@ -245,13 +245,23 @@ describe('BoundedQueue', () => {
 })
 
 describe('PAGE_CSS', () => {
-  it('stacks below 720 px', () => {
-    expect(PAGE_CSS).toContain('max-width: 720px')
+  it('gives the room beside the watch to the inspector or the console', () => {
+    expect(PAGE_CSS).toMatch(/\.wear-panel-root \{[^}]*flex: 1 1 0/)
+    expect(PAGE_CSS).toMatch(/\.wear-console \{[^}]*flex: 1 1 0/)
+    expect(PAGE_CSS).toMatch(/\.wear-stacked \{[^}]*flex-direction: column/)
   })
 
-  it('gives the panel root about 55% of the width, at least 380 px, and stacks below 900 px', () => {
-    expect(PAGE_CSS).toMatch(/\.wear-panel-root \{[^}]*flex: 0 0 55%[^}]*min-width: 380px/)
-    expect(PAGE_CSS).toContain('max-width: 900px')
+  it('shares no class with the drawing of the watch, and styles no control of the app', () => {
+    const classes = (css: string): Set<string> => new Set(css.match(/\.wear-[a-z-]+/g) ?? [])
+    const drawn = classes(PREVIEW_CSS)
+    expect(drawn.size).toBeGreaterThan(20)
+    expect([...classes(PAGE_CSS)].filter(name => drawn.has(name))).toEqual([])
+    // A selector on the page as a whole would reach the buttons on the watch.
+    expect(PAGE_CSS).not.toMatch(/\.wear-page(\[[^\]]*\])* (button|select)/)
+  })
+
+  it('hides what the page hides, whatever its display', () => {
+    expect(PAGE_CSS).toContain('.wear-page [hidden] { display: none !important; }')
   })
 })
 describe('panel option', () => {
@@ -292,21 +302,54 @@ describe('targets', () => {
     expect(targetLabel(bare)).toBe('wearos · s3 (connected)')
   })
 
-  it('offers the selector only while a session exists', () => {
+  it('offers the targets only while a session exists, the devices by name first', () => {
     const state = initialTargets()
     expect(showTargetSelector(state)).toBe(false)
-    expect(targetOptions(state)).toEqual([{ value: '', label: 'Web preview' }])
+    expect(targetOptions(state).map(item => item.label)).toEqual(['Copy on this computer'])
     const next = updateTargets(state, [watch, wear]).state
     expect(showTargetSelector(next)).toBe(true)
-    expect(targetOptions(next)).toEqual([
-      { value: '', label: 'Web preview' },
-      { value: 's1', label: 'watchos · Series 9 (connected)' },
-      { value: 's2', label: 'wearos · com.example (idle)' },
+    expect(targetOptions(next).map(({ value, label }) => [value, label])).toEqual([
+      ['s1', 'Series 9'],
+      ['s2', 'com.example'],
+      ['', 'Copy on this computer'],
+    ])
+    expect(targetOptions(next)[0].title).toBe('watchos · Series 9 (connected)')
+  })
+
+  it('tells devices of the same name apart by platform, then by id', () => {
+    const labels = (sessions: DeviceTarget[]): string[] =>
+      targetOptions(updateTargets(initialTargets(), sessions).state).map(item => item.label)
+    const same = { ...wear, name: 'Series 9' }
+    expect(labels([watch, same]).slice(0, 2)).toEqual(['Series 9 · watchos', 'Series 9 · wearos'])
+    expect(labels([same, { ...same, id: 's4' }]).slice(0, 2)).toEqual([
+      'Series 9 · s2',
+      'Series 9 · s4',
     ])
   })
 
+  it('shows a device that connects, unless the user chose otherwise', () => {
+    const chosen = (state: ReturnType<typeof initialTargets>): string | null => state.selected
+    const idle: DeviceTarget = { ...watch, status: 'idle' }
+    const waiting = updateTargets(initialTargets(), [idle]).state
+    expect(chosen(waiting)).toBeNull()
+    const arrived = updateTargets(waiting, [watch]).state
+    expect(chosen(arrived)).toBe('s1')
+    // A second device does not take over from the first.
+    expect(chosen(updateTargets(arrived, [watch, { ...wear, status: 'connected' }]).state)).toBe(
+      's1',
+    )
+    // The replay of a recording is chosen by the user who starts it.
+    expect(chosen(updateTargets(initialTargets(), [{ ...watch, replay: true }]).state)).toBeNull()
+    // The app in the page, once chosen, stays when a device connects again.
+    const kept = updateTargets(selectTarget(arrived, ''), [idle]).state
+    expect(chosen(updateTargets(kept, [watch]).state)).toBeNull()
+    expect(chosen(updateTargets(initialTargets(true), [watch]).state)).toBeNull()
+    // Choosing a device again ends that.
+    expect(selectTarget(kept, 's1').keepWeb).toBe(false)
+  })
+
   it('selects a session, the web preview, and ignores an unknown value', () => {
-    let state = updateTargets(initialTargets(), [watch, wear]).state
+    let state = updateTargets(initialTargets(true), [watch, wear]).state
     expect(currentTarget(state)).toEqual({ kind: 'web' })
     state = selectTarget(state, 's2')
     expect(currentTarget(state)).toEqual({ kind: 'device', session: wear })
@@ -325,7 +368,7 @@ describe('targets', () => {
     })
     const gone = updateTargets(state, [wear])
     expect(gone.state.selected).toBeNull()
-    expect(gone.notice).toBe('watchos · Series 9 (connected) disconnected, showing the web preview')
+    expect(gone.notice).toBe('Series 9 disconnected')
     // Losing a session that is not chosen is silent.
     expect(updateTargets(selectTarget(state, ''), [wear]).notice).toBeUndefined()
   })

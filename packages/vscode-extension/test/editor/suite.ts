@@ -919,7 +919,7 @@ async function recordOnEmulator(): Promise<void> {
         frame.evaluate<string>(`document.querySelector('${mirror} .wear-title')?.textContent ?? ''`)
       const chooseDevice = (): Promise<boolean> =>
         frame.evaluate<boolean>(
-          `(() => { const s = document.querySelector('select[aria-label=Target]'); const o = s ? [...s.options].find(o => o.value !== '' && o.value !== 'web') : undefined; if (!o) return false; if (s.value !== o.value) { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })) } return true })()`,
+          `(() => { const b = document.querySelector('[role=radiogroup][aria-label=Target] [role=radio]:not([data-value=""])'); if (!b) return false; if (b.getAttribute('aria-checked') !== 'true') b.click(); return true })()`,
         )
       await waitFor(chooseDevice, 'the emulator among the targets of the page', 120_000)
 

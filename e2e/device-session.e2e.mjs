@@ -1,5 +1,5 @@
-// Device sessions in the dev page: a scripted device client, the target
-// selector, the mirror, the inspector following the device, and a tap in the
+// Device sessions in the dev page: a scripted device client, the page
+// choosing it by itself, the mirror, the inspector following the device, and a tap in the
 // mirror reaching the device as a command.
 import fs from 'node:fs'
 import { launchBrowser } from './lib/browser.mjs'
@@ -8,10 +8,13 @@ import { sleep } from './lib/env.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
-  chooseOption,
+  chooseTarget,
+  chosenTarget,
   clickPreview,
   clickTab,
   clickTreeRow,
+  pageStatus,
+  pageTargets,
   panelText,
   previewText,
   previewTitle,
@@ -20,9 +23,9 @@ import {
   showScreen,
   treeText,
   waitForHistoryLine,
+  WEB_TARGET,
 } from './lib/inspector.mjs'
 
-const TARGET = 'select[aria-label=Target]'
 const MIRROR = '.wear-stage .wear-watch:not([hidden])'
 
 await runSuite('device sessions', async suite => {
@@ -63,11 +66,13 @@ await runSuite('device sessions', async suite => {
       async () => (await treeText(page)).includes('Outdoor Run'),
       'the inspector tree to show the web preview',
     )
-    const hidden = await page.evaluate(`document.querySelector('${TARGET}')?.hidden`)
-    if (hidden !== true)
+    const offered = await pageTargets(page)
+    if (offered.length !== 0)
       throw new Error(
-        `the target selector should be hidden while no device is connected (hidden=${hidden})`,
+        `targets are offered while no device is connected: ${JSON.stringify(offered)}`,
       )
+    if ((await pageStatus(page)) !== 'Running on this computer')
+      throw new Error(`the bar says "${await pageStatus(page)}"`)
   })
 
   await suite.step('the scripted device says hello and posts a render', async () => {
@@ -75,27 +80,26 @@ await runSuite('device sessions', async suite => {
     if (!device.session) throw new Error('the server did not return a session id')
   })
 
-  await suite.step('the target selector appears and lists the device', async () => {
-    const options = await page.waitFor(
-      () =>
-        page.evaluate(
-          `(() => { const s = document.querySelector('${TARGET}'); return s && !s.hidden ? [...s.options].map(o => o.textContent.trim()) : false })()`,
-        ),
-      'the target selector to appear',
-    )
-    if (!options.some(o => /Web preview/.test(o)))
-      throw new Error(`no web preview option: ${options.join(' | ')}`)
-    if (!options.some(o => o.includes('Scripted watch')))
-      throw new Error(`the device is not listed: ${options.join(' | ')}`)
+  await suite.step('the device is offered beside the copy in the page', async () => {
+    const offered = await page.waitFor(async () => {
+      const found = await pageTargets(page)
+      return found.length > 0 && found
+    }, 'the targets to appear')
+    const labels = offered.map(target => target.label).join(' | ')
+    if (labels !== `Scripted watch | ${WEB_TARGET}`) throw new Error(`the targets are: ${labels}`)
   })
 
   await suite.step(
-    'choosing the device mirrors it with its skin and points the inspector at it',
+    'the page shows the device by itself, with its skin, and points the inspector at it',
     async () => {
-      const label = await page.evaluate(
-        `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => t.includes('Scripted watch'))`,
+      await page.waitFor(
+        async () => (await chosenTarget(page)) === 'Scripted watch',
+        'the device to be chosen',
       )
-      if (!(await chooseOption(page, TARGET, label))) throw new Error(`could not choose "${label}"`)
+      await page.waitFor(
+        async () => (await pageStatus(page)) === 'Live from your watch',
+        'the bar to say that the device is on show',
+      )
       await page.waitFor(
         async () => (await previewTitle(page, MIRROR)) === 'Scripted screen',
         'the mirror to draw the device screen',
@@ -320,19 +324,7 @@ await runSuite('device sessions', async suite => {
         `device build ${reload.bundle} .*reload sent to 1 session`,
         'the terminal to report the reload',
       )
-      // The page reloads on a source change and starts on the web preview; choose the device again.
-      await page.waitFor(
-        async () => (await previewTitle(page)) === 'Sessions',
-        'the page to reload with the edited title',
-      )
-      const label = await page.waitFor(
-        () =>
-          page.evaluate(
-            `(() => { const s = document.querySelector('${TARGET}'); return s && !s.hidden ? [...s.options].map(o => o.textContent.trim()).find(t => t.includes('Scripted watch')) : false })()`,
-          ),
-        'the device to be listed again after its hello',
-      )
-      if (!(await chooseOption(page, TARGET, label))) throw new Error(`could not choose "${label}"`)
+      // The page reloads on a source change and shows the device again by itself.
       await page.waitFor(
         async () =>
           (await previewTitle(page, MIRROR)) === `Scripted screen (build ${reload.bundle})`,
@@ -406,14 +398,14 @@ await runSuite('device sessions', async suite => {
       })
       suite.cleanup(() => future.stop())
       await future.start()
-      const label = await page.waitFor(
-        () =>
-          page.evaluate(
-            `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => t.includes('Future watch')) ?? false`,
-          ),
-        'the future device in the target selector',
+      // A second device does not take over: the first stays on show until this one is chosen.
+      await page.waitFor(
+        async () => (await pageTargets(page)).some(target => target.label === 'Future watch'),
+        'the future device among the targets',
       )
-      if (!(await chooseOption(page, TARGET, label))) throw new Error(`could not choose "${label}"`)
+      if ((await chosenTarget(page)) !== 'Scripted watch')
+        throw new Error(`the page shows "${await chosenTarget(page)}"`)
+      await chooseTarget(page, 'Future watch')
       const banner = await page.waitFor(
         () => page.evaluate("document.querySelector('.wd-banner')?.textContent.trim() || false"),
         'the compatibility banner',
@@ -442,11 +434,7 @@ await runSuite('device sessions', async suite => {
   )
 
   await suite.step('choosing the web preview again restores it', async () => {
-    const label = await page.evaluate(
-      `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => /Web preview/.test(t))`,
-    )
-    if (!(await chooseOption(page, TARGET, label)))
-      throw new Error('could not choose the web preview')
+    if (!(await chooseTarget(page, WEB_TARGET))) throw new Error('could not choose the page app')
     await page.waitFor(
       async () => (await previewTitle(page, MIRROR)) === 'Sessions',
       'the stage to show the web preview again',

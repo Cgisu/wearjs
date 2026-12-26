@@ -196,7 +196,8 @@ await runSuite('session files on the dev page', async suite => {
     await clickTab(page, 'Screen')
     await page.waitFor(
       async () =>
-        (await barText()).includes('Connected') && (await treeText(page)).includes('Outdoor Run'),
+        !(await barText()).includes('Session file') &&
+        (await treeText(page)).includes('Outdoor Run'),
       'the live session again',
     )
   })
@@ -216,7 +217,7 @@ await runSuite('session files on the dev page', async suite => {
         ),
       'the refusal of the newer file',
     )
-    if (!(await barText()).includes('Connected'))
+    if ((await barText()).includes('Session file'))
       throw new Error('the refused file replaced the app')
   })
 

@@ -21,6 +21,8 @@ import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
   chooseOption,
+  chooseTarget,
+  chosenTarget,
   clickByText,
   clickDetailsAction,
   clickPreview,
@@ -32,6 +34,7 @@ import {
   showActivity,
   showScreen,
   treeText,
+  WEB_TARGET,
 } from './lib/inspector.mjs'
 
 const TARGET = '#wear-target'
@@ -142,8 +145,15 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
         ),
       'the panel target selector to list the device',
     )
-    if (!options.includes('Web preview') || !options.some(o => o.includes('Scripted watch')))
+    if (!options.includes(WEB_TARGET) || !options.some(o => o.includes('Scripted watch')))
       throw new Error(`unexpected targets: ${options.join(' | ')}`)
+    // The page shows a device that connects by itself. Here it goes back to its
+    // own app, so that the panel and the page show different targets.
+    await app.waitFor(
+      async () => (await chosenTarget(app)) === 'Scripted watch',
+      'the page to show the device',
+    )
+    await chooseTarget(app, WEB_TARGET)
   })
 
   await suite.step(
@@ -218,8 +228,8 @@ await runSuite('Chrome extension panel on a par with the dev page', async suite 
   })
 
   await suite.step('choosing the web preview again follows the page app', async () => {
-    if (!(await chooseOption(panel, TARGET, 'Web preview')))
-      throw new Error('no Web preview option')
+    if (!(await chooseOption(panel, TARGET, WEB_TARGET)))
+      throw new Error('no option for the app in the page')
     await panel.waitFor(
       async () => (await treeText(panel)).includes('Outdoor Run'),
       'the panel tree to show the page app again',

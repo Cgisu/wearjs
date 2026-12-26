@@ -85,7 +85,7 @@ the bridge and come back with the next poll, which the panel asks for at once. A
 within 15 seconds counts as none.
 
 While a `wear dev` page lists device sessions (`__WEAR_DEV_SESSIONS__`), a
-Target selector above the inspector lists them as the page labels them. The
+Target selector above the inspector lists them with platform and status. The
 choice is the panel's own: the bridge drops what it queued, stops reading the
 hook and opens the session's event stream in the page (buffered events first);
 commands go to the session's command route, and frames are mapped through the

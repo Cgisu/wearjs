@@ -226,6 +226,8 @@ export interface DeviceTarget {
 export type PageTarget = { kind: 'web' } | { kind: 'device'; session: DeviceTarget }
 
 export interface PreviewPageOptions {
+  /** The app's name, shown first in the bar. */
+  title?: string
   skin?: Skin
   size?: DeviceSizeName
   session?: PageSession
@@ -263,6 +265,7 @@ export interface PreviewPageOptions {
 export type PanelMode = 'console' | 'none'
 
 export interface NormalizedPageOptions {
+  title?: string
   skin: Skin
   size: DeviceSizeName
   /** The size of each frame in compare mode. */
@@ -616,6 +619,7 @@ export const normalizePageOptions = (
   const max = options.maxEntries
   const network = networkPolicyOf(options.network)
   return {
+    ...(typeof options.title === 'string' && options.title !== '' ? { title: options.title } : {}),
     skin,
     size,
     sizes: initialSizes(saved.sizes, size),
@@ -670,15 +674,21 @@ export class BoundedQueue<T> {
 // ---------------------------------------------------------------------------
 // Targets: the app in the page, or a mirror of a device session.
 
-export const WEB_TARGET_LABEL = 'Web preview'
+export const WEB_TARGET_LABEL = 'Copy on this computer'
 
 /** The sessions on offer and the id of the chosen one (`null` is the web preview). */
 export interface TargetState {
   sessions: readonly DeviceTarget[]
   selected: string | null
+  /** The user chose the app in the page while a session was listed: a session that connects does not take over. */
+  keepWeb: boolean
 }
 
-export const initialTargets = (): TargetState => ({ sessions: [], selected: null })
+export const initialTargets = (keepWeb = false): TargetState => ({
+  sessions: [],
+  selected: null,
+  keepWeb,
+})
 
 /** `<platform> · <name, app id or id> (<status>)` */
 export const targetLabel = (target: DeviceTarget): string =>
@@ -687,11 +697,34 @@ export const targetLabel = (target: DeviceTarget): string =>
 /** The selector is offered only while a device session exists. */
 export const showTargetSelector = (state: TargetState): boolean => state.sessions.length > 0
 
-/** Selector entries; the value of the web preview is the empty string. */
-export const targetOptions = (state: TargetState): { value: string; label: string }[] => [
-  { value: '', label: WEB_TARGET_LABEL },
-  ...state.sessions.map(session => ({ value: session.id, label: targetLabel(session) })),
-]
+const targetName = (target: DeviceTarget): string => target.name ?? target.appId ?? target.id
+
+/**
+ * What the page's bar offers: a session by its name, with its platform and
+ * then its id where names are the same, and the app in the page last. The
+ * value of the app in the page is the empty string.
+ */
+export const targetOptions = (
+  state: TargetState,
+): { value: string; label: string; title: string }[] => {
+  const label = (session: DeviceTarget): string => {
+    const name = targetName(session)
+    const same = state.sessions.filter(item => targetName(item) === name)
+    if (same.length === 1) {
+      return name
+    }
+    const platforms = same.filter(item => item.platform === session.platform)
+    return `${name} · ${platforms.length === 1 ? session.platform : session.id}`
+  }
+  return [
+    ...state.sessions.map(session => ({
+      value: session.id,
+      label: label(session),
+      title: targetLabel(session),
+    })),
+    { value: '', label: WEB_TARGET_LABEL, title: 'The app running in this page' },
+  ]
+}
 
 export const currentTarget = (state: TargetState): PageTarget => {
   const session = state.sessions.find(item => item.id === state.selected)
@@ -701,14 +734,16 @@ export const currentTarget = (state: TargetState): PageTarget => {
 /** Choose a target by selector value; a value that matches no session keeps the choice. */
 export const selectTarget = (state: TargetState, value: string): TargetState =>
   value === ''
-    ? { ...state, selected: null }
+    ? { ...state, selected: null, keepWeb: true }
     : state.sessions.some(item => item.id === value)
-      ? { ...state, selected: value }
+      ? { ...state, selected: value, keepWeb: false }
       : state
 
 /**
- * Apply a new session list. When the chosen session is gone the page returns
- * to the web preview and `notice` says so.
+ * Apply a new session list. A device that connects is chosen by itself, unless
+ * the user chose the app in the page or follows another session; the session
+ * of a replay is not. When the chosen session is gone the page returns to the
+ * app in the page and `notice` says so.
  */
 export const updateTargets = (
   state: TargetState,
@@ -717,11 +752,19 @@ export const updateTargets = (
   const lost = state.sessions.find(item => item.id === state.selected)
   if (state.selected !== null && !sessions.some(item => item.id === state.selected)) {
     return {
-      state: { sessions, selected: null },
-      notice: `${lost ? targetLabel(lost) : 'device'} disconnected, showing the web preview`,
+      state: { ...state, sessions, selected: null },
+      notice: `${lost ? targetName(lost) : 'The device'} disconnected`,
     }
   }
-  return { state: { sessions, selected: state.selected } }
+  if (state.selected !== null || state.keepWeb) {
+    return { state: { ...state, sessions } }
+  }
+  const connected = (list: readonly DeviceTarget[], id: string): boolean =>
+    list.some(item => item.id === id && item.status === 'connected')
+  const arrived = sessions.find(
+    item => !item.replay && connected(sessions, item.id) && !connected(state.sessions, item.id),
+  )
+  return { state: { ...state, sessions, selected: arrived?.id ?? null } }
 }
 
 export type AdapterKind = 'page-hook' | 'relay'

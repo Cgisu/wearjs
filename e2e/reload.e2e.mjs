@@ -92,7 +92,7 @@ await runSuite('a reload that keeps the app’s place', async suite => {
     if (!(await clickPreview(page, '^Outdoor Run'))) throw new Error('no "Outdoor Run" row')
     await waitTitle('Outdoor Run')
     await page.evaluate('window.__e2eBeforeChange = true')
-    if (!(await clickToolbar(page, 'Reload'))) throw new Error('no Reload button')
+    if (!(await clickToolbar(page, 'Reload app'))) throw new Error('no Reload button')
     await page.waitForExpression('window.__e2eBeforeChange !== true', 'the page to reload', {
       timeout: 60000,
     })

@@ -94,6 +94,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   divider between two parts of a panel moves with the mouse and the keyboard,
   its place is remembered, and in a narrow panel the parts stand one above the
   other. Rows were buttons before, whose text a browser does not select.
+- The dev page has one bar, with the app's name, what is on show and the
+  controls that act on the app; the inspector no longer repeats the status and
+  Dim. The devices and the copy of the app in the page are buttons with the
+  device's name, and a device that connects is shown by itself, where the page
+  stayed with the copy until the device was chosen from a list. The watch has a
+  divider beside it, can be hidden, and stands above the inspector in a narrow
+  window. Skin, size, Compare and Inspect are under the watch, and build errors
+  and uncaught errors stand under the bar and no longer cover the watch.
 - A `wear` command stops with an error when it is given more arguments than it
   takes, where it ignored them before: `wear doctor extra` reports
   `error: too many arguments for 'doctor'. Expected 0 arguments but got 1.`

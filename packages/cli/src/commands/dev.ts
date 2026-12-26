@@ -321,6 +321,15 @@ const pageNetwork = (projectDir: string): { allow: string[] } => {
   }
 }
 
+/** The app's name for the page's bar; undefined when the configuration cannot be read. */
+const pageTitle = (projectDir: string): string | undefined => {
+  try {
+    return loadConfig(projectDir).appName
+  } catch {
+    return undefined
+  }
+}
+
 /** The line printed with `--embed`; editors parse it, so its form is stable. */
 export const EMBED_URL_PREFIX = 'embed: '
 /** The line printed with `--devices`: `device: <base url> <token>`; clients parse it. */
@@ -456,22 +465,43 @@ if (tools && typeof tools.mountDevtools === 'function') {
         }
         onEvent(event)
       })
-      return Object.assign({}, connection, {
-        send: command => {
-          if (!otherProtocol) {
-            connection.send(command)
-          }
-        },
-      })
+      const allowed = method => command => {
+        if (!otherProtocol) {
+          connection[method](command)
+        }
+      }
+      instruct = connection.instruct ? allowed('instruct') : undefined
+      return Object.assign({}, connection, { send: allowed('send') })
     }
     return Object.assign({}, base, { connect: withMirror(page.mirror, observing) })
   }
   let mounted
+  let stopDim
+  // Sends a display instruction to the device on show; set by its connection.
+  let instruct
+  // The bar's Dim: a watch says in its session whether its screen is dimmed.
+  const followDim = (session, send) => {
+    const show = () => {
+      const { connection, display } = session.snapshot
+      const platform = connection.hello && connection.hello.platform
+      page.setDeviceDim(send && (platform === 'watchos' || platform === 'wearos')
+        ? { dimmed: display.dimmed, set: dimmed => send({ channel: 'display', state: dimmed ? 'dimmed' : 'on' }) }
+        : undefined)
+    }
+    show()
+    return session.subscribe(show)
+  }
   const mount = target => {
     if (mounted) {
+      stopDim && stopDim()
       mounted.unmount()
     }
-    mounted = tools.mountDevtools(page.panelRoot, adapterFor(target))
+    stopDim = instruct = undefined
+    // The page's bar has the status and Dim, so the inspector shows neither.
+    mounted = tools.mountDevtools(page.panelRoot, adapterFor(target), { hostBar: true })
+    if (target.kind === 'device') {
+      stopDim = followDim(mounted.session, instruct)
+    }
   }
   mount(page.target)
   page.onTargetChange(mount)
@@ -1566,6 +1596,7 @@ export async function startDevServer(
             'text/html; charset=utf-8',
             pageHtml(
               {
+                title: pageTitle(projectDir),
                 skin,
                 size: options.size,
                 assetBase: ASSET_BASE,

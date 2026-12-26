@@ -224,10 +224,10 @@ The Visual Studio Code extension starts a replay under the debugger with `wear.j
 
 ## In the page
 
-With `--target` or `--devices`, the page's toolbar has the recording controls:
+With `--target` or `--devices`, the page's bar has the recording controls:
 
-- **Record** is offered while a device is the target. It builds the recording form of the bundle, reloads the device sessions to it, and shows the statement of what is written and left out. **Stop** builds the plain bundle again and reloads the sessions to it; the recording ends when the session says hello for the new script. The page's Record leaves app data out; `--record --include-app-data` at the start includes it.
-- A list of the project's recordings, with **Replay** and **Replay with debugger**. A replay runs as a process of its own, says hello to the server as a device named after the recording, and the page lists it in the target selector: choose it and the stage mirrors the replayed app and the inspector reads it. **Replay with debugger** starts the process with `--inspect=0 --break error`; the page shows the address to attach to.
+- **Record** is offered while a device is the target. It builds the recording form of the bundle, reloads the device sessions to it, and shows the statement of what is written and left out. **Stop recording** builds the plain bundle again and reloads the sessions to it; the recording ends when the session says hello for the new script. The page's Record leaves app data out; `--record --include-app-data` at the start includes it.
+- A list of the project's recordings, with **Replay** and **Replay with debugger**. A replay runs as a process of its own, says hello to the server as a device named after the recording, and the page lists it among the targets: choose it and the page mirrors the replayed app and the inspector reads it. **Replay with debugger** starts the process with `--inspect=0 --break error`; the page shows the address to attach to.
 
 The same process can be started by hand against a running server, with the address and the token of its `device:` line:
 

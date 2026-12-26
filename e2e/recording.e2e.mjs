@@ -11,9 +11,16 @@ import { createDeviceClient } from './lib/device-client.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { recordScript } from './lib/recording.mjs'
 import { runSuite } from './lib/suite.mjs'
-import { chooseOption, previewText, showScreen, treeText } from './lib/inspector.mjs'
+import {
+  chooseTarget,
+  chosenTarget,
+  pageTargets,
+  previewText,
+  showScreen,
+  treeText,
+  WEB_TARGET,
+} from './lib/inspector.mjs'
 
-const TARGET = 'select[aria-label=Target]'
 const MIRROR = '.wear-stage .wear-watch:not([hidden])'
 
 /** The text of a toolbar control, or undefined while it is hidden or absent. */
@@ -62,23 +69,22 @@ await runSuite('recording and replay in the page', async suite => {
   await suite.step('Record is offered for a device and not for the web preview', async () => {
     await device.start()
     await page.waitFor(
-      () => page.evaluate(`!document.querySelector('${TARGET}').hidden`),
-      'the target selector',
+      async () => (await chosenTarget(page)) === 'Scripted watch',
+      'the page to show the device',
     )
+    await chooseTarget(page, WEB_TARGET)
     if (await hasButton(page, 'Record')) throw new Error('Record is shown for the web preview')
-    const label = await page.evaluate(
-      `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => t.includes('Scripted watch'))`,
-    )
-    if (!(await chooseOption(page, TARGET, label))) throw new Error('could not choose the device')
+    if (!(await chooseTarget(page, 'Scripted watch'))) throw new Error('could not go back')
     await page.waitFor(() => hasButton(page, 'Record'), 'the Record button')
-    if (await hasButton(page, 'Stop')) throw new Error('Stop is shown before a recording starts')
+    if (await hasButton(page, 'Stop recording'))
+      throw new Error('Stop is shown before a recording starts')
   })
 
   await suite.step(
     'Record reloads the device to the recording form and shows the statement',
     async () => {
       if (!(await clickButton(page, 'Record'))) throw new Error('no Record button')
-      await page.waitFor(() => hasButton(page, 'Stop'), 'the Stop button')
+      await page.waitFor(() => hasButton(page, 'Stop recording'), 'the Stop button')
       const note = await page.waitFor(async () => {
         const text = await shown(page, '.wear-recording-note')
         return text && text.startsWith('recording ') && text.includes('.wear/recordings') && text
@@ -122,7 +128,7 @@ await runSuite('recording and replay in the page', async suite => {
 
   await suite.step('Stop sends the plain build and ends the recording', async () => {
     const before = device.reloads.filter(item => item.restarted).length
-    if (!(await clickButton(page, 'Stop'))) throw new Error('no Stop button')
+    if (!(await clickButton(page, 'Stop recording'))) throw new Error('no Stop button')
     await device.waitForReload(
       () => device.reloads.filter(item => item.restarted).length > before,
       'the reload to the plain build',
@@ -131,7 +137,7 @@ await runSuite('recording and replay in the page', async suite => {
       throw new Error('the device still has the recorder')
     await dev.waitForOutput(`recording \\.wear/recordings/${name} ended`, 'the recording to end')
     await page.waitFor(() => hasButton(page, 'Record'), 'Record again')
-    if (await hasButton(page, 'Stop')) throw new Error('Stop is still shown')
+    if (await hasButton(page, 'Stop recording')) throw new Error('Stop is still shown')
   })
 
   await suite.step(
@@ -140,17 +146,16 @@ await runSuite('recording and replay in the page', async suite => {
       if (!(await hasButton(page, 'Replay'))) throw new Error('Replay is not offered')
       if (!(await clickButton(page, 'Replay'))) throw new Error('no Replay button')
       const options = await page.waitFor(async () => {
-        const found = await page.evaluate(
-          `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).filter(t => t.includes('replay of'))`,
-        )
+        const found = (await pageTargets(page))
+          .map(target => target.label)
+          .filter(label => label.includes('replay of'))
         return found.length > 0 && found
       }, 'the replay in the target selector')
       if (options.length !== 1 || !options[0].includes(name)) {
         throw new Error(`unexpected replay targets: ${options.join(' | ')}`)
       }
       // No Record for the session of a replay.
-      if (!(await chooseOption(page, TARGET, options[0])))
-        throw new Error('could not choose the replay')
+      if (!(await chooseTarget(page, options[0]))) throw new Error('could not choose the replay')
       await page.waitFor(
         async () => /swim/i.test(await previewText(page, MIRROR)),
         'the mirror to draw the replayed app',
@@ -174,7 +179,7 @@ await runSuite('recording and replay in the page', async suite => {
     'the page shows the debugger address of a replay that waits for one',
     async () => {
       // Back to the web preview, so Replay with debugger is not mistaken for the first one.
-      if (!(await chooseOption(page, TARGET, 'Web preview'))) {
+      if (!(await chooseTarget(page, WEB_TARGET))) {
         throw new Error('could not go back to the web preview')
       }
       if (!(await clickButton(page, 'Replay with debugger'))) throw new Error('no debugger button')

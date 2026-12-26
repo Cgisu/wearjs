@@ -17,6 +17,15 @@ import { createPolicyFetch } from './network'
 import { createHostFiles } from './page-files'
 import { hostThemeFromMessage, pageThemeAttributes, resolvePageScheme } from './page-theme'
 import type { PageColorScheme } from './page-theme'
+import {
+  readStage,
+  STACK_BELOW,
+  stageKey,
+  stageKeySize,
+  stageSize,
+  STAGE_HIDDEN_KEY,
+} from './page-layout'
+import type { StageRoom } from './page-layout'
 import { recordingControls } from './page-recording'
 import type { RecordingAction, RecordingsState } from './page-recording'
 import {
@@ -49,6 +58,8 @@ import {
   readReloadSnapshot,
   RELOAD_SNAPSHOT_KEY,
 } from './page-model'
+import { pageStatus, stageNote } from './page-status'
+import type { PageLink, StatusKind } from './page-status'
 import type {
   ConsoleEntry,
   DeviceStackLocation,
@@ -71,7 +82,13 @@ export interface SourceLocation {
   inProject: boolean
 }
 
-export type StatusKind = 'info' | 'ok' | 'warn' | 'error'
+export type { StatusKind }
+
+/** Dims the screen of the device on show, which says itself when it is dimmed. */
+export interface DeviceDim {
+  readonly dimmed: boolean
+  set(dimmed: boolean): void
+}
 
 export interface PreviewPage {
   /** The app running in this page. */
@@ -86,9 +103,10 @@ export interface PreviewPage {
   readonly target: PageTarget
   /**
    * Replace the list of device sessions (the page does this itself when the
-   * dev server sends one). The target selector is shown while the list is
-   * not empty; when the chosen session is no longer listed the page returns to
-   * the web preview and says so in the status label.
+   * dev server sends one). The targets are offered while the list is not
+   * empty. A device that connects is shown by itself, unless the user chose
+   * the app in this page; when the session on show is no longer listed the
+   * page returns to its own app and says so in the status.
    */
   setTargets(sessions: readonly DeviceTarget[]): void
   /** Called when the target changes, by the selector or by a lost session. */
@@ -116,7 +134,13 @@ export interface PreviewPage {
    * gets the node's payload path. The toggle is shown while a listener exists.
    */
   onPick(listener: (path: string) => void): () => void
+  /** Say something in the bar, until the page's state changes. */
   setStatus(text: string, kind?: StatusKind): void
+  /**
+   * What the bar's Dim does while a device is on show, and whether its screen
+   * is dimmed now; undefined for a device that cannot be dimmed from here.
+   */
+  setDeviceDim(control: DeviceDim | undefined): void
   showBuildError(text: string): void
   clearBuildError(): void
   /** Add a line to the console panel. */
@@ -163,6 +187,8 @@ export interface PreviewPage {
 }
 
 const STORAGE_KEY = 'wear-preview-page'
+/** In `sessionStorage`: the user chose the app in the page over a connected device. */
+const KEEP_WEB_KEY = 'wear-preview-keep-web'
 const FLUSH_INTERVAL_MS = 250
 const QUEUE_LIMIT = 100
 
@@ -235,8 +261,8 @@ const writeStored = (value: { skin: Skin; size: DeviceSizeName; sizes: SkinSizes
 }
 
 /**
- * Build the development preview page inside `root`: a toolbar, the preview
- * stage and a console panel (or, with `panel: 'none'`, an empty `panelRoot`). It also injects `globalThis.__WEAR_HOST__`, so an
+ * Build the development preview page inside `root`: a bar, the stage with the
+ * watch and a console panel (or, with `panel: 'none'`, an empty `panelRoot`). It also injects `globalThis.__WEAR_HOST__`, so an
  * app bundle loaded afterwards renders into the page without code changes.
  * With `network`, the global `fetch` becomes the app's: it applies the shells'
  * network policy (`createPolicyFetch`), and the page keeps the browser's own
@@ -277,7 +303,15 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   }
 
   const shell = el('div', 'wear-page')
-  const toolbar = el('div', 'wear-toolbar')
+  const toolbar = el('header', 'wear-toolbar')
+  const button = (text: string, title?: string): HTMLButtonElement => {
+    const node = el('button', undefined, text)
+    node.type = 'button'
+    if (title !== undefined) {
+      node.title = title
+    }
+    return node
+  }
   const skinSelect = el('select')
   skinSelect.setAttribute('aria-label', 'Skin')
   for (const [value, label] of [
@@ -295,54 +329,62 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     option.value = name
     sizeSelect.appendChild(option)
   }
-  const compareButton = el('button', undefined, 'Compare')
-  compareButton.type = 'button'
-  compareButton.title = 'Show the watchOS and Wear OS skins side by side'
-  const reloadButton = el('button', undefined, 'Reload')
-  reloadButton.type = 'button'
-  const inspectButton = el('button', undefined, 'Inspect')
-  inspectButton.type = 'button'
+  const compareButton = button('Compare', 'Show the watchOS and Wear OS skins side by side')
+  const hideButton = button('Hide watch')
+  hideButton.className = 'wear-quiet'
+  const reloadButton = button('Reload app', 'Start the app again at its first screen')
+  const inspectButton = button('Inspect', 'Click a part of the watch to see it in the inspector')
   inspectButton.hidden = true
   inspectButton.setAttribute('aria-pressed', 'false')
-  const dimButton = el('button', undefined, 'Dim')
-  dimButton.type = 'button'
-  dimButton.title = 'Dim the screen as the always-on display does when the wrist is lowered'
+  const dimButton = button(
+    'Dim screen',
+    'Dim the screen as the always-on display does when the wrist is lowered',
+  )
   dimButton.setAttribute('aria-pressed', 'false')
   // Recording: shown while the dev server keeps a device bundle (the state
   // arrives as a `recordings` message), and only the controls the state allows.
-  const recordButton = el('button', undefined, 'Record')
-  recordButton.type = 'button'
-  recordButton.title = 'Record each script start of the device sessions to .wear/recordings/'
+  const recordButton = button(
+    'Record',
+    'Record each script start of the device sessions to .wear/recordings/',
+  )
   recordButton.hidden = true
-  const stopButton = el('button', undefined, 'Stop')
-  stopButton.type = 'button'
-  stopButton.title = 'Stop recording; the devices load the script without the recorder'
+  const stopButton = button(
+    'Stop recording',
+    'Stop recording; the devices load the script without the recorder',
+  )
   stopButton.hidden = true
   const recordingSelect = el('select', 'wear-recordings')
   recordingSelect.setAttribute('aria-label', 'Recording')
   recordingSelect.hidden = true
-  const replayButton = el('button', undefined, 'Replay')
-  replayButton.type = 'button'
-  replayButton.title = 'Run the recording again as a session of this page'
+  const replayButton = button('Replay', 'Run the recording again as a session of this page')
   replayButton.hidden = true
-  const debugButton = el('button', undefined, 'Replay with debugger')
-  debugButton.type = 'button'
-  debugButton.title =
-    'Run the recording again under Node, waiting for a debugger before the entry that failed'
+  const debugButton = button(
+    'Replay with debugger',
+    'Run the recording again under Node, waiting for a debugger before the entry that failed',
+  )
   debugButton.hidden = true
   const recordingNote = el('span', 'wear-recording-note')
   recordingNote.setAttribute('role', 'status')
+  // Which app is on show: one button per device session, and the app in this page.
+  const targetGroup = el('div', 'wear-targets')
+  targetGroup.setAttribute('role', 'radiogroup')
+  targetGroup.setAttribute('aria-label', 'Target')
+  targetGroup.hidden = true
   const status = el('span', 'wear-status')
-  const targetSelect = el('select', 'wear-target')
-  targetSelect.setAttribute('aria-label', 'Target')
-  targetSelect.hidden = true
+  status.setAttribute('role', 'status')
+  const statusDot = el('span', 'wear-dot')
+  statusDot.setAttribute('aria-hidden', 'true')
+  const statusText = el('span')
+  status.append(statusDot, statusText)
+  if (config.title !== undefined) {
+    toolbar.append(el('h1', 'wear-app-name', config.title))
+  }
   toolbar.append(
-    targetSelect,
-    skinSelect,
-    sizeSelect,
-    compareButton,
+    targetGroup,
+    status,
+    el('span', 'wear-bar-room'),
+    hideButton,
     reloadButton,
-    inspectButton,
     dimButton,
     recordButton,
     stopButton,
@@ -350,11 +392,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     replayButton,
     debugButton,
     recordingNote,
-    status,
   )
 
   const main = el('div', 'wear-main')
-  const stage = el('div', 'wear-stage')
+  const stage = el('section', 'wear-stage')
+  stage.setAttribute('aria-label', 'Watch screen')
+  const watches = el('div', 'wear-watches')
   const watch = el('div', 'wear-watch')
   const mirrorWatch = el('div', 'wear-watch')
   mirrorWatch.hidden = true
@@ -376,7 +419,18 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const bannerClose = el('button', 'wear-runtime-error-close', 'Dismiss')
   bannerClose.type = 'button'
   banner.append(bannerText, bannerFrame, bannerNote, bannerClose)
-  stage.append(watch, mirrorWatch, watchTwin, mirrorTwin, overlay, banner)
+  watches.append(watch, mirrorWatch, watchTwin, mirrorTwin)
+  const note = el('p', 'wear-stage-note')
+  const tools = el('div', 'wear-stage-tools')
+  tools.append(skinSelect, sizeSelect, compareButton, inspectButton)
+  const side = el('div', 'wear-stage-side')
+  side.append(note, tools)
+  stage.append(watches, side)
+  const grip = el('div', 'wear-grip')
+  grip.tabIndex = 0
+  grip.setAttribute('role', 'separator')
+  grip.setAttribute('aria-label', 'Resize the watch area')
+  grip.title = 'Drag to resize. Double-click for the first size.'
 
   const hasConsole = config.panel === 'console'
   const panelRoot = hasConsole ? undefined : el('div', 'wear-panel-root')
@@ -389,11 +443,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   panelHead.append(title, errorCount, clearButton)
   const list = el('ol', 'wear-console-list')
   panel.append(panelHead, list)
-  main.append(stage, panelRoot ?? panel)
-  if (panelRoot) {
-    shell.classList.add('wear-has-panel-root')
-  }
-  shell.append(toolbar, main)
+  main.append(stage, grip, panelRoot ?? panel)
+  shell.append(toolbar, overlay, banner, main)
   root.appendChild(shell)
 
   skinSelect.value = skin
@@ -459,11 +510,25 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   // Dim: the app hears the display event, then `inactive`, and the page's
   // frames draw the dimmed screen with the nodes' hints; again: on, then the
   // page's own phase.
-  dimButton.addEventListener('click', () => {
-    lifecycle.setDimmed(!lifecycle.dimmed)
-    dimButton.setAttribute('aria-pressed', String(lifecycle.dimmed))
-    dimButton.classList.toggle('wear-active', lifecycle.dimmed)
+  // A device on show is dimmed through its own control, and says itself when it is.
+  let deviceDim: DeviceDim | undefined
+  const renderDim = (): void => {
+    const device = isDevice()
+    const dimmed = device ? deviceDim?.dimmed === true : lifecycle.dimmed
+    dimButton.hidden = device && deviceDim === undefined
+    dimButton.setAttribute('aria-pressed', String(dimmed))
     for (const pane of frames.web) pane.handle.setOptions({ dimmed: lifecycle.dimmed })
+    for (const pane of frames.device) {
+      pane.handle.setOptions({ dimmed: deviceDim?.dimmed === true })
+    }
+  }
+  dimButton.addEventListener('click', () => {
+    if (isDevice()) {
+      deviceDim?.set(!deviceDim.dimmed)
+      return
+    }
+    lifecycle.setDimmed(!lifecycle.dimmed)
+    renderDim()
   })
   // A reload for a new build: an app in front leaves it first, so it runs
   // `onPause` and saves its snapshot; a hidden page's app did that when it was
@@ -805,9 +870,15 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const syncInspect = (): void => {
     inspectButton.hidden = !canInspect(pickListeners.size)
     inspectButton.setAttribute('aria-pressed', String(pick.armed))
-    inspectButton.classList.toggle('wear-active', pick.armed)
   }
-  let targets = initialTargets()
+  const keptWeb = ((): boolean => {
+    try {
+      return snapshotStore?.getItem(KEEP_WEB_KEY) === 'yes'
+    } catch {
+      return false
+    }
+  })()
+  let targets = initialTargets(keptWeb)
   const active = (): PreviewHandle => (currentTarget(targets).kind === 'device' ? mirror : preview)
   const disarm = (): void => {
     pick = completePick()
@@ -847,6 +918,90 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   let mirrorChoice = { skin, size }
   const isDevice = (): boolean => currentTarget(targets).kind === 'device'
 
+  // The stage has the size of the divider, beside the inspector or above it,
+  // and can be hidden. Each layout keeps its own size.
+  const narrow =
+    typeof win.matchMedia === 'function'
+      ? win.matchMedia(`(max-width: ${STACK_BELOW}px)`)
+      : undefined
+  let stageHidden = storage.get(STAGE_HIDDEN_KEY) === 'yes'
+  const stageRoom = (): StageRoom => {
+    const stacked = narrow?.matches ?? false
+    const box = main.getBoundingClientRect()
+    return { total: stacked ? box.height : box.width, stacked, comparing }
+  }
+  let dragged: number | undefined
+  // Where on the divider it was taken, so that it does not jump to the pointer.
+  let held = 0
+  const applyStage = (): void => {
+    const room = stageRoom()
+    const size = stageSize(dragged ?? readStage(storage.get(stageKey(room))), room)
+    main.classList.toggle('wear-stacked', room.stacked)
+    stage.hidden = stageHidden
+    grip.hidden = stageHidden
+    hideButton.textContent = stageHidden ? 'Show watch' : 'Hide watch'
+    // Before the page has a size, the first layout is the style sheet's.
+    stage.style.flexBasis = room.total > 0 ? `${size}px` : ''
+    grip.setAttribute('aria-orientation', room.stacked ? 'horizontal' : 'vertical')
+    grip.setAttribute('aria-valuemin', '0')
+    grip.setAttribute('aria-valuemax', String(Math.round(room.total)))
+    grip.setAttribute('aria-valuenow', String(size))
+  }
+  const keepStage = (size: number): void => {
+    const room = stageRoom()
+    storage.set(stageKey(room), String(stageSize(size, room)))
+    dragged = undefined
+    applyStage()
+  }
+  grip.addEventListener('pointerdown', event => {
+    if (event.button !== 0) {
+      return
+    }
+    event.preventDefault()
+    grip.setPointerCapture(event.pointerId)
+    const box = grip.getBoundingClientRect()
+    held = stageRoom().stacked ? event.clientY - box.top : event.clientX - box.left
+    dragged = stage.getBoundingClientRect()[stageRoom().stacked ? 'height' : 'width']
+    main.classList.add('wear-dragging')
+  })
+  grip.addEventListener('pointermove', event => {
+    if (dragged === undefined) {
+      return
+    }
+    const box = main.getBoundingClientRect()
+    const at = stageRoom().stacked ? event.clientY - box.top : event.clientX - box.left
+    dragged = Math.max(1, at - held)
+    applyStage()
+  })
+  const drop = (): void => {
+    main.classList.remove('wear-dragging')
+    if (dragged !== undefined) {
+      keepStage(dragged)
+    }
+  }
+  grip.addEventListener('pointerup', drop)
+  grip.addEventListener('pointercancel', drop)
+  grip.addEventListener('keydown', event => {
+    const box = stage.getBoundingClientRect()
+    const next = stageKeySize(event.key, stageRoom().stacked ? box.height : box.width)
+    if (next !== undefined) {
+      event.preventDefault()
+      keepStage(Math.max(1, next))
+    }
+  })
+  grip.addEventListener('dblclick', () => {
+    storage.set(stageKey(stageRoom()), '')
+    applyStage()
+  })
+  hideButton.addEventListener('click', () => {
+    stageHidden = !stageHidden
+    storage.set(STAGE_HIDDEN_KEY, stageHidden ? 'yes' : '')
+    disarm()
+    applyStage()
+  })
+  const onResize = (): void => applyStage()
+  win.addEventListener('resize', onResize)
+
   // Compare mode: each target's frames show the chosen skin and the other
   // one, each at the size last chosen for its skin. Leaving it restores the
   // single frame's own skin and size.
@@ -870,8 +1025,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     mirrorTwin.hidden = !comparing || !device
     skinSelect.hidden = comparing
     compareButton.setAttribute('aria-pressed', String(comparing))
-    compareButton.classList.toggle('wear-active', comparing)
     stage.classList.toggle('wear-comparing', comparing)
+    applyStage()
   }
   const setCompare = (on: boolean): void => {
     if (on === comparing) {
@@ -918,16 +1073,48 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
 
   // Target: the app in this page, or the mirror of a device session.
   const targetListeners = new Set<(target: PageTarget) => void>()
-  const renderTargets = (): void => {
-    targetSelect.textContent = ''
-    for (const item of targetOptions(targets)) {
-      const option = el('option', undefined, item.label)
-      option.value = item.value
-      targetSelect.appendChild(option)
+  const chooseTarget = (value: string): void => {
+    targets = selectTarget(targets, value)
+    try {
+      if (targets.keepWeb) {
+        snapshotStore?.setItem(KEEP_WEB_KEY, 'yes')
+      } else {
+        snapshotStore?.removeItem(KEEP_WEB_KEY)
+      }
+    } catch {
+      // Storage can be blocked; the choice then lasts for this page load only.
     }
-    targetSelect.value = targets.selected ?? ''
-    targetSelect.hidden = !showTargetSelector(targets)
+    notice = undefined
+    applyTarget()
   }
+  const renderTargets = (): void => {
+    const focused = targetGroup.contains(doc.activeElement)
+    targetGroup.textContent = ''
+    for (const item of targetOptions(targets)) {
+      const choice = button(item.label, item.title)
+      const chosen = item.value === (targets.selected ?? '')
+      choice.setAttribute('role', 'radio')
+      choice.setAttribute('aria-checked', String(chosen))
+      choice.dataset.value = item.value
+      choice.tabIndex = chosen ? 0 : -1
+      choice.addEventListener('click', () => chooseTarget(item.value))
+      targetGroup.appendChild(choice)
+      if (chosen && focused) {
+        choice.focus()
+      }
+    }
+    targetGroup.hidden = !showTargetSelector(targets)
+  }
+  targetGroup.addEventListener('keydown', event => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (step === undefined) {
+      return
+    }
+    event.preventDefault()
+    const options = targetOptions(targets)
+    const at = options.findIndex(item => item.value === (targets.selected ?? ''))
+    chooseTarget(options[(at + step + options.length) % options.length].value)
+  })
   // Recording controls: what the dev server last said, shown as it allows.
   let recordings: RecordingsState | undefined
   const renderRecording = (): void => {
@@ -1005,7 +1192,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     const shown = target.kind === 'device' ? mirrorChoice : { skin, size }
     skinSelect.value = shown.skin
     sizeSelect.value = shown.size
+    deviceDim = undefined
+    renderDim()
     renderTargets()
+    renderStatus()
     renderRecording()
     for (const listener of Array.from(targetListeners)) {
       listener(target)
@@ -1016,23 +1206,35 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     const next = updateTargets(targets, sessions)
     targets = next.state
     if (targets.selected !== before) {
+      notice = next.notice === undefined ? undefined : { text: next.notice, kind: 'warn' }
       applyTarget()
-      if (next.notice) {
-        setStatus(next.notice, 'warn')
-      }
     } else {
       renderTargets()
+      renderStatus()
     }
   }
-  targetSelect.addEventListener('change', () => {
-    targets = selectTarget(targets, targetSelect.value)
-    applyTarget()
-  })
   reloadButton.addEventListener('click', () => win.location.reload())
 
+  // The status: what a caller or an event of the page said last, or what is on show.
+  let link: PageLink = 'none'
+  let buildFailed = false
+  let notice: { text: string; kind: StatusKind } | undefined
+  function renderStatus(): void {
+    const target = currentTarget(targets)
+    const shown = notice ?? pageStatus({ link, buildFailed, target })
+    statusText.textContent = shown.text
+    status.className = `wear-status wear-status-${shown.kind}`
+    note.textContent = stageNote(target)
+  }
   const setStatus = (text: string, kind: StatusKind = 'info'): void => {
-    status.textContent = text
-    status.className = `wear-status wear-status-${kind}`
+    notice = { text, kind }
+    renderStatus()
+  }
+  const setLink = (next: PageLink, failed = buildFailed): void => {
+    link = next
+    buildFailed = failed
+    notice = undefined
+    renderStatus()
   }
   const showBuildError = (text: string): void => {
     overlay.textContent = text
@@ -1095,15 +1297,17 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   contrastMedia?.addEventListener?.('change', applyScheme)
   win.addEventListener('message', onHostMessage)
   layout()
+  renderDim()
+  renderStatus()
 
   // Development session: reload, build errors and log forwarding.
   let source: EventSource | undefined
   const session = config.session
   if (session && typeof win.EventSource === 'function') {
-    setStatus('connecting', 'warn')
+    setLink('connecting')
     source = new win.EventSource(session.eventsUrl)
-    source.onopen = () => setStatus('connected', 'ok')
-    source.onerror = () => setStatus('disconnected, retrying', 'warn')
+    source.onopen = () => setLink('open')
+    source.onerror = () => setLink('lost')
     source.onmessage = message => {
       const parsed = parseSessionMessage(message.data)
       if (!parsed) {
@@ -1113,7 +1317,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         reloadForBuild()
       } else if (parsed.type === 'build-error') {
         showBuildError(parsed.text)
-        setStatus('build failed', 'error')
+        setLink('open', true)
       } else if (parsed.type === 'sessions') {
         setTargets(parsed.sessions)
       } else if (parsed.type === 'command') {
@@ -1123,7 +1327,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         renderRecording()
       } else {
         clearBuildError()
-        setStatus('connected', 'ok')
+        setLink('open', false)
         if (
           parsed.id !== undefined &&
           session.buildId !== undefined &&
@@ -1165,6 +1369,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     panelRoot,
     onPick,
     setStatus,
+    setDeviceDim(control) {
+      deviceDim = control
+      renderDim()
+    },
     showBuildError,
     clearBuildError,
     log,
@@ -1191,6 +1399,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       win.removeEventListener('load', attachHook)
       win.removeEventListener('load', sendWaitingCommand)
       win.removeEventListener('message', onHostMessage)
+      win.removeEventListener('resize', onResize)
       darkMedia?.removeEventListener?.('change', applyScheme)
       contrastMedia?.removeEventListener?.('change', applyScheme)
       schemeListeners.clear()

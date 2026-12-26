@@ -14,6 +14,7 @@ import {
   clickPreview,
   clickTab,
   clickToolbar,
+  pageStatus,
   clickTreeRow,
   emulateScheme,
   panelText,
@@ -86,10 +87,8 @@ await runSuite('dev page and inspector', async suite => {
         throw new Error(`the preview does not show "${label}": ${text}`)
     }
     await page.waitFor(
-      async () =>
-        (await page.evaluate("document.querySelector('.wear-status')?.textContent")) ===
-        'connected',
-      'the status label to read "connected"',
+      async () => (await pageStatus(page)) === 'Running on this computer',
+      'the status to say where the app runs',
     )
   })
 
@@ -126,13 +125,13 @@ await runSuite('dev page and inspector', async suite => {
   await suite.step('Inspect picks a node in the preview without activating it', async () => {
     const pressed = () =>
       page.evaluate(
-        "[...document.querySelectorAll('.wear-toolbar button')].find(b => b.textContent.trim() === 'Inspect')?.getAttribute('aria-pressed')",
+        "[...document.querySelectorAll('.wear-stage-tools button')].find(b => b.textContent.trim() === 'Inspect')?.getAttribute('aria-pressed')",
       )
     if ((await pressed()) !== 'false') throw new Error('Inspect starts pressed')
     // A pick shows the Screen tab, whichever was open.
     await showActivity(page)
     await page.evaluate(
-      "[...document.querySelectorAll('.wear-toolbar button')].find(b => b.textContent.trim() === 'Inspect').click()",
+      "[...document.querySelectorAll('.wear-stage-tools button')].find(b => b.textContent.trim() === 'Inspect').click()",
     )
     if ((await pressed()) !== 'true') throw new Error('Inspect did not turn on')
     if (!(await clickPreview(page, '^Pool Swim')))
@@ -332,7 +331,7 @@ await runSuite('dev page and inspector', async suite => {
       }).join(' | ')`)
     const pressed = () =>
       page.evaluate(
-        "[...document.querySelectorAll('.wear-toolbar button')].find(b => b.textContent.trim() === 'Compare')?.getAttribute('aria-pressed')",
+        "[...document.querySelectorAll('.wear-stage-tools button')].find(b => b.textContent.trim() === 'Compare')?.getAttribute('aria-pressed')",
       )
     if ((await pressed()) !== 'false') throw new Error('Compare starts pressed')
     if (!(await clickToolbar(page, 'Compare'))) throw new Error('no Compare button')
@@ -402,10 +401,8 @@ await runSuite('dev page and inspector', async suite => {
     if ((await title()) !== 'Sessions')
       throw new Error(`the previous screen was replaced by "${await title()}"`)
     await page.waitFor(
-      async () =>
-        (await page.evaluate("document.querySelector('.wear-status')?.textContent")) ===
-        'build failed',
-      'the status label to read "build failed"',
+      async () => (await pageStatus(page)) === 'Build failed',
+      'the status to say that the build failed',
     )
     await dev.waitForOutput('build failed', 'the build failure in the terminal output of wear dev')
   })

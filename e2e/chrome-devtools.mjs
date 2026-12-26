@@ -34,6 +34,7 @@ import {
   showActivity,
   showScreen,
   treeText,
+  WEB_TARGET,
 } from './lib/inspector.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { startStaticServer } from './lib/static-server.mjs'
@@ -217,7 +218,7 @@ await runSuite("Chrome extension in the browser's own DevTools", async suite => 
         ),
       'the panel target selector to list the device',
     )
-    if (!options.includes('Web preview') || !options.some(o => o.includes('Scripted watch')))
+    if (!options.includes(WEB_TARGET) || !options.some(o => o.includes('Scripted watch')))
       throw new Error(`unexpected targets: ${options.join(' | ')}`)
   })
 
@@ -290,8 +291,8 @@ await runSuite("Chrome extension in the browser's own DevTools", async suite => 
   })
 
   await suite.step('choosing the web preview again follows the page app', async () => {
-    if (!(await chooseOption(panel, TARGET, 'Web preview')))
-      throw new Error('no Web preview option')
+    if (!(await chooseOption(panel, TARGET, WEB_TARGET)))
+      throw new Error('no option for the app in the page')
     await panel.waitFor(
       async () => (await treeText(panel)).includes('Outdoor Run'),
       'the panel tree to show the page app again',

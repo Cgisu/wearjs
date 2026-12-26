@@ -49,7 +49,7 @@ const targetSelect = element<HTMLSelectElement>('wear-target')
 const openButton = element<HTMLButtonElement>('wear-open')
 
 /** The selector's entry for the app in the page, as on the dev page. */
-const PAGE_TARGET_LABEL = 'Web preview'
+const PAGE_TARGET_LABEL = 'Copy on this computer'
 
 const devtools = chrome.devtools
 const api: ExtensionApi = {
@@ -113,7 +113,7 @@ const adapter = createExtensionAdapter({
   onTargets: renderTargets,
   onTargetLost(session) {
     showNote(
-      `${session ? sessionLabel(session) : 'The device'} disconnected, showing the web preview.`,
+      `${session ? sessionLabel(session) : 'The device'} disconnected. This is the copy on this computer.`,
     )
   },
 })
