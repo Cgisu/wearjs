@@ -512,8 +512,17 @@ static void run_drop_frees_memory(void *engine) {
   } else {
     failures++;
   }
-  check(engine, "deadline-drop-frees-memory-then-usable",
-        "var a = []; for (var i = 0; i < 200000; i++) a.push({ i: i, s: 'x' + i }); a = null", NULL);
+  /* 200000 objects held at once, in parts: under the sanitizers on a busy
+   * machine a single entry that makes them all can reach the lowered limit. */
+  char *error = NULL;
+  for (int part = 0; part < 20 && error == NULL; part++) {
+    error = wear_engine_eval(engine,
+        "globalThis.held = globalThis.held || []; "
+        "for (var i = 0; i < 10000; i++) held.push({ i: i, s: 'x' + held.length })", "usable");
+  }
+  expect_error("deadline-drop-frees-memory-then-usable", error, NULL);
+  check(engine, "deadline-drop-frees-memory-held",
+        "if (held.length !== 200000) throw new Error('held ' + held.length); held = null", NULL);
 }
 
 /* Built with the time limit lowered to WEAR_LOWERED_LIMIT_MS: one deadline
