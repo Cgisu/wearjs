@@ -263,7 +263,13 @@ describe('Wear OS', () => {
     expect(settle).toContain('else -> list + topPadding - first')
     // Measured again after each scroll: the first item grows back as it moves down.
     expect(settle).toContain('repeat(PASSES) {')
-    expect(settle).toContain('listState.scrollBy(-above)\n      // The item')
+    expect(settle).toMatch(
+      /listState\.scrollBy\(-above\)\n(?:.*\n)*?\s*\/\/ The item's new position/,
+    )
+    // The wearer's own scrolling ends that scroll; the screen is drawn then too.
+    expect(settle).toMatch(
+      /catch \(interrupted: CancellationException\) \{\n(?:\s*\/\/.*\n)*\s*currentCoroutineContext\(\)\.ensureActive\(\)\n\s*settled\.value = true\n\s*return/,
+    )
     // What the time does on each screen is tested on the JVM (RenderTreeScreenshotTest.kt).
   })
 

@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ProvidedValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.Snapshot
@@ -223,6 +224,9 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   /** The view the screen is drawn in, once [show] has drawn it. */
   private var screenView: View? = null
 
+  /** The model drawn by a test that opens more than one screen. */
+  private val screens = mutableStateOf<RenderModel?>(null)
+
   /** Where the node under test is in [screenView], in pixels. */
   private var nodeBounds: android.graphics.Rect? = null
 
@@ -365,6 +369,54 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
     assertTrue(still.sameAs(indicator))
     // The ring drew something: not every pixel is the same.
     assertFalse(still.sameAs(Bitmap.createBitmap(still.width, still.height, still.config!!)))
+  }
+
+  /**
+   * A screen that opens is drawn once its start is settled, which takes a few
+   * frames under a tall title. A wearer who scrolls in one of them, as one who
+   * turns the crown while the watch wakes, takes the scrolling over: the
+   * screen is drawn where they leave it.
+   */
+  @Test
+  fun aScreenScrolledBeforeItsStartIsSettledIsDrawn() {
+    fun page(depth: Int, title: String, body: String): RenderPayload = RenderPayload.parse(
+      """{"version": 1, "canGoBack": ${depth > 0}, "renderId": ${depth + 1}, "depth": $depth, "screen": {"title": "$title", "body": [$body]}}""",
+    )!!
+    val rows = (1..30).joinToString(",") { """{"id": "r$it", "label": "Row $it"}""" }
+    for (frames in 1..2) {
+      val model = RenderModel()
+      model.update(page(0, "Home", """{"type": "text", "value": "Home"}"""))
+      screens.value = model
+      if (frames == 1) {
+        compose.setContent {
+          screenView = LocalView.current
+          key(screens.value) { Watch(1f, LayoutDirection.Ltr) { RenderTreeScreen(screens.value!!) } }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+      }
+      compose.mainClock.advanceTimeBy(2_000)
+      onMainThread {
+        model.update(page(1, "A title that takes three lines", """{"type": "list", "items": [$rows]}"""))
+      }
+      repeat(frames) { compose.mainClock.advanceTimeByFrame() }
+      compose.onRoot().performTouchInput {
+        down(center)
+        moveBy(Offset(0f, -viewConfiguration.touchSlop - 60f))
+      }
+      repeat(10) {
+        compose.mainClock.advanceTimeByFrame()
+        compose.onRoot().performTouchInput { moveBy(Offset(0f, -9f)) }
+      }
+      compose.onRoot().performTouchInput { up() }
+      compose.mainClock.advanceTimeBy(5_000)
+      val view = screenView!!
+      nodeBounds = android.graphics.Rect(view.width / 4, view.height / 4, view.width * 3 / 4, view.height * 3 / 4)
+      val middle = nodeImage()
+      val pixels = IntArray(middle.width * middle.height)
+      middle.getPixels(pixels, 0, middle.width, 0, 0, middle.width, middle.height)
+      assertTrue("scrolled in frame $frames: the middle of the screen is empty", pixels.distinct().size > 1)
+    }
   }
 
   /** While the screen is on, a value with the motion hint crossfades to a new one. */

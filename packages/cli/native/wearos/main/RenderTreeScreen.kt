@@ -86,6 +86,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.positionInWindow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1644,7 +1647,16 @@ private class StartClear(private val fresh: Boolean) {
         settled.value = true
         return
       }
-      listState.scrollBy(-above)
+      try {
+        listState.scrollBy(-above)
+      } catch (interrupted: CancellationException) {
+        // The wearer's own scrolling has priority and ends this one. The list
+        // stays where they move it, and it is drawn. When the screen has left
+        // the composition instead, the start is settled on its return.
+        currentCoroutineContext().ensureActive()
+        settled.value = true
+        return
+      }
       // The item's new position is known once the next frame is laid out.
       withFrameNanos {}
       withFrameNanos {}
