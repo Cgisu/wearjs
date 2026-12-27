@@ -8,8 +8,9 @@ import { BACKGROUND_MODE_KEYS } from './plugins/background-modes'
  * and 7), read from the parsed files: the dependency audit and the engine
  * checks run as written, with nothing that turns their failure into a pass,
  * the release publishes after the online engine check, with provenance from
- * a public repository and a check of it on every published package, and only
- * the publishing job may request an OIDC token.
+ * a public repository and a check of it on every published package, only the
+ * publishing job may request an OIDC token, and only the job that makes the
+ * release's page may write to the repository, with no installed package.
  */
 
 interface Step {
@@ -77,7 +78,7 @@ describe('the workflows', () => {
     expect(workflows['release.yml'].permissions).toEqual({})
   })
 
-  it('let only the publishing job request an OIDC token', () => {
+  it('let only the publishing job request an OIDC token, and only the release page job write', () => {
     const withToken = Object.entries(workflows).flatMap(([file, workflow]) => [
       ...(typeof workflow.permissions === 'object' && 'id-token' in workflow.permissions
         ? [`${file} (top level)`]
@@ -91,7 +92,7 @@ describe('the workflows', () => {
     // would grant `id-token: write` and more without naming it.
     const writing = Object.entries(workflows).flatMap(([file, workflow]) =>
       Object.entries(workflow.jobs)
-        .filter(([name]) => !(file === 'release.yml' && name === 'publish'))
+        .filter(([name]) => !(file === 'release.yml' && ['publish', 'release-page'].includes(name)))
         .filter(
           ([, job]) =>
             job.permissions !== undefined &&
@@ -104,6 +105,10 @@ describe('the workflows', () => {
     expect(workflows['release.yml'].jobs.publish.permissions).toEqual({
       contents: 'read',
       'id-token': 'write',
+    })
+    expect(workflows['release.yml'].jobs['release-page'].permissions).toEqual({
+      actions: 'read',
+      contents: 'write',
     })
     // Every job states its permissions; the called CI workflow reads the contents only.
     for (const job of Object.values(workflows['release.yml'].jobs)) {
@@ -208,7 +213,7 @@ describe('the workflows', () => {
     expect(release.on).toEqual({ push: { tags: ['v*'] } })
     expect(release.jobs.ci.uses).toBe('./.github/workflows/ci.yml')
     const publish = release.jobs.publish
-    expect(publish.needs).toBe('ci')
+    expect(publish.needs).toEqual(['ci', 'release-files'])
     expectBinding(publish)
     // Every step runs, but the stage tag of a prerelease, which only a
     // prerelease has.
@@ -254,5 +259,38 @@ describe('the workflows', () => {
     expect((publish.steps ?? []).filter(step => /\blatest$/m.test(step.run ?? ''))).toEqual([])
     // The online comparison, not the records alone.
     expect((publish.steps ?? []).some(step => /--offline/.test(step.run ?? ''))).toBe(false)
+  })
+
+  it('make the page of a release from files that were ready before the publish', () => {
+    const { 'release-files': files, 'release-page': page } = workflows['release.yml'].jobs
+    expect(files.needs).toBe('ci')
+    expect(files.permissions).toEqual({ contents: 'read' })
+    expectBinding(files)
+    for (const step of files.steps ?? []) expectBinding(step)
+    stepRunning(files, 'node scripts/release-notes.mjs "$GITHUB_REF_NAME" release/notes.md')
+    stepRunning(files, 'pnpm --filter wearjs-vscode package')
+    const upload = (files.steps ?? []).find(step =>
+      step.uses?.startsWith('actions/upload-artifact@'),
+    )
+    expect(upload?.with).toEqual({
+      name: 'release-files',
+      path: 'release/',
+      'if-no-files-found': 'error',
+    })
+
+    expect(page.needs).toBe('publish')
+    expectBinding(page)
+    // The token that writes to the repository meets no code of a dependency.
+    expect(page.steps).toHaveLength(2)
+    for (const step of page.steps ?? []) {
+      expectBinding(step)
+      expect(step.uses).toBeUndefined()
+      expect(step.run).toContain('gh r')
+      expect(step.run).not.toMatch(/\b(?:node|npm|npx|pnpm)\b/)
+    }
+    const create = page.steps?.[1].run ?? ''
+    expect(create).toContain('*-*) kind=--prerelease ;;')
+    expect(create).toContain('--verify-tag "$kind"')
+    expect(create).toContain('--notes-file release/notes.md')
   })
 })

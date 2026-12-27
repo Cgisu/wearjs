@@ -27,8 +27,50 @@ jobs:
     permissions:
       contents: read
 
-  publish:
+  release-files:
+    # The text and the file of the release's page on GitHub. They are made
+    # before the publish, so a version without a changelog section, or an
+    # extension that cannot be packaged, stops the release. This job runs
+    # installed packages and can only read; the job that may write to the
+    # repository runs none of them.
     needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Write the release notes
+        # The version's section of CHANGELOG.md; fails when there is none.
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" release/notes.md
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Package the VS Code extension
+        run: pnpm --filter wearjs-vscode package
+
+      - name: Collect the extension
+        run: cp packages/vscode-extension/dist/*.vsix release/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: [ci, release-files]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -120,3 +162,30 @@ jobs:
           VISIBILITY: ${{ github.event.repository.visibility }}
           PACKAGES: ${{ steps.release.outputs.packages }}
           VERSION: ${{ steps.release.outputs.version }}
+
+  release-page:
+    # The release's page on GitHub: the changelog of the version, with the
+    # packaged VS Code extension. It runs after the publish, with the only
+    # token that may write to the repository, and runs nothing but `gh`.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # what `gh run download` needs
+      contents: write # what `gh release create` needs
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the release files
+        run: gh run download "$GITHUB_RUN_ID" --name release-files --dir release
+
+      - name: Create the release
+        # A version with a prerelease part is marked as a prerelease, so
+        # GitHub never shows it as the latest release.
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) kind=--prerelease ;;
+            *) kind=--latest ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" release/*.vsix --verify-tag "$kind" \
+            --title "wear.js ${GITHUB_REF_NAME#v}" --notes-file release/notes.md

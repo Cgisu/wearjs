@@ -201,7 +201,9 @@ around it. In order:
      [provenance](https://docs.npmjs.com/generating-provenance-statements)
      on when the repository is public, through `NPM_CONFIG_PROVENANCE`,
      since `pnpm -r publish` does not pass `--provenance` on to npm, and the
-     last step checks that every published package carries it. Remaining:
+     last step checks that every published package carries it. The
+     release's page on GitHub is made after the publish, with the version's
+     section of the changelog and the packaged VS Code extension. Remaining:
      a public source repository, which provenance needs, and
      [trusted publishing](https://docs.npmjs.com/trusted-publishers) in
      place of the access token: a trusted publisher for each package on
