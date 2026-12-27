@@ -148,6 +148,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wear OS: the script's timers go on during a session with the screen off. They
+  stood still for seconds at a time, because a foreground service does not keep
+  the processor awake. The session now holds a wake lock to the end of a
+  countdown and for at most one hour, and the manifest of an app with
+  `capabilities.sessions` declares `WAKE_LOCK`.
 - Wear OS: a screen that opens while the wearer scrolls, as one who turns the
   crown while the watch wakes, is drawn. It could stay black until the app left
   it, because the scrolling ended the step that shows a screen once its first

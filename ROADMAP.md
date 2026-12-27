@@ -175,9 +175,10 @@ around it. In order:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
      [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
      On an Apple Watch and on a Wear OS watch, taps and navigation, scrolling
-     with the crown, haptics, storage across a relaunch, `fetch` and timers
-     with the wrist down have run, and on the Apple Watch a session of five
-     minutes. Remaining: a session on a Wear OS watch with the screen off.
+     with the crown, haptics, storage across a relaunch, `fetch`, timers
+     with the wrist down and a session of five minutes have run. On the
+     Wear OS watch the timers ran while its always-on display showed the
+     app, and the session with the screen off.
    - _Docs that get a newcomer to a working app._ In place: a guide in
      [`docs/`](docs/README.md) — getting started, the app model, screens,
      state, plugins, configuration, developer tools, engine limits,
@@ -382,8 +383,8 @@ keeps alive. In this order:
    emulator the session's notification was promoted (`PROMOTED_ONGOING`), and
    the same has run on a Wear OS watch. On an Apple Watch, a breathing
    exercise has gone on with the wrist down, and on a Wear OS watch a
-   session's timer has gone on while the screen was dimmed. Remaining: a
-   session on a Wear OS watch with the screen off.
+   session's timer has gone on for five minutes with the screen off, and a
+   countdown has ended in time.
 2. **notifications** — in place behind `capabilities.notifications`:
    permission, immediate, scheduled and repeating delivery (a time of the
    day, every day or on some weekdays), up to three actions, and priority

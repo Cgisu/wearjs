@@ -69,6 +69,13 @@ notification permission. The first session (or workout of
 answers. Wear OS has no platform limit, so `expiresAt` is
 absent and `expiring` does not fire.
 
+A foreground service does not keep the processor awake, and the script's timers
+stand still while it sleeps. The service therefore holds a partial wake lock:
+to five seconds after `endsAt`, and for at most one hour from the start of the
+session. After that hour the session goes on, and timers can pause while the
+screen is off. Android vitals counts more than two hours in 24 as excessive
+([Android: excessive wake locks](https://developer.android.com/topic/performance/vitals/excessive-wakelock)).
+
 ## Native handler contract
 
 Each shell registers a `Sessions` handler and sends `expiring` and `ended` with
@@ -104,7 +111,7 @@ Rejections: `Sessions.start failed: the app must be in front`,
 
 ### Wear OS (foreground service, Live Update and ongoing activity)
 
-- Manifest: `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`,
+- Manifest: `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`,
   `POST_PROMOTED_NOTIFICATIONS` (a manifest permission, not a runtime one), the
   service with `foregroundServiceType="specialUse"` and the
   `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` property from `wearos.sessionDescription`
@@ -113,8 +120,9 @@ Rejections: `Sessions.start failed: the app must be in front`,
 - `start` → the service started from the visible activity, a low-importance
   channel and an ongoing notification (stopwatch or alarm category) with the
   title; the touch intent opens the app. At `endsAt` the service stops itself
-  (`ended`). While the watch sleeps the end comes from an inexact alarm and may
-  be later than `endsAt`; the timer shows the right time regardless.
+  (`ended`). More than an hour after the start the watch may sleep, and the end
+  then comes from an inexact alarm and may be later than `endsAt`; the timer
+  shows the right time regardless.
 - Wear OS 7 (API 37) and higher with
   `NotificationManagerCompat.canPostPromotedNotifications()` true: a Live Update
   ([Live Updates on Wear OS](https://developer.android.com/training/wearables/notifications/live-updates)).

@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -116,6 +117,9 @@ object WearSessionHost {
  * awake and an inexact alarm (WearSessionAlarmReceiver) while it sleeps;
  * getState checks the end as well. specialUse has no
  * timeout callback; a stop the app did not ask for reaches onDestroy.
+ * The service holds a partial wake lock for WearSessionState.awakeMs, because
+ * the script's timers stand still while the processor sleeps
+ * (developer.android.com/develop/background-work/background-tasks/awake).
  */
 class WearSessionService : Service() {
 
@@ -125,6 +129,12 @@ class WearSessionService : Service() {
     stopSelf()
   }
   private var generation = -1
+  /** Not counted: a second acquire replaces the time of the first, and one release ends it. */
+  private val awake by lazy {
+    getSystemService(PowerManager::class.java)
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wearjs:session")
+      .apply { setReferenceCounted(false) }
+  }
   /** Whether the user could see the notification when it was posted last. */
   private var allowed = false
 
@@ -172,6 +182,7 @@ class WearSessionService : Service() {
   }
 
   private fun schedule(state: WearSessionState) {
+    stayAwake(state.awakeMs(System.currentTimeMillis()))
     main.removeCallbacks(endRunnable)
     val endsAt = state.endsAt
     if (endsAt == null) {
@@ -180,6 +191,11 @@ class WearSessionService : Service() {
     }
     WearSessionHost.armAlarm(this, endsAt)
     main.postDelayed(endRunnable, maxOf(0L, endsAt - System.currentTimeMillis()))
+  }
+
+  /** Keeps the processor awake for `ms` from now, instead of for the time set before. */
+  private fun stayAwake(ms: Long) {
+    if (ms > 0) awake.acquire(ms) else if (awake.isHeld) awake.release()
   }
 
   private fun show(state: WearSessionState) {
@@ -266,6 +282,7 @@ class WearSessionService : Service() {
     }
     // A stop the app asked for has finished the session already; this one is the system's.
     if (WearSessionHost.generation == generation) WearSessionHost.finish("system")
+    stayAwake(WearSessionState.AWAKE_AFTER_END_MS)
     super.onDestroy()
   }
 

@@ -77,6 +77,24 @@ class WearSessionModelTest {
   }
 
   @Test
+  fun theProcessorStaysAwakeToTheEndAndAtMostAnHour() {
+    val minute = 60_000L
+    val margin = WearSessionState.AWAKE_AFTER_END_MS
+    val countdown = WearSessionState("Breathe", 0, 5 * minute)
+    assertEquals(5 * minute + margin, countdown.awakeMs(0))
+    assertEquals(minute + margin, countdown.awakeMs(4 * minute))
+    assertEquals(0L, countdown.awakeMs(6 * minute))
+    // A later end is counted from the start of the session as well.
+    assertEquals(20 * minute, countdown.updated(null, 90 * minute).awakeMs(40 * minute))
+    val stopwatch = WearSessionState("Rest", 0, null)
+    assertEquals(60 * minute, stopwatch.awakeMs(0))
+    assertEquals(minute, stopwatch.awakeMs(59 * minute))
+    assertEquals(0L, stopwatch.awakeMs(61 * minute))
+    // A clock that was set back does not make the hour longer.
+    assertEquals(60 * minute, stopwatch.awakeMs(-30 * minute))
+  }
+
+  @Test
   fun theStateFileRoundTripsAndIsRemoved() {
     val dir = File.createTempFile("wear-session", "").apply { delete(); mkdirs() }
     try {

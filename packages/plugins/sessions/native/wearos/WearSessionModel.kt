@@ -25,6 +25,17 @@ data class WearSessionState(val title: String, val startedAt: Long, val endsAt: 
   /** The elapsedRealtime value at which a countdown reaches zero; null for elapsed time. */
   fun timerEnd(nowEpoch: Long, nowElapsed: Long): Long? = endsAt?.let { nowElapsed + (it - nowEpoch) }
 
+  /**
+   * How long from `now` the processor stays awake for the script's timers: past
+   * the end of a countdown, and at most an hour from the start. A sleeping
+   * processor stops them, and a foreground service does not keep it awake. The
+   * hour is the longest session watchOS allows, and half of the two hours a
+   * day from which Android vitals counts a wake lock as excessive
+   * (developer.android.com/topic/performance/vitals/excessive-wakelock).
+   */
+  fun awakeMs(now: Long): Long =
+    (minOf(endsAt?.plus(AWAKE_AFTER_END_MS) ?: Long.MAX_VALUE, startedAt + AWAKE_LIMIT_MS) - now).coerceIn(0L, AWAKE_LIMIT_MS)
+
   /** A new title and/or a new end; a missing value keeps the old one. */
   fun updated(title: String?, endsAt: Long?): WearSessionState =
     copy(title = title ?: this.title, endsAt = endsAt ?: this.endsAt)
@@ -38,6 +49,11 @@ data class WearSessionState(val title: String, val startedAt: Long, val endsAt: 
 
   companion object {
     const val INACTIVE_JSON = """{"active":false}"""
+
+    const val AWAKE_LIMIT_MS = 60 * 60 * 1000L
+
+    /** The time the script gets to handle `ended` before the processor may sleep. */
+    const val AWAKE_AFTER_END_MS = 5_000L
 
     /** The state file's text. */
     fun toFileText(state: WearSessionState): String = state.toJson().toString()

@@ -35,6 +35,7 @@ const text = (files: Files, suffix: string): string => {
 
 const SRC = 'app/src/main/java/wearjs/shell/'
 const MANIFEST = 'app/src/main/AndroidManifest.xml'
+const WAKE_LOCK = '<uses-permission android:name="android.permission.WAKE_LOCK" />'
 const count = (haystack: string, needle: string): number => haystack.split(needle).length - 1
 
 describe('sessions capability off, Wear OS', () => {
@@ -87,6 +88,27 @@ describe('sessions capability on, Wear OS', () => {
     expect(manifest).toContain(`android:value="${DESCRIPTION}"`)
     const service = manifest.slice(manifest.indexOf('WearSessionService'))
     expect(service.slice(0, service.indexOf('</service>'))).toContain('android:exported="false"')
+  })
+
+  it('keeps the processor awake for the session, with a time limit on every lock', () => {
+    const at35 = { ...withSessions.wearos, targetSdkVersion: 35 }
+    // At target API 35 the shell itself declares no WAKE_LOCK, so the line is the plugin's.
+    expect(text(generate({ ...withSessions, wearos: at35 }), MANIFEST)).toContain(WAKE_LOCK)
+    expect(text(generate({ ...base, wearos: { targetSdkVersion: 35 } }), MANIFEST)).not.toContain(
+      'WAKE_LOCK',
+    )
+    expect(count(text(files, MANIFEST), 'android.permission.WAKE_LOCK"')).toBe(1)
+    const alwaysOn = generate({ ...withSessions, display: { alwaysOn: true } })
+    expect(count(text(alwaysOn, MANIFEST), 'android.permission.WAKE_LOCK"')).toBe(1)
+
+    const service = text(files, `${SRC}WearSessions.kt`)
+    expect(service).toContain('setReferenceCounted(false)')
+    expect(service).toContain('stayAwake(state.awakeMs(System.currentTimeMillis()))')
+    expect(service).toContain(
+      'if (ms > 0) awake.acquire(ms) else if (awake.isHeld) awake.release()',
+    )
+    expect(service).not.toContain('acquire()')
+    expect(text(files, `${SRC}WearSessionModel.kt`)).toContain('AWAKE_LIMIT_MS = 60 * 60 * 1000L')
   })
 
   it('escapes the subtype text in the manifest', () => {

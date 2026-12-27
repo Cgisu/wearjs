@@ -64,7 +64,11 @@
         "comment": "Lets the session's notification be a Live Update on Wear OS 7 and higher; a manifest permission, not a runtime one (developer.android.com/develop/ui/compose/notifications/live-update)."
       },
       { "name": "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" },
-      { "name": "android.permission.FOREGROUND_SERVICE" }
+      { "name": "android.permission.FOREGROUND_SERVICE" },
+      {
+        "name": "android.permission.WAKE_LOCK",
+        "comment": "Sessions: the script's timers go on while the screen is off (developer.android.com/develop/background-work/background-tasks/awake)."
+      }
     ],
     "components": [
       {
