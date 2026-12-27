@@ -76,8 +76,10 @@ const realFreeDiskGb = (dir: string): number => {
 function checkDisk(dir: string, deps: VendorCommandDeps): void {
   const free = (deps.freeDiskGb ?? realFreeDiskGb)(dir)
   if (free < MIN_FREE_DISK_GB) {
+    // Rounded down: 3.96 GB must not read as the 4.0 GB that would be enough.
+    const shown = (Math.floor(free * 10) / 10).toFixed(1)
     throw new Error(
-      `Only ${free.toFixed(1)} GB free; a native build needs at least ${MIN_FREE_DISK_GB} GB. ` +
+      `Only ${shown} GB free; a native build needs at least ${MIN_FREE_DISK_GB} GB. ` +
         'Free some disk space and rerun.',
     )
   }

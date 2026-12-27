@@ -1287,6 +1287,12 @@ describe('deploying to a real watch', () => {
     )
     expect(calls).toHaveLength(0)
 
+    const nearly = recorder({ xcrun: devicectlJson() }, 3.96)
+    await expect(runPlatform(dir, 'watchos', nearly.deps, { device: true })).rejects.toThrow(
+      /Only 3\.9 GB free; a native build needs at least 4 GB/,
+    )
+    expect(nearly.calls).toHaveLength(0)
+
     await openPlatform(dir, 'watchos', deps, 'darwin')
     expect(calls.map(c => c.command)).toEqual(['xcodegen', 'open'])
   })

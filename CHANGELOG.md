@@ -148,6 +148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The message that stops a native build on a nearly full disk rounds the free
+  space down. With 3.96 GB free it said that 4.0 GB is less than the 4 GB needed.
 - The charts of the inspector's Performance panel name the highest value as the
   peak. They named the top of the scale, which is the limit when every render is
   below it.
