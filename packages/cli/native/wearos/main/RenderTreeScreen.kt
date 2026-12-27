@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -1533,7 +1534,10 @@ private fun RenderScreenList(
   MaterialTheme(colorScheme = colors, typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
+      // The list is as wide as its widest item unless it is told otherwise,
+      // and a narrow one, a ring under a short title, would sit at the side.
       modifier = (if (tagged) Modifier.testTag("wearRenderTree") else Modifier)
+        .fillMaxWidth()
         .scrolledByGesture(listState)
         .onGloballyPositioned { start.placeList(it) }
         .graphicsLayer { alpha = if (start.settled.value) 1f else 0f },
@@ -2641,6 +2645,9 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
     },
   ) {
     val progress = node.value.toFloat()
+    // The indicator takes the lambda once, into a snapshot flow, and follows
+    // only the states the lambda reads: a plain number would never move it.
+    val shown = rememberUpdatedState(progress)
     val colors = ProgressIndicatorDefaults.colors(
       indicatorColor = glanceColor(node.color, theme),
       trackColor = if (LocalDimmed.current == null) Color(0x22FFFFFF) else Color.Transparent,
@@ -2655,7 +2662,7 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
       // A change the motion gate stops draws a new indicator, whose first value is not animated.
       key(stillGeneration(node.value, node.value)) {
         CircularProgressIndicator(
-          progress = { progress },
+          progress = { shown.value },
           modifier = Modifier.fillMaxSize(),
           colors = colors,
           strokeWidth = RingStroke,

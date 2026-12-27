@@ -148,6 +148,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wear OS: a progress ring moves to a new value while the screen is on. It kept
+  the value it was first drawn with until the screen dimmed or opened again.
+- Wear OS: a screen whose content is all narrower than the display, such as a
+  progress ring under a short title, is centred. It was drawn at the left edge.
 - Wear OS: the script's timers go on during a session with the screen off. They
   stood still for seconds at a time, because a foreground service does not keep
   the processor awake. The session now holds a wake lock to the end of a

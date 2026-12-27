@@ -349,8 +349,8 @@ around it. In order:
   text or metric draws a change of its value with the platform's motion,
   never while dimmed, under reduced motion, on navigation or after a
   control's change; the progress ring moves to a new value under the same
-  rules. The motion has run on an Apple Watch. Remaining: motion for a node
-  that appears or leaves, and a run on a Wear OS watch.
+  rules. The motion has run on an Apple Watch and on a Wear OS watch.
+  Remaining: motion for a node that appears or leaves.
 - **Submission guides** — in place: the Shipping page of the guide lists,
   for each platform, what to fill in in App Store Connect and in Play
   Console, what the generated project declares for each capability and what
@@ -420,9 +420,8 @@ push` sends one from the developer's machine, with the signing key kept
    Wear OS) and today's steps, distance and energy (HealthKit statistics on
    watchOS; daily totals the platform delivers in batches on Wear OS). The
    reading and the totals have run on a Wear OS emulator with the Health
-   Services synthetic providers, and a reading has come in on a Wear OS watch.
-   Remaining: the totals on a Wear OS watch, and daily totals delivered while
-   the app is closed.
+   Services synthetic providers, and both have come in on a Wear OS watch.
+   Remaining: daily totals delivered while the app is closed.
 5. **motion** — in place behind `capabilities.motion`: accelerometer and
    gyroscope readings in batches (m/s², rad/s), steps since the start of
    the updates, and relative altitude with air pressure, while the app is in

@@ -334,11 +334,38 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
     assertTrue(frames.soon.sameAs(frames.rest))
   }
 
-  // While the screen is on, the ring is the Material 3 indicator, whose
-  // animation these tests do not run: under Robolectric its frames keep the
-  // first value it drew. Each ring test below checks that the ring drew the
-  // new value at all (the ring at rest is not the ring before the change),
-  // so the indicator, which would keep the old one here, cannot pass it.
+  /** While the screen is on, the ring is the Material 3 indicator, which moves to a new value and stays there. */
+  @Test
+  fun theRingMovesToANewValueWhileTheScreenIsOn() {
+    val reduceMotion = mutableStateOf(false)
+    val moved = ringChange(reduceMotion)
+    assertFalse(moved.rest.sameAs(moved.before))
+    assertFalse(moved.soon.sameAs(moved.rest))
+    assertFalse(moved.soon.sameAs(moved.before))
+    // At rest it shows the new value: the still ring draws the same.
+    onMainThread { reduceMotion.value = true }
+    compose.mainClock.advanceTimeByFrame()
+    assertTrue(nodeImage().sameAs(moved.rest))
+  }
+
+  /** The render after a control's change is drawn at once: the control already shows it. */
+  @Test
+  fun theRingDrawsANewValueAtOnceAfterAControlsChange() = assertDrawnAtOnce(
+    ringChange(
+      change = { model, next ->
+        model.send("k:volume#onChange", "4", 1)
+        model.update(next)
+      },
+    ),
+  )
+
+  /** Content narrower than the screen is centred, also when nothing on the screen is wider. */
+  @Test
+  fun narrowContentIsCentred() {
+    show(ring(0.1), RING, mutableStateOf(false)) {}
+    val ring = nodeBounds!!
+    assertEquals(screenView!!.width / 2f, (ring.left + ring.right) / 2f, 1f)
+  }
 
   /** While dimmed, the ring draws a new value at once, at the ambient update that draws the held render. */
   @Test
