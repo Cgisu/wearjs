@@ -2,6 +2,8 @@
 // a device that is not a watch simulator is refused.
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { sleep, waitFor } from '../../lib/env.mjs'
 import { selectSimulator, watchSimulators } from './select.mjs'
 
@@ -102,6 +104,40 @@ export class Simulator {
   /** Deliver a simulated remote notification: `payload` is the APNs JSON, at most 4096 bytes. */
   push(bundleId, payload) {
     run(['push', this.udid, bundleId, '-'], { input: JSON.stringify(payload) })
+  }
+
+  /** The screen as the bytes of a PNG: the same bytes as long as the same is drawn. */
+  screenshot() {
+    const file = path.join(os.tmpdir(), `wear-screen-${process.pid}.png`)
+    try {
+      run(['io', this.udid, 'screenshot', file])
+      return fs.readFileSync(file)
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  }
+
+  /**
+   * Wait until the screen has stayed the same for `still` ms, and with `after`,
+   * until it is another one than that picture. For the system's own views,
+   * which are not in the accessibility tree: one that comes in is ready for a
+   * tap when it has stopped moving. Returns the picture.
+   */
+  async waitForStill(description, { after, still = 3000, timeout = 40_000 } = {}) {
+    let shown
+    let since = 0
+    return waitFor(
+      () => {
+        const now = this.screenshot()
+        if (!shown?.equals(now)) {
+          shown = now
+          since = Date.now()
+        }
+        return !after?.equals(now) && Date.now() - since >= still ? now : false
+      },
+      description,
+      { timeout, interval: 500 },
+    )
   }
 
   uninstall(bundleId) {

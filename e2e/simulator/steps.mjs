@@ -452,10 +452,15 @@ OPEN_STEPS.push({
     await agent.home()
     sim.terminate(bundleId)
     await sim.waitForExit(bundleId)
+    // The next change of the screen has to be the notification, not the minute
+    // on the watch face.
+    const second = new Date().getSeconds()
+    if (second > 30) await sleep((61 - second) * 1000)
+    const face = await sim.waitForStill('the watch face at rest', { still: 1500 })
     sim.push(bundleId, PUSH_WITH_BUTTONS)
-    // The notification shows in full, with the buttons of its category under
-    // the content.
-    await sleep(8000)
+    // The notification comes in small, where a tap opens the app, and then
+    // shows in full, with the buttons of its category under the content.
+    await sim.waitForStill('the notification in full', { after: face })
     await agent.target(CAROUSEL)
     await agent.tapAt(...PUSH_SHARE)
     await agent.target(bundleId)
