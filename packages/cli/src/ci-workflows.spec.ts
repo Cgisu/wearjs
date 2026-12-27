@@ -218,6 +218,11 @@ describe('the workflows', () => {
     expect(stage[0]['continue-on-error']).toBeUndefined()
     for (const step of publish.steps ?? []) if (step !== stage[0]) expectBinding(step)
 
+    // The first Node 24 release whose npm changes dist-tags with a trusted
+    // publisher; with an earlier one the tags fail after the publish.
+    const node = (publish.steps ?? []).find(step => step.uses?.startsWith('actions/setup-node@'))
+    expect(node?.with?.['node-version']).toBe('^24.23.0')
+
     const currency = stepRunning(publish, CURRENCY)
     const publishing = (publish.steps ?? []).flatMap((step, index) =>
       /\bpublish\b/.test(step.run ?? '') ? [{ step, index }] : [],

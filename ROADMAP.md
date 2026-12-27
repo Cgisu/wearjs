@@ -205,7 +205,9 @@ around it. In order:
      a public source repository, which provenance needs, and
      [trusted publishing](https://docs.npmjs.com/trusted-publishers) in
      place of the access token: a trusted publisher for each package on
-     npmjs.com, with dist-tag changes allowed.
+     npmjs.com, with dist-tag changes allowed. npm drops a trusted publisher
+     that has published nothing within two days, so they are created right
+     before a release.
 1. **Dev loop** — in place: the developer-tools protocol and the runtime
    hook that emits it (`@wearjs/core/devtools`, development bundles via
    `--dev`), the browser preview renderer (`@wearjs/preview`), and
