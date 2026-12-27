@@ -41,7 +41,7 @@ await Sessions.start({ title: 'Breathe', endsAt: Date.now() + 5 * 60 * 1000 })
 
 ## Platform notes
 
-- `start` needs the app in front. Workouts use [`@wearjs/plugin-health`](../health/README.md).
+- `start` needs the app in front with the screen on; it rejects while the screen is dimmed. Workouts use [`@wearjs/plugin-health`](../health/README.md).
 - On watchOS, `sessionType` is `self-care` (10 minutes), `mindfulness` or `physical-therapy` (1
   hour each). App Review checks that it fits the app.
 - On Wear OS, a session has no time limit. Google Play reviews `sessionDescription`.

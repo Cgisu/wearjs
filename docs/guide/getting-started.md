@@ -182,7 +182,7 @@ npx wear run watchos --device
 
 `wear run wearos --device` does the same on a physical Wear OS watch that `adb` lists, after the watch is paired with `adb pair` over wireless debugging ([Android: debugging a Wear OS app](https://developer.android.com/training/wearables/get-started/debugging)). It never picks an emulator.
 
-What has and has not been verified on physical hardware is tracked in [ROADMAP.md](../../ROADMAP.md): taps, storage and `fetch` over the watch's own network have run on an Apple Watch and on a Wear OS watch, and the Digital Crown, haptics, timers with the wrist down and a session of five minutes on an Apple Watch. The checks that remain are listed there.
+What has and has not been verified on physical hardware is tracked in [ROADMAP.md](../../ROADMAP.md): taps, scrolling with the crown, haptics, storage, `fetch` over the watch's own network and timers with the wrist down have run on an Apple Watch and on a Wear OS watch, and a session of five minutes on an Apple Watch. The checks that remain are listed there.
 
 ## Update to a new release
 

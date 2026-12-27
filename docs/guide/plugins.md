@@ -457,7 +457,7 @@ Things the app should know:
 - On watchOS the type must fit what the app is for, and App Review checks it: `self-care` (up to 10 minutes), `mindfulness` (up to 1 hour), both while the app stays in front, also with the wrist down, or `physical-therapy` (up to 1 hour, also in the background). A general-purpose timer has no matching type. `expiring` arrives about 15 seconds before the limit, and leaving the app ends an in-front session with reason `left`.
 - watchOS shows no elapsed time of its own; the app draws it. On Wear OS the system shows the stopwatch or the countdown on the watch face and in Recents, from the ongoing activity.
 - On Wear OS, `wearos.sessionDescription` is the text Google Play reviews for the foreground service, and from API 33 the ongoing notification shows only with the notification permission. The first session (or workout) that starts asks for it, once per install, unless the app has asked with `Notifications.requestPermissions()`; a refusal does not stop the session.
-- Start a session while the app is in front; call `getState()` at start-up.
+- Start a session while the app is in front with the screen on: while the screen is dimmed, `start` rejects with `NATIVE_ERROR` and the message of `SESSIONS_FAILURES.error('notInFront')`. Call `getState()` at start-up.
 
 The native contract is in the [package reference](../../packages/plugins/sessions/REFERENCE.md).
 

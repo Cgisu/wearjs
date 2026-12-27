@@ -174,11 +174,10 @@ around it. In order:
      (Apple:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
      [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
-     On an Apple Watch and on a Wear OS watch, taps and navigation, storage
-     across a relaunch and `fetch` have run, and on the Apple Watch the
-     Digital Crown, haptics, timers with the wrist down and a session of five
-     minutes. Remaining: haptics, timers with the wrist down, and rotary
-     input on a Wear OS watch.
+     On an Apple Watch and on a Wear OS watch, taps and navigation, scrolling
+     with the crown, haptics, storage across a relaunch, `fetch` and timers
+     with the wrist down have run, and on the Apple Watch a session of five
+     minutes. Remaining: a session on a Wear OS watch with the screen off.
    - _Docs that get a newcomer to a working app._ In place: a guide in
      [`docs/`](docs/README.md) — getting started, the app model, screens,
      state, plugins, configuration, developer tools, engine limits,
@@ -256,8 +255,8 @@ around it. In order:
    and the Wear OS list handles rotary input with haptics by default
    ([Wear Compose 1.4](https://developer.android.com/jetpack/androidx/releases/wear-compose)).
    A tapped slider takes the crown on watchOS, which is the system's
-   behaviour for that control. Remaining: a check of rotary input and its
-   haptics on a physical Wear OS watch, for scrolling and for the slider.
+   behaviour for that control. On a Wear OS watch the crown has scrolled a
+   list with its haptics, and on a screen with a slider it scrolls the screen.
 6. **Device capabilities** — the native side of the two opt-in plugins.
    - **health** — in place: `HKWorkoutSession` with `HKLiveWorkoutBuilder`
      on watchOS (HealthKit entitlement, share and update usage descriptions
@@ -270,8 +269,9 @@ around it. In order:
      Health Services synthetic providers. On a Wear OS watch a workout has
      started, paused, resumed and ended, and was found again after its process
      was ended. On an Apple Watch a workout has delivered heart rate, active
-     energy and steps. Remaining: the heart rate and the steps of a real
-     workout on a Wear OS watch. Pause, resume and the current workout are in
+     energy and steps. A real walk on a Wear OS watch has delivered heart rate
+     and steps, and another walk heart rate and no steps. Remaining: why the
+     steps of that walk did not arrive. Pause, resume and the current workout are in
      place: `pauseWorkout()` and `resumeWorkout()` resolve once the platform
      reports the new state, `getWorkout()` answers the workout a relaunched
      app finds, and the `workout` event carries `paused`, also for the
@@ -329,8 +329,8 @@ around it. In order:
 - **`input` node** — in place: one line of text entered with the system's
   own input, `TextFieldLink` on watchOS and the remote input on Wear OS. The
   node is not for credentials: no password is typed on the watch.
-  On an Apple Watch, text has come in from the keyboard and by dictation.
-  Remaining: Scribble, and a run of the system input on a Wear OS watch.
+  On an Apple Watch, text has come in from the keyboard and by dictation, and
+  on a Wear OS watch from the system's input. Remaining: Scribble.
 - **JSX as a second syntax** — a screen written in JSX produces the same
   tree as the `W*` builders, with the same types and the same explicit
   state. Nothing else changes: there is no second component model.
@@ -381,8 +381,9 @@ keeps alive. In this order:
    Ongoing Activity, the end of a countdown and `end`; on a Wear OS 7.1
    emulator the session's notification was promoted (`PROMOTED_ONGOING`), and
    the same has run on a Wear OS watch. On an Apple Watch, a breathing
-   exercise has gone on with the wrist down. Remaining: a session on a Wear
-   OS watch with the screen off.
+   exercise has gone on with the wrist down, and on a Wear OS watch a
+   session's timer has gone on while the screen was dimmed. Remaining: a
+   session on a Wear OS watch with the screen off.
 2. **notifications** — in place behind `capabilities.notifications`:
    permission, immediate, scheduled and repeating delivery (a time of the
    day, every day or on some weekdays), up to three actions, and priority
@@ -394,11 +395,11 @@ keeps alive. In this order:
    action has reached the script from the notification stream, and choices
    forged without the install's secret were ignored. On a Wear OS watch, a
    notification was shown, forged choices were ignored, and a repeat was shown
-   with the app ended and set again for the next day. On an Apple Watch, a
-   chosen action and a tap on the notification have reached the script, and a
-   daily repeat has kept its local time after a change of the time zone.
-   Remaining: a chosen action on a Wear OS watch, and handling an action
-   without opening the app.
+   with the app ended and set again for the next day. On an Apple Watch and on
+   a Wear OS watch, a chosen action and a tap on the notification have reached
+   the script, and on the Apple Watch a daily repeat has kept its local time
+   after a change of the time zone. Remaining: handling an action without
+   opening the app.
 3. **push notifications** — in place behind `capabilities.push`: token
    registration and delivery straight to the watch app through APNs on
    watchOS and Firebase Cloud Messaging on Wear OS, into the notifications
@@ -416,15 +417,16 @@ push` sends one from the developer's machine, with the signing key kept
    Wear OS) and today's steps, distance and energy (HealthKit statistics on
    watchOS; daily totals the platform delivers in batches on Wear OS). The
    reading and the totals have run on a Wear OS emulator with the Health
-   Services synthetic providers. Remaining: a run on a Wear OS watch, and
-   daily totals delivered while the app is closed.
+   Services synthetic providers, and a reading has come in on a Wear OS watch.
+   Remaining: the totals on a Wear OS watch, and daily totals delivered while
+   the app is closed.
 5. **motion** — in place behind `capabilities.motion`: accelerometer and
    gyroscope readings in batches (m/s², rad/s), steps since the start of
    the updates, and relative altitude with air pressure, while the app is in
    front, at up to 50 Hz (Core Motion on watchOS, SensorManager on Wear OS).
    Accelerometer batches have run on a Wear OS emulator, which has no step
-   counter, and on a Wear OS watch. On an Apple Watch, steps have arrived.
-   Remaining: steps, the gyroscope and altitude on a Wear OS watch.
+   counter, and on a Wear OS watch, where steps, the gyroscope and altitude
+   have arrived as well. On an Apple Watch, steps have arrived.
 6. **location** — in place behind `capabilities.location`: one position, or
    a stream while the app is in front, with when-in-use permission
    (approximate or precise) and events when the fix is lost or regained
@@ -444,9 +446,9 @@ push` sends one from the developer's machine, with the signing key kept
    library would. On a Wear OS 7.1 emulator, the double pinch that the
    system's gesture service injects ran the primary action of a button on
    the screen, and that button showed the gesture's hint. On an Apple Watch,
-   Double Tap has run the primary action and no other button. Remaining: the
-   gesture and its hint on a Wear OS 7 watch, and a press of a watch's own
-   button. A first multifunction button press, injected on a Wear OS emulator
+   Double Tap has run the primary action and no other button. On a Wear OS 7
+   watch, the double pinch has run the primary action, and the button showed
+   the hint. Remaining: a press of a watch's own button. A first multifunction button press, injected on a Wear OS emulator
    and on a Wear OS watch, reached a listener and otherwise ran the primary
    action; the emulator lists no buttons, so `getButtons` is unchecked.
 8. **speech and cues** — in place behind `capabilities.speech`: spoken
