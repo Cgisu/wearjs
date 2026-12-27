@@ -23,12 +23,14 @@ export function findAdb() {
 
 const ADB = findAdb()
 
-function run(args, { allowFail = false, timeout = 60_000, input } = {}) {
-  const result = spawnSync(ADB, args, { encoding: 'utf8', timeout, input, maxBuffer: 64 << 20 })
+function run(args, { allowFail = false, timeout = 60_000, input, encoding = 'utf8' } = {}) {
+  const result = spawnSync(ADB, args, { encoding, timeout, input, maxBuffer: 64 << 20 })
   if (result.error) throw new Error(`adb ${args.join(' ')}: ${result.error.message}`)
   if (result.status !== 0 && !allowFail) {
     throw new Error(
-      `adb ${args.join(' ')} exited ${result.status}: ${(result.stderr || result.stdout).trim().slice(0, 300)}`,
+      `adb ${args.join(' ')} exited ${result.status}: ${String(result.stderr || result.stdout)
+        .trim()
+        .slice(0, 300)}`,
     )
   }
   return result.stdout
@@ -168,8 +170,45 @@ export class Device {
     return restore
   }
 
+  /**
+   * Turns the animations of the system on at their normal length, whatever the
+   * image has; returns the function that puts back the value it found.
+   */
+  normalAnimations() {
+    const setting = 'global animator_duration_scale'
+    const found = this.shell(`settings get ${setting}`).trim()
+    this.shell(`settings put ${setting} 1`)
+    return () => {
+      const known = /^\d+(\.\d+)?$/.test(found)
+      this.shell(known ? `settings put ${setting} ${found}` : `settings delete ${setting}`, {
+        allowFail: true,
+      })
+    }
+  }
+
   wake() {
     this.shell('input keyevent KEYCODE_WAKEUP', { allowFail: true })
+  }
+
+  /**
+   * How many pixels of the screen are lit, from `from` (a share of the height)
+   * down: what is drawn, which the texts of a dump do not tell. `screencap`
+   * without `-p` writes a header that starts with the width and the height, and
+   * then four bytes for each pixel.
+   */
+  litPixels({ from = 0, above = 128 } = {}) {
+    // A message of `screencap` would arrive among the pixels.
+    const raw = this.adb(['exec-out', 'screencap 2>/dev/null'], { encoding: 'buffer' })
+    const [width, height] = [raw.readUInt32LE(0), raw.readUInt32LE(4)]
+    const header = raw.length - width * height * 4
+    if (header < 12 || header > 64) {
+      throw new Error(`screencap wrote ${raw.length} bytes for ${width} x ${height} pixels`)
+    }
+    let lit = 0
+    for (let i = header + Math.round(height * from) * width * 4; i < raw.length; i += 4) {
+      if (raw[i] + raw[i + 1] + raw[i + 2] > above * 3) lit++
+    }
+    return lit
   }
 
   /**
@@ -266,12 +305,20 @@ export class Device {
     throw new Error(`no "${label}" on screen: ${(await this.screenText()).slice(0, 300)}`)
   }
 
-  height() {
+  screenSize() {
     if (!this.size) {
       const match = /(\d+)x(\d+)/.exec(this.shell('wm size'))
       this.size = match ? [Number(match[1]), Number(match[2])] : [384, 384]
     }
-    return this.size[1]
+    return this.size
+  }
+
+  width() {
+    return this.screenSize()[0]
+  }
+
+  height() {
+    return this.screenSize()[1]
   }
 
   swipeUp() {

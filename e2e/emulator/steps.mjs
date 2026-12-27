@@ -133,6 +133,52 @@ const CORE_STEPS = [
     },
   },
   {
+    name: '37 ring: alone on its screen it is centred, and it turns to a new value',
+    needs: ['probe app: wear add wearos, wear run wearos'],
+    run: async context => {
+      const { device } = context
+      const since = device.now()
+      // With the animations off, a new value draws a new ring, and one that
+      // does not turn would pass.
+      const restoreAnimations = device.normalAnimations()
+      try {
+        await openProbe(context, 'ring')
+        const label = (await device.nodes()).find(n => n.text === 'ring' || n.desc === 'ring')
+        const width = device.width()
+        const middle = (label.bounds[0] + label.bounds[2]) / 2 / width
+        if (Math.abs(middle - 0.5) > 0.03) {
+          throw new Error(`the ring is at ${Math.round(middle * 100)} % of the screen's width`)
+        }
+        // The value changes every 3 seconds between a tenth and nine tenths of
+        // the ring. The time is above the part that is counted.
+        const lit = []
+        await context
+          .waitFor(
+            () => {
+              lit.push(device.litPixels({ from: 0.2 }))
+              return Math.max(...lit) > 2 * Math.min(...lit) && Math.min(...lit) > 0
+            },
+            'the ring at both values',
+            { timeout: 12_000, interval: 300 },
+          )
+          .catch(error => {
+            if (lit.length < 10) throw error
+            throw new Error(
+              `the ring stays: ${Math.min(...lit)} to ${Math.max(...lit)} lit pixels in ${lit.length} pictures`,
+            )
+          })
+        const errors = shellErrors(device, since)
+        if (errors.length > 0) throw new Error(`shell errors: ${errors.join(' / ')}`)
+        return [
+          `its middle at ${Math.round(middle * 100)} % of the width`,
+          `${Math.min(...lit)} to ${Math.max(...lit)} lit pixels`,
+        ]
+      } finally {
+        restoreAnimations()
+      }
+    },
+  },
+  {
     name: '3 engine limits: recursion, nesting, endless loop',
     needs: ['probe app: wear add wearos, wear run wearos'],
     run: async context => {

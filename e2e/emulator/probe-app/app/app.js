@@ -5,7 +5,7 @@
 // `uiautomator dump` and taps the chips by their labels.
 import { getBridgeInfo } from '@wearjs/core'
 import engineFacts from './engine-facts.json'
-import { defineApp, WScreen, WText, WList, WChip, WButton, WRow } from '@wearjs/ui'
+import { defineApp, WScreen, WText, WList, WChip, WButton, WRow, WProgressRing } from '@wearjs/ui'
 import { Storage } from '@wearjs/plugin-storage'
 import { SecureStorage } from '@wearjs/plugin-secure-storage'
 import { PhoneLink } from '@wearjs/plugin-phone-link'
@@ -30,6 +30,7 @@ const codeOf = error =>
 
 const PROBES = [
   'tick',
+  'ring',
   'limits',
   'codes',
   'engine',
@@ -74,6 +75,7 @@ const app = defineApp({
     presses: 0,
     primary: 0,
     glyphs: { Previous: 0, Play: 0, Next: 0 },
+    ringFull: false,
     fixes: 0,
     samples: {},
     batches: 0,
@@ -592,6 +594,17 @@ const app = defineApp({
           }),
         ],
       })
+    },
+
+    // A ring and nothing wider: a timer moves its value between two far ends.
+    ring: {
+      onEnter: () => {
+        clearInterval(held.ring)
+        held.ring = setInterval(() => app.setState(s => ({ ringFull: !s.ringFull })), 3000)
+      },
+      onLeave: () => clearInterval(held.ring),
+      render: ({ state }) =>
+        WScreen({ body: [WProgressRing({ value: state.ringFull ? 0.9 : 0.1, label: 'ring' })] }),
     },
 
     motion: ({ state }) =>
