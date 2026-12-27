@@ -29,9 +29,7 @@ const CORE_STEPS = [
   {
     name: '1 starter app: wear run wearos',
     run: async ({ device, createProject, wear, launch }) => {
-      for (const id of ['com.example.starter', 'com.example.wearprobe']) {
-        device.adb(['uninstall', id], { allowFail: true })
-      }
+      device.adb(['uninstall', 'com.example.starter'], { allowFail: true })
       const project = createProject('starter', {
         appName: 'Starter Watch',
         appId: 'com.example.starter',
@@ -98,6 +96,8 @@ const CORE_STEPS = [
       if (context.reuse && context.noInstall) {
         device.shell(`am start -S -n ${project.applicationId}/wearjs.shell.MainActivity`)
       } else {
+        // The probe restores its last screen: one left by an earlier run would open there.
+        device.adb(['uninstall', project.applicationId], { allowFail: true })
         launch(project)
       }
       await device.waitForText(/probe tick/, 'the probe list', 30_000)
