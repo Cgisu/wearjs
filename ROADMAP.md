@@ -611,9 +611,8 @@ of the following hold.
     development bundle run on a Wear OS host, a browser check and a step of
     the emulator and of the simulator check cover them. A browser follows
     redirects without showing them to the page, so the preview checks where
-    they ended, not each hop. The calls of a device session with an Apple
-    Watch and with a Wear OS watch reach the tools. Remaining: the panel
-    itself in such a session.
+    they ended, not each hop. The panel has listed the calls of a device
+    session with an Apple Watch and with a Wear OS watch.
   - **Sessions as files.** A session can be saved and opened again, with
     app data left out unless the developer includes it. In place: Save and
     Open in the `wear dev` page and the Chrome panel, checked in a browser
