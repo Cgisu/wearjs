@@ -1,6 +1,6 @@
 # Buttons
 
-`@wearjs/plugin-buttons` hands a watch's multifunction buttons to the script: `getButtons()` lists them (`stem1` to `stem3`, with where each sits when the system says), and `press` events arrive while the script has a listener. Wear OS lets apps use the buttons besides power and launcher; watchOS gives apps no hardware buttons, so the list is empty there and Double Tap reaches a button through `primaryAction` instead.
+`@wearjs/plugin-buttons` hands a watch's multifunction buttons to the script. Wear OS lets apps use the buttons besides power and launcher. watchOS gives apps no hardware buttons, so the list is empty there and Double Tap reaches a button through `primaryAction` instead.
 
 ## Install
 
@@ -15,6 +15,20 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
   "capabilities": { "buttons": true }
 }
 ```
+
+## Calls
+
+| Call           | What it does                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `getButtons()` | `{ buttons }`: each with its `id`, `stem1` to `stem3`, and a `label` that says where it sits when the system knows. |
+
+## Events
+
+| Event   | What it carries                                                                               |
+| ------- | --------------------------------------------------------------------------------------------- |
+| `press` | `{ button }`: the `id` of the pressed button. Presses arrive while the script has a listener. |
+
+`addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
 
 ## Example
 

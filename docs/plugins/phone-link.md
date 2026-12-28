@@ -1,6 +1,6 @@
 # Phone link
 
-`@wearjs/plugin-phone-link` exchanges messages and shared state with a companion phone app: `send({ message })` (delivered now, rejects when no phone is reachable), `transfer({ message })` (queued, every message arrives in order when the system can deliver it), `updateContext({ context })` (the latest state, delivered when the phone can take it), `isReachable()`, and the events `message`, `context`, and `reachabilityChange`. A message and a context are JSON objects of at most 65536 bytes as UTF-8 JSON; anything else is rejected before it leaves the watch.
+`@wearjs/plugin-phone-link` exchanges messages and shared state with a companion phone app.
 
 ## Install
 
@@ -24,6 +24,39 @@ With `capabilities.phoneLink` set to `true`, each shell carries the link and the
 - On Wear OS a `phone` module joins the Gradle project with the same application id and the same signing as the watch app, which the Data Layer requires. Its `WearPhoneLink.kt` is the phone side of the link; `MainActivity.kt` is a sample screen that you own and replace.
 
 `wear run watchos --device` also installs the iPhone app on a connected iPhone paired with the watch, and `wear run wearos` installs the phone app on a connected Android phone; without one, the run prints how to install it.
+
+## Calls
+
+| Call                         | What it does                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `send({ message })`          | Delivers a message now. Rejects when no phone is reachable.                                                        |
+| `transfer({ message })`      | Queues a message. Each one arrives, in order, when the system can deliver it. Resolves once the message is queued. |
+| `updateContext({ context })` | Replaces the latest state. The phone gets the newest one when it can take it, not each one in between.             |
+| `isReachable()`              | `{ reachable }`: whether `send` can reach the phone right now.                                                     |
+
+A message and a context are JSON objects of at most 65536 bytes as UTF-8 JSON; anything else is rejected before it leaves the watch.
+
+## Events
+
+| Event                | What it carries                           |
+| -------------------- | ----------------------------------------- |
+| `message`            | A message from the phone, sent or queued. |
+| `context`            | The latest state the phone published.     |
+| `reachabilityChange` | `{ reachable }`, each time it changes.    |
+
+`addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
+
+## Example
+
+```ts
+import { PhoneLink } from '@wearjs/plugin-phone-link'
+
+await PhoneLink.addListener('message', message => console.log('from the phone', message))
+await PhoneLink.updateContext({ context: { goal: 8000 } })
+const { reachable } = await PhoneLink.isReachable()
+if (reachable) await PhoneLink.send({ message: { kind: 'ping' } })
+else await PhoneLink.transfer({ message: { kind: 'ping' } })
+```
 
 ## Things to know
 

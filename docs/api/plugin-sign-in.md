@@ -270,7 +270,7 @@ server and stores the session it gets back in
 - `getCredentialState`: Whether an Apple user id is still authorized (watchOS only).
 - `signInWithPassword`: A saved password, chosen by the user (Wear OS only).
 - `signInWithWeb`: OAuth 2 authorization code with PKCE (S256); the app's server exchanges the code.
-- `signOut`: Forget the platform's sign-in state; the app removes its own stored session.
+- `signOut`: Forget the platform's sign-in state (Wear OS; watchOS keeps none); the app removes its own stored session.
 - `addListener`: Subscribe to an event; await the handle and call `remove()` to stop.
 
 ### `WebSignInOptions`

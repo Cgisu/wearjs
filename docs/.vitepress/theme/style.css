@@ -648,6 +648,9 @@ article {
   background: var(--panel);
   font-size: 0.875em;
   overflow-wrap: anywhere;
+  /* Code that wraps has a whole box on each line. */
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 /* The mark beside a heading. */
 .header-anchor {

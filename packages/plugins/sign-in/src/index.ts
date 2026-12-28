@@ -252,7 +252,7 @@ export interface SignInPlugin {
   signInWithPassword(): Promise<PasswordCredential>
   /** OAuth 2 authorization code with PKCE (S256); the app's server exchanges the code. */
   signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult>
-  /** Forget the platform's sign-in state; the app removes its own stored session. */
+  /** Forget the platform's sign-in state (Wear OS; watchOS keeps none); the app removes its own stored session. */
   signOut(): Promise<void>
   /** Subscribe to an event; await the handle and call `remove()` to stop. */
   addListener<E extends SignInEvent>(

@@ -1,6 +1,6 @@
 # Sessions
 
-`@wearjs/plugin-sessions` keeps a long-running task of the user running with the wrist down — a timer, a breathing exercise: `start({ title, endsAt? })`, `update`, `end()`, `getState()`, and the events `expiring` and `ended` (`{ reason }`: `ended`, `expired`, `left`, `system` or `error`). Workouts stay in the health plugin.
+`@wearjs/plugin-sessions` keeps a long-running task of the user running with the wrist down: a timer, a breathing exercise. Workouts stay in the [health plugin](health.md).
 
 ## Install
 
@@ -19,6 +19,26 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
 ```
 
 With `capabilities.sessions` set to `true`, the watchOS shell runs an extended runtime session of the type `watchos.sessionType` names, and the Wear OS shell a foreground service whose notification is a Live Update on Wear OS 7 and later and an ongoing activity on earlier versions.
+
+## Calls
+
+| Call                          | What it does                                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `start({ title, endsAt? })`   | Starts the session: a countdown with `endsAt` in epoch milliseconds, else elapsed time. Rejects while one runs.        |
+| `update({ title?, endsAt? })` | Changes the title or the countdown of the running session. Rejects when none runs.                                     |
+| `end()`                       | Ends the running session. Without one, nothing happens.                                                                |
+| `getState()`                  | `{ active: false }`, or `{ active: true }` with `title`, `startedAt`, and `endsAt` and `expiresAt` when there are any. |
+
+`start` and `update` resolve with the state that `getState()` answers.
+
+## Events
+
+| Event      | What it carries                                                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expiring` | Nothing. The time limit is close (watchOS).                                                                                                                                                        |
+| `ended`    | `{ reason, message? }`: `ended` (by the app, or the countdown is over), `expired` (the time limit, watchOS), `left` (the user left the app, watchOS), `system`, or `error`, which has the message. |
+
+`addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
 
 ## Example
 

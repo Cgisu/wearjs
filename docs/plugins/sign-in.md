@@ -1,6 +1,6 @@
 # Sign-in
 
-`@wearjs/plugin-sign-in` signs the user in on the watch and hands the credential to the script: `getAvailability()`, `signInWithPlatform({ scopes?, nonce?, googleServerClientId? })`, `getCredentialState({ userId })`, `signInWithPassword()`, `signInWithWeb({ authorizationUrl, clientId, scope?, callbackScheme? })`, `signOut()`, and the `revoked` event. It keeps nothing: the app sends the credential to its own server, which verifies it and answers with the app's session, and the app keeps that session in [secure storage](secure-storage.md).
+`@wearjs/plugin-sign-in` signs the user in on the watch and hands the credential to the script. It keeps nothing: the app sends the credential to its own server, which verifies it and answers with the app's session, and the app keeps that session in [secure storage](secure-storage.md).
 
 ## Install
 
@@ -16,6 +16,25 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
   "watchos": { "signInWithApple": true }
 }
 ```
+
+## Calls
+
+| Call                                                                     | What it does                                                                                                                                                              |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getAvailability()`                                                      | `{ platform, password, web }`: which ways to sign in this watch offers.                                                                                                   |
+| `signInWithPlatform({ scopes?, nonce?, googleServerClientId? })`         | Signs in with the watch's own account system. Resolves with `provider`, `userId` and `idToken`, and `authorizationCode`, `email` and `name` when the platform gives them. |
+| `getCredentialState({ userId })`                                         | `{ state }`: `authorized`, `revoked`, `notFound` or `transferred` (watchOS).                                                                                              |
+| `signInWithPassword()`                                                   | `{ username, password }`, a saved password the user chose (Wear OS).                                                                                                      |
+| `signInWithWeb({ authorizationUrl, clientId, scope?, callbackScheme? })` | Opens the provider's page (OAuth 2 with PKCE); watchOS needs the `callbackScheme`. Resolves with `{ code, codeVerifier, redirectUri, state }`.                            |
+| `signOut()`                                                              | Forgets the platform's sign-in state on Wear OS; watchOS keeps none. The app removes its own stored session.                                                              |
+
+## Events
+
+| Event     | What it carries                                                            |
+| --------- | -------------------------------------------------------------------------- |
+| `revoked` | Nothing. The user stopped using Sign in with Apple with the app (watchOS). |
+
+`addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
 
 ## What each platform offers
 

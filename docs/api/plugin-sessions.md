@@ -168,7 +168,7 @@ type SessionEndReason = 'ended' | 'expired' | 'left' | 'system' | 'error'
 
 Why a session ended:
 
-- `ended` — the app called `end()`, or a countdown reached `endsAt` (Wear OS)
+- `ended` — the app called `end()`, or a countdown reached `endsAt`
 - `expired` — the platform's time limit was reached
 - `left` — the user left the app (watchOS in-front session types)
 - `system` — the system ended it (another session, a resource limit)

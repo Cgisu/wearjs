@@ -1,6 +1,6 @@
 # Location
 
-`@wearjs/plugin-location` gives the watch's position while the app is in front: `checkPermissions()`, `requestPermissions()`, `getCurrentPosition({ accuracy?, timeoutMs?, maxAgeMs? })`, `startUpdates({ accuracy?, distanceFilter? })`, `stopUpdates()`, and the `position` and `availability` events. A position has `latitude`, `longitude`, `accuracy` in meters and `timestamp`, plus `altitude`, `speed` and `heading` when the fix has them.
+`@wearjs/plugin-location` gives the watch's position while the app is in front.
 
 ## Install
 
@@ -16,6 +16,25 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
   "watchos": { "locationUsageDescription": "Shows your position on the route." }
 }
 ```
+
+## Calls
+
+| Call                                                       | What it does                                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `checkPermissions()`                                       | `{ location, precise }`: `granted`, `denied` or `prompt`, and whether the exact position is allowed.        |
+| `requestPermissions()`                                     | Asks the user and resolves with the same answer. It does not reject when the user refuses.                  |
+| `getCurrentPosition({ accuracy?, timeoutMs?, maxAgeMs? })` | One position. Rejects without the permission, when location is off, and when none comes within `timeoutMs`. |
+| `startUpdates({ accuracy?, distanceFilter? })`             | Starts `position` events, at least `distanceFilter` meters apart. A second call replaces the options.       |
+| `stopUpdates()`                                            | Stops them.                                                                                                 |
+
+## Events
+
+| Event          | What it carries                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `position`     | `latitude`, `longitude`, `accuracy` in meters and `timestamp`, plus `altitude`, `altitudeAccuracy`, `speed` and `heading` when the fix has them. |
+| `availability` | `{ available }`: whether a position can be had right now.                                                                                        |
+
+`getCurrentPosition` resolves with the fields of `position`. `addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
 
 ## Example
 

@@ -1,6 +1,6 @@
 # Haptics
 
-`@wearjs/plugin-haptics` makes the watch vibrate: `Haptics.play({ type })` with `success`, `warning`, `failure`, `click`, `start`, or `stop`. These map to `WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS.
+`@wearjs/plugin-haptics` makes the watch vibrate: `WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS.
 
 ## Install
 
@@ -11,6 +11,12 @@ npm install @wearjs/plugin-haptics@next
 The capability is on by default. Run `npx wear sync` after installing.
 
 The handler is in each shell when the package is a dependency and `capabilities.haptics` is on (the default), and on Wear OS that capability adds the `VIBRATE` permission.
+
+## Calls
+
+| Call             | What it does                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------- |
+| `play({ type })` | Plays one vibration. `type` is `success`, `warning`, `failure`, `click`, `start` or `stop`. |
 
 ## Example
 

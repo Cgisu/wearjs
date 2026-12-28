@@ -1,6 +1,6 @@
 # Notifications
 
-`@wearjs/plugin-notifications` shows local notifications: `checkPermissions()` and `requestPermissions()` (`{ display: 'granted' | 'denied' | 'prompt' }`), `schedule({ notifications })`, `cancel({ ids })`, `getPending()`, and the event `action`. A notification has an `id`, a `title`, and optionally a `body`, a time `at` in epoch milliseconds or a `repeat`, a `priority` (`low`, `default` or `high`), up to three `actions`, and `data` that comes back with the chosen action.
+`@wearjs/plugin-notifications` shows local notifications, now, at a time or repeatedly, and hands the script what the user chose on them. With push on, it also registers the watch for push notifications.
 
 ## Install
 
@@ -17,6 +17,27 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
 ```
 
 With `capabilities.notifications` set to `true`, each shell carries the handler: UserNotifications on watchOS, and `NotificationManager` with alarms on Wear OS.
+
+## Calls
+
+| Call                               | What it does                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `checkPermissions()`               | `{ display }`: `granted`, `denied`, or `prompt` until the user was asked.                         |
+| `requestPermissions()`             | Asks the user, once, and resolves with the same answer. It does not reject when the user refuses. |
+| `schedule({ notifications })`      | Shows notifications now or later and resolves with their `ids`.                                   |
+| `cancel({ ids })`                  | Removes pending notifications and ones on screen. Unknown ids are ignored.                        |
+| `getPending()`                     | `{ notifications }`: the ones still to show and the ones that repeat, earliest first.             |
+| `registerForPush({ categories? })` | `{ token, platform, environment }`, for the server that sends pushes ([Push](#push)).             |
+
+A notification has an `id`, a `title`, and optionally a `body`, a time `at` in epoch milliseconds or a `repeat`, a `priority` (`low`, `default` or `high`), up to three `actions`, a screen to `open`, and `data` that comes back with the chosen action.
+
+## Events
+
+| Event    | What it carries                                                                                                            |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `action` | `{ id, actionId, data }`: the notification, the button the user chose (`tap` for the notification itself), and its `data`. |
+
+`addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
 
 ## Schedule a notification
 

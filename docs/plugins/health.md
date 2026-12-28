@@ -103,17 +103,24 @@ defineApp({
 
 | Call                                                  | What it does                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `requestPermissions({ read, daily })`                 | `read` takes `heartRate`, `steps` and `activeEnergy`; `daily` takes `steps`, `distance` and `energy`. Resolves `granted`, `denied` or `prompt` for each permission (the daily ones are `dailySteps`, `dailyDistance` and `dailyEnergy`); it does not reject on denial. |
+| `requestPermissions({ read?, daily? })`               | `read` takes `heartRate`, `steps` and `activeEnergy`; `daily` takes `steps`, `distance` and `energy`. Resolves `granted`, `denied` or `prompt` for each permission (the daily ones are `dailySteps`, `dailyDistance` and `dailyEnergy`); it does not reject on denial. |
 | `checkPermissions()`                                  | The same answer without asking the user.                                                                                                                                                                                                                               |
 | `startUpdates({ metric })`, `stopUpdates({ metric })` | Starts and stops the samples of a metric.                                                                                                                                                                                                                              |
-| `startWorkout({ activity })`, `endWorkout({ save })`  | Starts and ends a workout.                                                                                                                                                                                                                                             |
+| `startWorkout({ activity })`, `endWorkout({ save? })` | Starts and ends a workout. `save` (default `true`) keeps it in Health on watchOS; Wear OS keeps none.                                                                                                                                                                  |
 | `pauseWorkout()`, `resumeWorkout()`                   | Pauses the workout and goes on with it.                                                                                                                                                                                                                                |
 | `getWorkout()`                                        | `{ active: false }`, or `{ active: true, activity, paused }` while a workout runs.                                                                                                                                                                                     |
 | `getDailyTotals({ metrics })`                         | Today's totals, once the daily permissions are granted.                                                                                                                                                                                                                |
-| `readHeartRate({ maxAgeMs })`                         | The latest heart rate, or `null` when there is none, or none newer than `maxAgeMs`.                                                                                                                                                                                    |
-| `addListener('sample', callback)`                     | Samples `{ metric, value, timestamp }`: beats per minute, a cumulative step count, or cumulative kilocalories.                                                                                                                                                         |
-| `addListener('workout', callback)`                    | Each change of the workout, in the form `getWorkout()` answers.                                                                                                                                                                                                        |
-| `addListener('dailyTotals', callback)`                | Daily totals that arrive after the call.                                                                                                                                                                                                                               |
+| `readHeartRate({ maxAgeMs? })`                        | The latest heart rate, or `null` when there is none, or none newer than `maxAgeMs`.                                                                                                                                                                                    |
+
+## Events
+
+| Event         | What it carries                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `sample`      | `{ metric, value, timestamp }`: beats per minute, a cumulative step count, or cumulative kilocalories. |
+| `workout`     | Each change of the workout, in the form `getWorkout()` answers.                                        |
+| `dailyTotals` | New daily totals, while the app is in front.                                                           |
+
+`addListener(event, callback)` resolves with a handle; its `remove()` stops the events.
 
 ## On the watch
 

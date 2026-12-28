@@ -1,6 +1,6 @@
 # Attestation
 
-`@wearjs/plugin-attestation` gives the app's own server evidence that a request comes from the genuine app on a genuine device: `getAvailability()`, `prepare({ cloudProjectNumber? })`, `createKey()`, `attestKey({ keyId, challenge })`, `assert({ clientData, keyId? })`, and `getDeviceToken()`. It uses App Attest and DeviceCheck on watchOS and the Play Integrity API on Wear OS. The script receives the platform's attestation, assertion or token and sends it to the server; nothing is verified on the watch.
+`@wearjs/plugin-attestation` gives the app's own server evidence that a request comes from the genuine app on a genuine device. It uses App Attest and DeviceCheck on watchOS and the Play Integrity API on Wear OS. The script receives the platform's attestation, assertion or token and sends it to the server; nothing is verified on the watch.
 
 ## Install
 
@@ -15,6 +15,17 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
   "capabilities": { "attestation": true }
 }
 ```
+
+## Calls
+
+| Call                               | What it does                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `getAvailability()`                | `{ supported }`: whether the platform's service can be used on this watch.                  |
+| `prepare({ cloudProjectNumber? })` | Gets ready for `assert`. Wear OS needs the number of the Google Cloud project, as a string. |
+| `createKey()`                      | `{ keyId }` of a new key, which the app stores (watchOS).                                   |
+| `attestKey({ keyId, challenge })`  | `{ attestation }` of a key, bound to the server's challenge (watchOS).                      |
+| `assert({ clientData, keyId? })`   | `{ platform, token }`, bound to `clientData`. watchOS needs the `keyId`.                    |
+| `getDeviceToken()`                 | `{ token }`, for DeviceCheck (watchOS).                                                     |
 
 ## What each platform offers
 

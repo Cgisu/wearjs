@@ -1,6 +1,6 @@
 # Speech
 
-`@wearjs/plugin-speech` speaks text and plays short cue sounds: `getAvailability()`, `speak({ text, rate?, language? })`, `stop()`, and `playCue({ cue })` with `start`, `stop`, `countdown`, `done` or `alert`. Speech uses the watch's text-to-speech engine; cues are tones the shell synthesizes, separate from the vibrations of `@wearjs/plugin-haptics`.
+`@wearjs/plugin-speech` speaks text with the watch's text-to-speech engine and plays short cue sounds. The cues are tones the shell synthesizes, separate from the vibrations of [haptics](haptics.md).
 
 ## Install
 
@@ -15,6 +15,15 @@ Turn the capability on in `wear.config.json`, then run `npx wear sync`:
   "capabilities": { "speech": true }
 }
 ```
+
+## Calls
+
+| Call                                | What it does                                                                                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `getAvailability()`                 | `{ speech, sound }`: whether the watch can turn text into speech, and whether it has an audio output.            |
+| `speak({ text, rate?, language? })` | Speaks and resolves with `{ completed }` when the speech ends.                                                   |
+| `stop()`                            | Stops the speech and the cue that are playing.                                                                   |
+| `playCue({ cue })`                  | Plays `start`, `stop`, `countdown`, `done` or `alert` and resolves after it. A new cue replaces the one playing. |
 
 ## Example
 

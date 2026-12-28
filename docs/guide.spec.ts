@@ -7,7 +7,8 @@
  * - the tutorial's steps run in order, and the last one is the example app;
  * - the example is bundled the way `wear sync` bundles it and evaluated in `vm`;
  * - Tempo runs through `launch()` of `@wearjs/testing/node`;
- * - links, anchors, commands, flags and `wear.config.json` keys must exist.
+ * - links, anchors, commands, flags and `wear.config.json` keys must exist;
+ * - each plugin's page lists the calls and the events its types declare.
  */
 import * as fs from 'fs'
 import * as os from 'os'
@@ -1742,6 +1743,69 @@ describe('failures in the plugin documents', () => {
     expect(disabled.length).toBeGreaterThan(0)
     expect(BRIDGE_FAILURES.specs.disabled.code).toBe('DISABLED')
     expect(BRIDGE_FAILURES.specs.disabled.message).toContain('is disabled: set {setting}')
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Calls and events on the plugin pages                                */
+/* ------------------------------------------------------------------ */
+
+interface PluginSurface {
+  /** Each method as the pages write it: `start({ title, endsAt? })`. */
+  calls: string[]
+  events: string[]
+}
+
+/** The methods and the events that a plugin package's types declare. */
+function pluginSurface(name: string): PluginSurface {
+  const folder = path.join(ROOT, 'packages', 'plugins', name, 'src')
+  const interfaces = new Map<string, ts.InterfaceDeclaration>()
+  for (const file of fs.readdirSync(folder)) {
+    if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue
+    const text = fs.readFileSync(path.join(folder, file), 'utf8')
+    ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true).forEachChild(node => {
+      if (ts.isInterfaceDeclaration(node)) interfaces.set(node.name.text, node)
+    })
+  }
+  const className = name.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase())
+  const plugin = interfaces.get(`${className}Plugin`)
+  if (!plugin) throw new Error(`packages/plugins/${name} declares no ${className}Plugin`)
+
+  const names = (members: ts.NodeArray<ts.TypeElement>): string[] =>
+    members.map(member => `${member.name?.getText()}${member.questionToken ? '?' : ''}`)
+  const optionNames = (type: ts.TypeNode | undefined): string[] => {
+    if (type && ts.isTypeLiteralNode(type)) return names(type.members)
+    const declared = type && interfaces.get(type.getText())
+    if (!declared) throw new Error(`${name}: no interface for the options ${type?.getText()}`)
+    return names(declared.members)
+  }
+  const calls = plugin.members.filter(ts.isMethodSignature).flatMap(method => {
+    const call = method.name.getText()
+    if (call === 'addListener') return []
+    const [options] = method.parameters
+    return options ? `${call}({ ${optionNames(options.type).join(', ')} })` : `${call}()`
+  })
+  return {
+    calls,
+    events: names(interfaces.get(`${className}Events`)?.members ?? ts.factory.createNodeArray()),
+  }
+}
+
+/** The code in the first column of the table under a heading of a page. */
+function firstColumn(page: string, heading: string): string[] {
+  const section = page.split(/^## /m).find(part => part.startsWith(`${heading}\n`)) ?? ''
+  return [...section.matchAll(/^\| (`.*?) +\| /gm)].flatMap(row =>
+    [...row[1].matchAll(/`([^`]+)`/g)].map(code => code[1]),
+  )
+}
+
+describe('the calls and events on the plugin pages', () => {
+  it.each(pluginFolders())('are the ones the types of %s declare', name => {
+    const page = fs.readFileSync(path.join(DOCS, 'plugins', `${name}.md`), 'utf8')
+    const { calls, events } = pluginSurface(name)
+    expect(calls.length).toBeGreaterThan(0)
+    expect(firstColumn(page, 'Calls').sort()).toEqual(calls.sort())
+    expect(firstColumn(page, 'Events').sort()).toEqual(events.sort())
   })
 })
 
