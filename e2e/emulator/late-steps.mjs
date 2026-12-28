@@ -444,7 +444,9 @@ export const LATE_STEPS = [
       await device.tapText('Insert', { scroll: 0 })
       await device.waitForText(/n1 taps 0/, 'the row inserted at the top')
       await swipeUntil(device, /r07 taps 1/, 'swipeUp', 'row r07 after the insertion')
-      await device.tapText('r07 taps 1', { scroll: 0 })
+      // The row can be a strip at the bottom edge, which takes no tap: the list
+      // moves on toward its end then, and not back to its start.
+      await device.tapText('r07 taps 1', { scroll: 2 })
       const after = await device.waitForText(
         /r06 taps 0.*r07 taps 2|r07 taps 2.*r08 taps 0/,
         'the second tap counted on r07',
