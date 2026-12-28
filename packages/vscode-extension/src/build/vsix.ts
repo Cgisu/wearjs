@@ -24,26 +24,32 @@ export interface MarketplaceVersion {
   preRelease: boolean
 }
 
+/** The patch a pre-release label starts from, in the order of the labels. */
+const STAGE_BASE: Record<string, number> = { alpha: 1000, beta: 2000, rc: 3000 }
+
 /**
  * The version written into the packaged manifest. The Marketplace takes
- * `major.minor.patch` only (no semver pre-release tags), so the workspace
- * version `M.m.0-alpha.N` is written as `M.m.N` and marked as a pre-release;
- * a version without a pre-release tag is used as it is.
+ * `major.minor.patch` only (no semver pre-release tags). A pre-release
+ * `M.m.0-<label>.N` has to come before its release, so it is written into the
+ * minor before it (99 of the major before for `M.0.0`), with the patch
+ * 1000 + N for an alpha, 2000 + N for a beta and 3000 + N for a release
+ * candidate, and is marked as a pre-release. A version without a label is used
+ * as it is.
  */
 export const marketplaceVersion = (workspaceVersion: string): MarketplaceVersion => {
-  const alpha = /^(\d+)\.(\d+)\.0-alpha\.(\d+)$/.exec(workspaceVersion)
-  if (alpha) {
-    const [, major, minor, n] = alpha.map(Number)
-    return { version: `${major}.${minor}.${n}`, preRelease: true }
-  }
-  if (/^\d+\.\d+\.\d+$/.test(workspaceVersion)) {
-    return {
-      version: workspaceVersion.split('.').map(Number).join('.'),
-      preRelease: false,
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/.exec(workspaceVersion)
+  if (match) {
+    const [major = 0, minor = 0, patch = 0] = match.slice(1, 4).map(Number)
+    const base = STAGE_BASE[match[4] ?? '']
+    if (base === undefined) return { version: `${major}.${minor}.${patch}`, preRelease: false }
+    const n = Number(match[5])
+    if (patch === 0 && major + minor > 0 && n < 1000) {
+      const before = minor > 0 ? `${major}.${minor - 1}` : `${major - 1}.99`
+      return { version: `${before}.${base + n}`, preRelease: true }
     }
   }
   throw new Error(
-    `The version ${workspaceVersion} has no Marketplace version: the package script writes M.m.0-alpha.N as M.m.N and takes M.m.p as it is.`,
+    `The version ${workspaceVersion} has no Marketplace version: the package script maps M.m.0-alpha.N, M.m.0-beta.N and M.m.0-rc.N, with N below 1000, and takes M.m.p as it is.`,
   )
 }
 

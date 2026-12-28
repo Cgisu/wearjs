@@ -108,10 +108,31 @@ const makePackage = (): string => {
 }
 
 describe('the Marketplace version', () => {
-  it('writes the alpha N of a minor as its patch, marked as a pre-release', () => {
-    expect(marketplaceVersion('0.1.0-alpha.1')).toEqual({ version: '0.1.1', preRelease: true })
-    expect(marketplaceVersion('0.1.0-alpha.12')).toEqual({ version: '0.1.12', preRelease: true })
-    expect(marketplaceVersion('0.3.0-alpha.2')).toEqual({ version: '0.3.2', preRelease: true })
+  it('writes a pre-release into the minor before its release', () => {
+    expect(marketplaceVersion('0.2.0-alpha.2')).toEqual({ version: '0.1.1002', preRelease: true })
+    expect(marketplaceVersion('1.2.0-beta.12')).toEqual({ version: '1.1.2012', preRelease: true })
+    expect(marketplaceVersion('1.0.0-rc.1')).toEqual({ version: '0.99.3001', preRelease: true })
+  })
+
+  it('keeps the order of the versions', () => {
+    const versions = [
+      '0.1.0',
+      '0.2.0-alpha.1',
+      '0.2.0-alpha.2',
+      '0.2.0',
+      '1.0.0-alpha.1',
+      '1.0.0-beta.1',
+      '1.0.0-rc.1',
+      '1.0.0-rc.10',
+      '1.0.0',
+      '1.0.12',
+      '1.1.0-alpha.3',
+      '1.1.0-rc.1',
+      '1.1.0',
+    ].map(version => marketplaceVersion(version).version)
+    const sorted = [...versions].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    expect(new Set(versions).size).toBe(versions.length)
+    expect(versions).toEqual(sorted)
   })
 
   it('takes a version without a pre-release tag as it is', () => {
@@ -120,7 +141,15 @@ describe('the Marketplace version', () => {
   })
 
   it('refuses a version it has no mapping for', () => {
-    for (const version of ['0.1.0-beta.1', '0.1.2-alpha.1', '0.1.0-alpha', '1.0', 'next']) {
+    for (const version of [
+      '0.1.2-alpha.1',
+      '0.1.0-alpha',
+      '1.0.0-next.1',
+      '1.0.0-rc.1000',
+      '0.0.0-rc.1',
+      '1.0',
+      'next',
+    ]) {
       expect(() => marketplaceVersion(version)).toThrow(/has no Marketplace version/)
     }
   })
@@ -225,7 +254,7 @@ describe('vsce package', () => {
     expect(readmeBaseUrls({ url: 'https://example.com/repo.git' })).toBeUndefined()
   })
 
-  it('packages without dependencies, into the given file, as a pre-release for an alpha', () => {
+  it('packages without dependencies, into the given file, marked when it is a pre-release', () => {
     const args = vsceArguments({
       file: '/out/x.vsix',
       preRelease: true,

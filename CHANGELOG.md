@@ -155,6 +155,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The VS Code extension can be packaged from a beta or a release candidate. The
+  package script refused such a version, so its tag would have stopped the
+  release workflow before the publish. An alpha, beta or release candidate of a
+  version that ends in `.0` is now written into the minor before its release and
+  is older than it: `0.2.0-alpha.2` is `0.1.1002` instead of `0.2.2`, and
+  `1.0.0-rc.1` is `0.99.3001`.
 - Wear OS: a progress ring moves to a new value while the screen is on. It kept
   the value it was first drawn with until the screen dimmed or opened again.
 - Wear OS: a screen whose content is all narrower than the display, such as a

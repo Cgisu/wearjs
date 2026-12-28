@@ -108,16 +108,19 @@ While wear.js is 0.x the extension goes out as a pre-release:
   as `-alpha.1` are not supported. Its publishing guide recommends an even
   minor for releases and an odd minor for pre-releases.
 - The package script (`pnpm --filter wearjs-vscode package`) maps the
-  workspace version in a staged copy of the manifest: `0.1.0-alpha.N` is
-  written as `0.1.N` and the file is marked as a pre-release; a workspace
-  version without a pre-release tag is used as it is. The tracked `package.json` keeps the workspace version. The mapping can
+  workspace version in a staged copy of the manifest: a pre-release
+  is written into the minor before its release, so that the release is the
+  newer version, and marked as a pre-release. The patch is 1000 + N for
+  `alpha.N`, 2000 + N for `beta.N` and 3000 + N for `rc.N`: `0.2.0-alpha.2`
+  becomes `0.1.1002` and `1.0.0-rc.1` becomes `0.99.3001`. A workspace version
+  without a pre-release tag is used as it is. The tracked `package.json` keeps the workspace version. The mapping can
   change before the first publication (see open decisions).
 
 ## Packaged file
 
 `pnpm --filter wearjs-vscode package` builds the extension and writes
 `dist/wearjs-vscode-<version>.vsix` with `@vscode/vsce package`, and
-`--pre-release` for a mapped alpha version. vsce detects dependencies through
+`--pre-release` for a mapped pre-release. vsce detects dependencies through
 npm or yarn; the extension is bundled, so the script passes
 `--no-dependencies` and nothing from `node_modules` is packaged. The same
 file is to go to the Marketplace and to Open VSX. While `publisher` is the
@@ -165,9 +168,9 @@ not part of the repository yet; adding it is a CI change. The steps:
 
 ## Open decisions
 
-| Decision          | Notes                                                                                                                                                                                                                            |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Publisher id      | Permanent once created. `package.json` holds `publisher-id-not-chosen` until then. Use the same name for the Open VSX namespace.                                                                                                 |
-| Published version | The Marketplace rejects `0.1.0-alpha.1`. The package script writes `0.1.N` (odd minor, pre-release) for alpha `N` and takes a version without a tag as it is; releases use even minors. Changeable before the first publication. |
-| Screenshot home   | The documentation site, once its domain is chosen; until then the README has no images.                                                                                                                                          |
-| Categories        | `Other` and `Snippets` today; `Linters` would fit the diagnostics but they come from `wear doctor` and `wear sync --check`, not from a linter.                                                                                   |
+| Decision          | Notes                                                                                                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publisher id      | Permanent once created. `package.json` holds `publisher-id-not-chosen` until then. Use the same name for the Open VSX namespace.                                                                                     |
+| Published version | The Marketplace rejects `0.2.0-alpha.2`. The package script writes a pre-release into the minor before its release (`0.1.1002`) and takes a version without a tag as it is. Changeable before the first publication. |
+| Screenshot home   | The documentation site, once its domain is chosen; until then the README has no images.                                                                                                                              |
+| Categories        | `Other` and `Snippets` today; `Linters` would fit the diagnostics but they come from `wear doctor` and `wear sync --check`, not from a linter.                                                                       |

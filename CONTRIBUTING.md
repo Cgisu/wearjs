@@ -67,7 +67,9 @@ for a version without a prerelease part (`v1.2.0`), and `next` for a
 prerelease, with its label as a second tag. The label must be `alpha`,
 `beta`, `rc` or `next`, optionally followed by a number (`v0.2.0-alpha.1`
 publishes under `next` and is tagged `alpha`). Any other tag fails the
-release. While no version without a prerelease part exists, `latest` follows
+release, and so does a prerelease that the VS Code extension has no version for:
+its package script takes `alpha.N`, `beta.N` and `rc.N` of a version that ends
+in `.0`. While no version without a prerelease part exists, `latest` follows
 the newest prerelease (`scripts/latest-tag.mjs`). Update CHANGELOG.md (Keep a
 Changelog) with every release: its section for the version becomes the text of
 the release's page on GitHub (`scripts/release-notes.mjs`), which also carries
