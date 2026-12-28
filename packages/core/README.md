@@ -41,7 +41,7 @@ browsers, never on a watch.
 
 ## Documentation
 
-- [Writing a native plugin](../../docs/guide/plugins.md#writing-a-native-plugin)
+- [Writing a native plugin](../../docs/guide/native-plugins.md)
 - [Handling plugin errors](../../docs/guide/plugins.md#handling-plugin-errors)
 - [API](../../docs/api/core.md)
 

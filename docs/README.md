@@ -29,22 +29,23 @@ Screens, state, the configuration, and the tools for finding faults.
 
 The hardware and the services of the watch, one package for each.
 
-| Page                                        | What it covers                                                                               |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [Overview](guide/plugins.md)                | What a plugin is, errors, events and permissions, capabilities, and writing a native plugin. |
-| [Haptics](plugins/haptics.md)               | Six vibrations for a tap, a success or a failure.                                            |
-| [Storage](plugins/storage.md)               | String values that stay after the app closes.                                                |
-| [Health](plugins/health.md)                 | Heart rate, steps, energy, daily totals, and workouts.                                       |
-| [Motion](plugins/motion.md)                 | The accelerometer, the gyroscope, steps and altitude.                                        |
-| [Location](plugins/location.md)             | The position of the watch, once or as it changes.                                            |
-| [Notifications](plugins/notifications.md)   | Local notifications with buttons, repeats, and push.                                         |
-| [Sessions](plugins/sessions.md)             | A timer or an exercise that goes on with the wrist down.                                     |
-| [Speech](plugins/speech.md)                 | Spoken text and short cue sounds.                                                            |
-| [Buttons](plugins/buttons.md)               | The multifunction buttons of a Wear OS watch.                                                |
-| [Phone link](plugins/phone-link.md)         | Messages and shared state with a phone app.                                                  |
-| [Secure storage](plugins/secure-storage.md) | Values in the keystore of the platform.                                                      |
-| [Sign-in](plugins/sign-in.md)               | Platform accounts, saved passwords and web sign-in, and what the server verifies.            |
-| [Attestation](plugins/attestation.md)       | Evidence for a server that a request comes from the genuine app.                             |
+| Page                                               | What it covers                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [Overview](guide/plugins.md)                       | What a plugin is, its errors, events and permissions, and the capabilities that turn one on. |
+| [Haptics](plugins/haptics.md)                      | Six vibrations for a tap, a success or a failure.                                            |
+| [Storage](plugins/storage.md)                      | String values that stay after the app closes.                                                |
+| [Health](plugins/health.md)                        | Heart rate, steps, energy, daily totals, and workouts.                                       |
+| [Motion](plugins/motion.md)                        | The accelerometer, the gyroscope, steps and altitude.                                        |
+| [Location](plugins/location.md)                    | The position of the watch, once or as it changes.                                            |
+| [Notifications](plugins/notifications.md)          | Local notifications with buttons, repeats, and push.                                         |
+| [Sessions](plugins/sessions.md)                    | A timer or an exercise that goes on with the wrist down.                                     |
+| [Speech](plugins/speech.md)                        | Spoken text and short cue sounds.                                                            |
+| [Buttons](plugins/buttons.md)                      | The multifunction buttons of a Wear OS watch.                                                |
+| [Phone link](plugins/phone-link.md)                | Messages and shared state with a phone app.                                                  |
+| [Secure storage](plugins/secure-storage.md)        | Values in the keystore of the platform.                                                      |
+| [Sign-in](plugins/sign-in.md)                      | Platform accounts, saved passwords and web sign-in, and what the server verifies.            |
+| [Attestation](plugins/attestation.md)              | Evidence for a server that a request comes from the genuine app.                             |
+| [Writing a native plugin](guide/native-plugins.md) | The JavaScript and the native side, project settings, the bridge, and plugin packages.       |
 
 ## Ship
 
@@ -74,7 +75,7 @@ The references are generated from the code, so the guide links to them instead o
 
 `pnpm reference` regenerates all of them, and a test fails when one is out of date.
 
-[`@wearjs/preview`](../packages/preview/REFERENCE.md), [`@wearjs/devtools`](../packages/devtools/REFERENCE.md) and [each plugin](guide/plugins.md#native-contracts-of-the-built-in-plugins) have a reference of their own, written by hand. [SECURITY.md](../SECURITY.md) describes the security model.
+[`@wearjs/preview`](../packages/preview/REFERENCE.md), [`@wearjs/devtools`](../packages/devtools/REFERENCE.md) and [each plugin](guide/native-plugins.md#native-contracts-of-the-built-in-plugins) have a reference of their own, written by hand. [SECURITY.md](../SECURITY.md) describes the security model.
 
 ## How the examples are kept true
 

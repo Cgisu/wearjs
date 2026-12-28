@@ -51,13 +51,13 @@ A native handler, and the permission or manifest entry it needs, is generated on
 
 Turn off what the app does not use. The plugins are covered in [Plugins](plugins.md#capabilities).
 
-A plugin package outside the built-in table follows a rule of its own ([Plugin packages](plugins.md#plugin-packages)):
+A plugin package outside the built-in table follows a rule of its own ([Plugin packages](native-plugins.md#plugin-packages)):
 
 1. Only the project's own `dependencies` are read; `devDependencies` and the dependencies of a dependency are not.
 2. A package adds nothing until `wear.config.json` turns it on by its exact name, `"plugins": { "<package>": { "enabled": true } }`; installing it is not enough.
 3. The CLI reads the package's `wear-plugin.json` as data and copies the files it names, which must lie inside the package. It runs no code of the package. The native sources and the Gradle libraries are code that runs when the app is built and when it runs: that is what a native plugin is, and turning it on is the decision to accept it.
 4. The descriptor has no field that reaches the engine, the network policy, the development channel or the release checks, and none for Gradle, XcodeGen or manifest text. What it can add is a list of entries: on watchOS Info.plist keys, background modes, entitlements and entries of the privacy manifest; on Wear OS permissions, hardware features, package queries, components (an exported one needs an intent filter), resources, Gradle libraries at exact versions and Maven repositories over HTTPS. Its handler is reached only through the bridge, like a built-in one.
-5. What an enabled package adds is recorded in `wear-plugins.lock.json`, a file to commit, with the SHA-256 of each of its files. `wear sync` prints each change of the record, `wear sync --check` reports one, and `wear build --release` stops while the record is out of date or, in a git repository, git does not track it ([The lock file](plugins.md#the-lock-file)).
+5. What an enabled package adds is recorded in `wear-plugins.lock.json`, a file to commit, with the SHA-256 of each of its files. `wear sync` prints each change of the record, `wear sync --check` reports one, and `wear build --release` stops while the record is out of date or, in a git repository, git does not track it ([The lock file](native-plugins.md#the-lock-file)).
 
 ## Health data on the stores
 

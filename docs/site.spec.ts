@@ -104,8 +104,9 @@ describe('the menu', () => {
   it('names every plugin package on the home page, and each has its page', () => {
     const packages = pagesOf('api').filter(name => name.startsWith('plugin-'))
     expect(PLUGINS.map(({ slug }) => `plugin-${slug}`).sort()).toEqual(packages.sort())
-    // In the order of the menu, whose first page is the overview, and by the same names.
-    const listed = groups.find(({ text }) => text === 'Plugins')?.items.slice(1)
+    // In the order of the menu and by the same names, between the overview and
+    // the page about writing one.
+    const listed = groups.find(({ text }) => text === 'Plugins')?.items.slice(1, -1)
     expect(PLUGINS.map(({ name, slug }) => [name, `/plugins/${slug}`])).toEqual(
       listed?.map(({ text, link }) => [text, link]),
     )

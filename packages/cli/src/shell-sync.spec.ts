@@ -243,7 +243,7 @@ describe('wear sync keeps the shell current', () => {
     expect(result.shellWarnings).toEqual([
       'platforms/wearos/app/build.gradle was edited by hand; "wear sync" replaced it and kept your version as ' +
         'platforms/wearos/.wear/orig/app/build.gradle. Generated files are overwritten: move the change ' +
-        'to an app-owned file (docs/guide/plugins.md, "Writing a native plugin").',
+        'to an app-owned file (docs/guide/native-plugins.md).',
     ])
     expect(read(dir, 'platforms/wearos/.gitignore')).toContain('.wear/orig/')
     // A file the CLI itself changes is no hand edit.

@@ -100,7 +100,7 @@ step <n> of <name> waits for something that no action of t settles: await the ac
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ok(data?)`                | Success, with `data` as the result.                                                                                                                                       |
 | `fail(TABLE, id, params?)` | The entry `id` of a plugin's failure table, with the code and the message the shell sends.                                                                                |
-| `fail(code, message)`      | A failure written by hand, for a native plugin of the app ([Writing a native plugin](plugins.md#writing-a-native-plugin)).                                                |
+| `fail(code, message)`      | A failure written by hand, for a native plugin of the app ([Writing a native plugin](native-plugins.md)).                                                                 |
 | `hold()`                   | No answer yet: the call waits until a step answers it with `t.answer(call, answer)`, so a scenario decides what happens while a call is pending, and what a timeout does. |
 | `raw(text)`                | The data text as it is, JSON or not.                                                                                                                                      |
 | `[a, b, c]`                | One answer per call, the last one repeated.                                                                                                                               |

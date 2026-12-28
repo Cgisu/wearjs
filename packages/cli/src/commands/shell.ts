@@ -253,7 +253,7 @@ export function applyShell(
       warnings.push(
         `${shown(file.path)} was edited by hand; "wear sync" replaced it and kept your version as ` +
           `${shown(`${ORIG_DIR}/${file.path}`)}. Generated files are overwritten: move the change ` +
-          'to an app-owned file (docs/guide/plugins.md, "Writing a native plugin").',
+          'to an app-owned file (docs/guide/native-plugins.md).',
       )
     }
     if (current === undefined || !current.equals(next)) {
