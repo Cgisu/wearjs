@@ -76,3 +76,10 @@ Changelog) with every release: its section for the version becomes the text of
 the release's page on GitHub (`scripts/release-notes.mjs`), which also carries
 the packaged VS Code extension. A tag whose version has no section publishes
 nothing.
+
+A version without a prerelease part also puts the documentation site online
+(`.github/workflows/site.yml`, GitHub Pages at https://wearjs.dev). The
+workflow can be started by hand, for a correction between two releases or for
+a first deployment. The repository's Pages settings need the source "GitHub
+Actions" and the domain. GitHub protects the `github-pages` environment when it
+creates it, so its rules (Settings, Environments) must allow the tags `v*`.

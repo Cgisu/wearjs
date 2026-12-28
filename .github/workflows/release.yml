@@ -191,3 +191,15 @@ jobs:
           esac
           gh release create "$GITHUB_REF_NAME" release/*.vsix --verify-tag "$kind" \
             --title "wear.js ${GITHUB_REF_NAME#v}" --notes-file release/notes.md
+
+  site:
+    # The documentation site of the version, for one without a prerelease
+    # part. A failure here leaves the published packages and the release's
+    # page as they are; site.yml can be started by hand.
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/site.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

@@ -9,8 +9,9 @@ import { BACKGROUND_MODE_KEYS } from './plugins/background-modes'
  * checks run as written, with nothing that turns their failure into a pass,
  * the release publishes after the online engine check, with provenance from
  * a public repository and a check of it on every published package, only the
- * publishing job may request an OIDC token, and only the job that makes the
- * release's page may write to the repository, with no installed package.
+ * publishing job and the site's deployment may request an OIDC token, and
+ * only the job that makes the release's page may write to the repository.
+ * The page's and the deployment's jobs run no installed package.
  */
 
 interface Step {
@@ -65,20 +66,34 @@ const expectBinding = (item: Step | Job): void => {
   expect(item['continue-on-error']).toBeUndefined()
 }
 
+/** The jobs with a write scope; each one's permissions are checked in full below. */
+const MAY_WRITE = [
+  'release.yml publish',
+  'release.yml release-page',
+  'release.yml site',
+  'site.yml deploy',
+]
+
 const CURRENCY = 'node packages/cli/scripts/engine-currency.mjs'
 
 describe('the workflows', () => {
-  it('are the CI, the weekly engine comparison and the release', () => {
-    expect(Object.keys(workflows)).toEqual(['ci.yml', 'engine-currency.yml', 'release.yml'])
+  it('are the CI, the weekly engine comparison, the release and the site', () => {
+    expect(Object.keys(workflows)).toEqual([
+      'ci.yml',
+      'engine-currency.yml',
+      'release.yml',
+      'site.yml',
+    ])
   })
 
-  it('grant read access to the contents at the top, and nothing at the top of the release', () => {
+  it('grant read access to the contents at the top, and nothing at the top of the release and the site', () => {
     expect(workflows['ci.yml'].permissions).toEqual({ contents: 'read' })
     expect(workflows['engine-currency.yml'].permissions).toEqual({ contents: 'read' })
     expect(workflows['release.yml'].permissions).toEqual({})
+    expect(workflows['site.yml'].permissions).toEqual({})
   })
 
-  it('let only the publishing job request an OIDC token, and only the release page job write', () => {
+  it('let only publishing and deploying jobs request an OIDC token, and only the release page job write', () => {
     const withToken = Object.entries(workflows).flatMap(([file, workflow]) => [
       ...(typeof workflow.permissions === 'object' && 'id-token' in workflow.permissions
         ? [`${file} (top level)`]
@@ -87,12 +102,13 @@ describe('the workflows', () => {
         .filter(([, job]) => typeof job.permissions === 'object' && 'id-token' in job.permissions)
         .map(([name]) => `${file} ${name}`),
     ])
-    expect(withToken).toEqual(['release.yml publish'])
+    // `site` calls site.yml, whose deployment is the one job that uses the token.
+    expect(withToken).toEqual(['release.yml publish', 'release.yml site', 'site.yml deploy'])
     // A job's own permissions only read: `write-all`, or any write scope,
     // would grant `id-token: write` and more without naming it.
     const writing = Object.entries(workflows).flatMap(([file, workflow]) =>
       Object.entries(workflow.jobs)
-        .filter(([name]) => !(file === 'release.yml' && ['publish', 'release-page'].includes(name)))
+        .filter(([name]) => !MAY_WRITE.includes(`${file} ${name}`))
         .filter(
           ([, job]) =>
             job.permissions !== undefined &&
@@ -110,8 +126,13 @@ describe('the workflows', () => {
       actions: 'read',
       contents: 'write',
     })
+    const site = { pages: 'write', 'id-token': 'write' }
+    expect(workflows['site.yml'].jobs.deploy.permissions).toEqual(site)
+    expect(workflows['release.yml'].jobs.site.permissions).toEqual({ contents: 'read', ...site })
     // Every job states its permissions; the called CI workflow reads the contents only.
-    for (const job of Object.values(workflows['release.yml'].jobs)) {
+    for (const job of ['release.yml', 'site.yml'].flatMap(file =>
+      Object.values(workflows[file].jobs),
+    )) {
       expect(job.permissions).toBeDefined()
     }
     expect(workflows['release.yml'].jobs.ci.permissions).toEqual({ contents: 'read' })
@@ -292,5 +313,37 @@ describe('the workflows', () => {
     expect(create).toContain('*-*) kind=--prerelease ;;')
     expect(create).toContain('--verify-tag "$kind"')
     expect(create).toContain('--notes-file release/notes.md')
+  })
+  it('put the site of a release online after the publish, from a job that runs no installed package', () => {
+    const { site, 'release-page': page } = workflows['release.yml'].jobs
+    expect(site.uses).toBe('./.github/workflows/site.yml')
+    expect(site.needs).toBe('publish')
+    // A prerelease leaves the site of the last release.
+    expect(site.if).toBe("${{ !contains(github.ref_name, '-') }}")
+    expect(page.needs).toBe('publish')
+
+    const workflow = workflows['site.yml']
+    expect(Object.keys(workflow.on)).toEqual(['workflow_call', 'workflow_dispatch'])
+    const { build, deploy } = workflow.jobs
+    expect(build.permissions).toEqual({ contents: 'read' })
+    for (const job of [build, deploy]) {
+      expectBinding(job)
+      for (const step of job.steps ?? []) expectBinding(step)
+    }
+    stepRunning(build, 'pnpm install --frozen-lockfile')
+    stepRunning(build, 'pnpm docs:build')
+    expect(deploy.needs).toBe('build')
+    expect(deploy.steps).toHaveLength(1)
+    expect(deploy.steps?.[0].uses).toMatch(/^actions\/deploy-pages@/)
+  })
+
+  it('name every action by a commit', () => {
+    const actions = Object.values(workflows).flatMap(workflow =>
+      Object.values(workflow.jobs).flatMap(job =>
+        (job.steps ?? []).flatMap(step => (step.uses ? [step.uses] : [])),
+      ),
+    )
+    expect(actions.length).toBeGreaterThan(0)
+    for (const action of actions) expect(action).toMatch(/^[\w-]+\/[\w-]+@[0-9a-f]{40}$/)
   })
 })
