@@ -34,7 +34,7 @@ Accounts need a server of your own. For a build without one, set `capabilities.s
 
 ## In the browser preview
 
-The [browser preview](../../docs/guide/developer-tools.md#wear-dev) runs the plugins' development fallbacks: the workout starts, permissions are granted, speech is silent, a session starts, and a sign-in succeeds at once. The fallback of the health plugin sends no samples of its own; the inspector's Bridge view sends heart-rate and step samples, so the pace, the distance and the heart rate move. The preview has no server: a sign-in there keeps a session marked as not verified, and runs are not sent.
+The [browser preview](../../docs/guide/developer-tools.md#wear-dev) runs the plugins' development fallbacks: the workout starts, permissions are granted, speech is silent, a session starts, and a sign-in succeeds at once. The fallback of the health plugin sends no samples of its own; the inspector's Simulate panel sends heart-rate and step samples, so the pace, the distance and the heart rate move. The preview has no server: a sign-in there keeps a session marked as not verified, and runs are not sent.
 
 ## When a feature is missing
 
