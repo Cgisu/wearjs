@@ -50,6 +50,13 @@ describe('the built site', () => {
     expect([...pages.keys()].sort()).toEqual([...sources, '/', '/404', '/contents'].sort())
   })
 
+  it('gives no page the address of a folder, where hosts differ in what they serve', () => {
+    const both = filesOf(out)
+      .filter(name => name.endsWith('.html') && fs.existsSync(name.replace(/\.html$/, '')))
+      .map(name => path.relative(out, name))
+    expect(both).toEqual([])
+  })
+
   it('offers the Markdown of each page', () => {
     const without = [...pages].filter(([, html]) => !html.includes('page-source'))
     expect(without.map(([address]) => address).sort()).toEqual(['/', '/404'])
