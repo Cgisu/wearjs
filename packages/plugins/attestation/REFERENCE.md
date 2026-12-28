@@ -15,7 +15,7 @@ The plugin hands the platform's attestation, assertion or token to the
 script. Nothing is verified on the watch: the app sends it to its own
 server, and the server checks it before it answers a request it wants to
 protect. The guide lists what the server checks
-([Plugins](../../../docs/guide/plugins.md#verifying-on-the-server)).
+([Attestation](../../../docs/plugins/attestation.md#verifying-on-the-server)).
 
 ## Example
 

@@ -71,7 +71,7 @@ Reading heart rate, steps, or energy makes the app a health and fitness app in A
 
 `@wearjs/plugin-storage` keeps strings in UserDefaults (watchOS) and SharedPreferences (Wear OS). The values are not encrypted, so it is not a place for credentials.
 
-`@wearjs/plugin-secure-storage` keeps values in Keychain Services on watchOS and under a non-exportable Android Keystore key on Wear OS, and excludes the values file from backup and device transfer ([Plugins](plugins.md#secure-storage)). Its limits:
+`@wearjs/plugin-secure-storage` keeps values in Keychain Services on watchOS and under a non-exportable Android Keystore key on Wear OS, and excludes the values file from backup and device transfer ([Secure storage](../plugins/secure-storage.md)). Its limits:
 
 - It does not protect against a compromised device or a debugger attached to the app.
 - In a debug build with the developer tools attached, the inspector shows bridge arguments and results. Calls made with the bridge's `redact` option show `[redacted]` in their place: `get` and `set` of `@wearjs/plugin-secure-storage`, the credential-carrying calls of `@wearjs/plugin-sign-in` and the token-carrying calls of `@wearjs/plugin-attestation`. Values kept with `@wearjs/plugin-storage` stay readable. Release builds do not attach the tools.

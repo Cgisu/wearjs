@@ -60,7 +60,7 @@ each platform.
 
 ## Documentation
 
-- [Health in the plugin guide](../../../docs/guide/plugins.md#health)
+- [Health in the plugin guide](../../../docs/plugins/health.md)
 - [API](../../../docs/api/plugin-health.md)
 
 ## License

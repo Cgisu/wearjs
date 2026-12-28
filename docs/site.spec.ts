@@ -37,7 +37,7 @@ const rendered = new Map<string, string>()
 
 beforeAll(async () => {
   md = await createMarkdownRenderer(DOCS, config.markdown, '/')
-  for (const folder of ['', 'guide', 'api']) {
+  for (const folder of ['', 'guide', 'plugins', 'api']) {
     for (const name of pagesOf(folder)) {
       const relativePath = path.posix.join(folder, `${name}.md`)
       const source = fs.readFileSync(path.join(DOCS, relativePath), 'utf8')
@@ -49,15 +49,22 @@ beforeAll(async () => {
 describe('the menu', () => {
   it('has the groups and the pages of docs/README.md, in its order', () => {
     const index = fs.readFileSync(path.join(DOCS, 'README.md'), 'utf8')
-    const listed = [...index.matchAll(/^\|\s*\[[^\]]+\]\(guide\/([^)#]+)\.md\)/gm)].map(
-      match => `/guide/${match[1]}`,
+    const listed = [...index.matchAll(/^\|\s*\[[^\]]+\]\(((?:guide|plugins)\/[^)#]+)\.md\)/gm)].map(
+      match => `/${match[1]}`,
     )
-    expect(links.filter(link => link.startsWith('/guide/'))).toEqual(listed)
-    expect(groups.map(group => group.text)).toEqual(['Start', 'Build', 'Ship', 'Reference'])
+    expect(links.filter(link => !link.startsWith('/api/'))).toEqual(listed)
+    expect(groups.map(group => group.text)).toEqual([
+      'Start',
+      'Build',
+      'Plugins',
+      'Ship',
+      'Reference',
+    ])
   })
 
   it('lists every page of the guide and of the reference once', () => {
     for (const page of pagesOf('guide')) expect(links).toContain(`/guide/${page}`)
+    for (const page of pagesOf('plugins')) expect(links).toContain(`/plugins/${page}`)
     for (const page of pagesOf('api')) expect(links).toContain(`/api/${page}`)
     expect(new Set(links).size).toBe(links.length)
     for (const link of links) expect(fs.existsSync(path.join(DOCS, `${link}.md`)), link).toBe(true)
@@ -66,15 +73,16 @@ describe('the menu', () => {
   it('has a last group for a page that the contents do not list', () => {
     const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-menu-'))
     try {
-      fs.mkdirSync(path.join(docs, 'guide'))
+      for (const folder of ['guide', 'plugins']) fs.mkdirSync(path.join(docs, folder))
       fs.writeFileSync(path.join(docs, 'guide', 'listed.md'), '# Listed\n')
       fs.writeFileSync(path.join(docs, 'guide', 'new.md'), '# A new page\n')
+      fs.writeFileSync(path.join(docs, 'plugins', 'echo.md'), '# Echo\n')
       const row = '| [Listed](guide/listed.md) | What it covers. |'
       fs.writeFileSync(path.join(docs, 'README.md'), `## Start\n\n${row}\n`)
       const found = guideMenu(docs).map(({ text, items }) => [text, items.map(item => item.text)])
       expect(found).toEqual([
         ['Start', ['Listed']],
-        ['More', ['A new page']],
+        ['More', ['A new page', 'Echo']],
       ])
     } finally {
       fs.rmSync(docs, { recursive: true, force: true })
@@ -93,9 +101,14 @@ describe('the menu', () => {
     for (const each of [...groups, ...PLUGINS]) expect(icon(each.icon), each.icon).toBe(true)
   })
 
-  it('names every plugin package on the home page', () => {
+  it('names every plugin package on the home page, and each has its page', () => {
     const packages = pagesOf('api').filter(name => name.startsWith('plugin-'))
     expect(PLUGINS.map(({ slug }) => `plugin-${slug}`).sort()).toEqual(packages.sort())
+    // In the order of the menu, whose first page is the overview, and by the same names.
+    const listed = groups.find(({ text }) => text === 'Plugins')?.items.slice(1)
+    expect(PLUGINS.map(({ name, slug }) => [name, `/plugins/${slug}`])).toEqual(
+      listed?.map(({ text, link }) => [text, link]),
+    )
   })
 })
 

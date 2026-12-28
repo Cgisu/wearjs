@@ -82,7 +82,7 @@ export function guideMenu(docs: string = DOCS): MenuGroup[] {
   let heading = ''
   for (const line of fs.readFileSync(path.join(docs, 'README.md'), 'utf8').split('\n')) {
     heading = /^## (.+)$/.exec(line)?.[1].trim() ?? heading
-    const row = /^\|\s*\[([^\]]+)\]\((guide\/[^)#]+)\.md\)\s*\|(.*)\|\s*$/.exec(line)
+    const row = /^\|\s*\[([^\]]+)\]\(((?:guide|plugins)\/[^)#]+)\.md\)\s*\|(.*)\|\s*$/.exec(line)
     if (!row) continue
     if (groups.at(-1)?.text !== heading) {
       groups.push({ text: heading, icon: GROUP_ICONS[heading] ?? 'file-text', items: [] })
@@ -90,13 +90,15 @@ export function guideMenu(docs: string = DOCS): MenuGroup[] {
     groups.at(-1)?.items.push({ text: row[1], link: `/${row[2]}`, about: plain(row[3]) })
   }
   const known = new Set(groups.flatMap(group => group.items.map(item => item.link)))
-  const unlisted = markdownFiles(path.join(docs, 'guide'))
-    .map(name => name.replace(/\.md$/, ''))
-    .filter(name => !known.has(`/guide/${name}`))
-    .map(name => ({
-      text: titleOf(path.join(docs, 'guide', `${name}.md`), name),
-      link: `/guide/${name}`,
-    }))
+  const unlisted = ['guide', 'plugins'].flatMap(folder =>
+    markdownFiles(path.join(docs, folder))
+      .map(name => name.replace(/\.md$/, ''))
+      .filter(name => !known.has(`/${folder}/${name}`))
+      .map(name => ({
+        text: titleOf(path.join(docs, folder, `${name}.md`), name),
+        link: `/${folder}/${name}`,
+      })),
+  )
   return unlisted.length > 0
     ? [...groups, { text: 'More', icon: 'file-text', items: unlisted }]
     : groups

@@ -35,7 +35,7 @@ For tokens and other secrets, use [`@wearjs/plugin-secure-storage`](../secure-st
 
 ## Documentation
 
-- [Storage in the plugin guide](../../../docs/guide/plugins.md#storage)
+- [Storage in the plugin guide](../../../docs/plugins/storage.md)
 - [API](../../../docs/api/plugin-storage.md)
 
 ## License

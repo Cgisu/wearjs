@@ -9,10 +9,10 @@ import PageOutline from './PageOutline.vue'
 import SideMenu from './SideMenu.vue'
 
 const { page, theme } = useData<SiteTheme>()
-const { group, around } = useMenu()
+const { group, item, around } = useMenu()
 
 const sources = import.meta.glob<string>(
-  ['../../../README.md', '../../../guide/**/*.md', '../../../api/*.md'],
+  ['../../../README.md', '../../../{guide,plugins,api}/*.md'],
   { query: '?raw', import: 'default' },
 )
 const source = computed(() => sources[`../../../${page.value.filePath}`])
@@ -33,7 +33,7 @@ const editLink = computed(() =>
           ><span>{{ group.text }}</span
           ><AppIcon name="chevron-right"
         /></template>
-        <b>{{ page.title }}</b>
+        <b>{{ item?.text ?? page.title }}</b>
         <span class="tools">
           <button
             v-if="source"

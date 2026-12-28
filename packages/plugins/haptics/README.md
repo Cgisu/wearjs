@@ -29,7 +29,7 @@ await Haptics.play({ type: 'success' })
 
 ## Documentation
 
-- [Haptics in the plugin guide](../../../docs/guide/plugins.md#haptics)
+- [Haptics in the plugin guide](../../../docs/plugins/haptics.md)
 - [API](../../../docs/api/plugin-haptics.md)
 
 ## License

@@ -51,7 +51,7 @@ platform.
 
 ## Documentation
 
-- [Motion in the plugin guide](../../../docs/guide/plugins.md#motion)
+- [Motion in the plugin guide](../../../docs/plugins/motion.md)
 - [API](../../../docs/api/plugin-motion.md)
 
 ## License

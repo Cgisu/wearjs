@@ -42,12 +42,17 @@ afterAll(() => fs.rmSync(out, { recursive: true, force: true }))
 
 describe('the built site', () => {
   it('has a page for each Markdown file', () => {
-    const sources = ['guide', 'api'].flatMap(folder =>
+    const sources = ['guide', 'plugins', 'api'].flatMap(folder =>
       fs
         .readdirSync(path.join(__dirname, folder))
         .map(name => `/${folder}/${name.replace(/\.md$/, '')}`),
     )
     expect([...pages.keys()].sort()).toEqual([...sources, '/', '/404', '/contents'].sort())
+  })
+
+  it('offers the Markdown of each page', () => {
+    const without = [...pages].filter(([, html]) => !html.includes('page-source'))
+    expect(without.map(([address]) => address).sort()).toEqual(['/', '/404'])
   })
 
   it('loads nothing from another host', () => {

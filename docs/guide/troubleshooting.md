@@ -560,7 +560,7 @@ The shell has no handler by that name: a custom plugin needs a handler in `AppPl
 PhoneLink.send failed: the phone is not reachable
 ```
 
-No companion phone app can take a message right now: the phone is out of range, the phone app is not installed, or (on Wear OS) the phone app does not share the watch app's application id and signing key. `updateContext` still works and delivers when the phone is back. See [Plugins](plugins.md#phone-link).
+No companion phone app can take a message right now: the phone is out of range, the phone app is not installed, or (on Wear OS) the phone app does not share the watch app's application id and signing key. `updateContext` still works and delivers when the phone is back. See [Phone link](../plugins/phone-link.md).
 
 ### The shell and the engine
 

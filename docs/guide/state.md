@@ -234,8 +234,8 @@ The collection lives in a slot on the global object, `globalThis.__WEAR_STATE__`
 
 ## When to use which
 
-| State                                      | Where                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------- |
-| Only the app's screens read it             | `state` and `set` in `defineApp`                                    |
-| Several screens or non-screen code read it | A wearx store                                                       |
-| Must survive a restart                     | Either, saved with `@wearjs/plugin-storage` ([Plugins](plugins.md)) |
+| State                                      | Where                                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| Only the app's screens read it             | `state` and `set` in `defineApp`                                               |
+| Several screens or non-screen code read it | A wearx store                                                                  |
+| Must survive a restart                     | Either, saved with `@wearjs/plugin-storage` ([Storage](../plugins/storage.md)) |

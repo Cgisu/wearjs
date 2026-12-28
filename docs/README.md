@@ -14,17 +14,37 @@ Create a project, build one complete app, and learn how an app is put together.
 
 ## Build
 
-Screens, state, the watch's hardware, and the tools for finding faults.
+Screens, state, the configuration, and the tools for finding faults.
+
+| Page                                        | What it covers                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [Building screens](guide/screens.md)        | The node types and the `W*` components, `defineGlance`, and themes.                         |
+| [State with wearx](guide/state.md)          | Stores, `select`, computed values, actions, `whenever`, and named stores.                   |
+| [Configuration](guide/configuration.md)     | The keys of `wear.config.json`, the network policy, and the JSON Schema.                    |
+| [Developer tools](guide/developer-tools.md) | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.          |
+| [Testing](guide/testing.md)                 | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.         |
+| [Debugging](guide/debugging.md)             | Recording a device session, replaying it under Node's debugger, and what a recording keeps. |
+
+## Plugins
+
+The hardware and the services of the watch, one package for each.
 
 | Page                                        | What it covers                                                                               |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [Building screens](guide/screens.md)        | The node types and the `W*` components, `defineGlance`, and themes.                          |
-| [State with wearx](guide/state.md)          | Stores, `select`, computed values, actions, `whenever`, and named stores.                    |
-| [Plugins](guide/plugins.md)                 | The bridge, haptics, storage, health, phone-link, capabilities, and writing a native plugin. |
-| [Configuration](guide/configuration.md)     | The keys of `wear.config.json`, the network policy, and the JSON Schema.                     |
-| [Developer tools](guide/developer-tools.md) | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.           |
-| [Testing](guide/testing.md)                 | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.          |
-| [Debugging](guide/debugging.md)             | Recording a device session, replaying it under Node's debugger, and what a recording keeps.  |
+| [Overview](guide/plugins.md)                | What a plugin is, errors, events and permissions, capabilities, and writing a native plugin. |
+| [Haptics](plugins/haptics.md)               | Six vibrations for a tap, a success or a failure.                                            |
+| [Storage](plugins/storage.md)               | String values that stay after the app closes.                                                |
+| [Health](plugins/health.md)                 | Heart rate, steps, energy, daily totals, and workouts.                                       |
+| [Motion](plugins/motion.md)                 | The accelerometer, the gyroscope, steps and altitude.                                        |
+| [Location](plugins/location.md)             | The position of the watch, once or as it changes.                                            |
+| [Notifications](plugins/notifications.md)   | Local notifications with buttons, repeats, and push.                                         |
+| [Sessions](plugins/sessions.md)             | A timer or an exercise that goes on with the wrist down.                                     |
+| [Speech](plugins/speech.md)                 | Spoken text and short cue sounds.                                                            |
+| [Buttons](plugins/buttons.md)               | The multifunction buttons of a Wear OS watch.                                                |
+| [Phone link](plugins/phone-link.md)         | Messages and shared state with a phone app.                                                  |
+| [Secure storage](plugins/secure-storage.md) | Values in the keystore of the platform.                                                      |
+| [Sign-in](plugins/sign-in.md)               | Platform accounts, saved passwords and web sign-in, and what the server verifies.            |
+| [Attestation](plugins/attestation.md)       | Evidence for a server that a request comes from the genuine app.                             |
 
 ## Ship
 
@@ -66,7 +86,7 @@ The guide is plain Markdown, and a test reads it. `npx vitest run --project docs
 - bundles `examples/tempo` for each shell the same way and drives each bundle through a coached run, a breathing session and an accent change with every plugin answering, and through the same screens with every plugin turned off;
 - checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
 
-The site at `docs/.vitepress/` draws the same Markdown. `docs/site.spec.ts` checks its parts, `docs/site-build.spec.ts` builds it and checks that every link between its pages and to their sections exists, that no page loads anything from another host, and that the example of the home page (`docs/example/`) passes its scenario; `pnpm test:e2e docs-site` drives the built site in a browser. `pnpm docs:dev` serves it while a page is written.
+The site at `docs/.vitepress/` draws the same Markdown. `docs/site.spec.ts` checks its parts, `docs/site-build.spec.ts` builds it and checks that every link between its pages and to their sections exists, that no page loads anything from another host, and that the example of the home page (`docs/example/`) passes its scenario; `pnpm test:e2e docs-site` drives the built site in a browser. `pnpm docs:dev` serves it while a page is written. Run one build of the site at a time: two share the folder `docs/.vitepress/.temp/` and disturb each other.
 
 The unit tests beside the sources of `examples/tempo` run in a test project of their own, `npx vitest run --project examples`, and `pnpm typecheck` checks its types.
 

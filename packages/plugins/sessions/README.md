@@ -52,7 +52,7 @@ platform.
 
 ## Documentation
 
-- [Sessions in the plugin guide](../../../docs/guide/plugins.md#sessions)
+- [Sessions in the plugin guide](../../../docs/plugins/sessions.md)
 - [API](../../../docs/api/plugin-sessions.md)
 
 ## License

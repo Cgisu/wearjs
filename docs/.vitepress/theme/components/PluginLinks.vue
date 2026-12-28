@@ -7,7 +7,7 @@ import AppIcon from './AppIcon.vue'
 <template>
   <ul class="plugins">
     <li v-for="{ name, icon, slug } in PLUGINS" :key="slug">
-      <a :href="withBase(`/api/plugin-${slug}`)"><AppIcon :name="icon" />{{ name }}</a>
+      <a :href="withBase(`/plugins/${slug}`)"><AppIcon :name="icon" />{{ name }}</a>
     </li>
   </ul>
 </template>

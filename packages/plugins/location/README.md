@@ -52,7 +52,7 @@ platform.
 
 ## Documentation
 
-- [Location in the plugin guide](../../../docs/guide/plugins.md#location)
+- [Location in the plugin guide](../../../docs/plugins/location.md)
 - [API](../../../docs/api/plugin-location.md)
 
 ## License

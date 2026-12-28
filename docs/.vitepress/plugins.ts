@@ -1,4 +1,7 @@
-/** The plugin packages as the site lists them; `slug` is the end of the package name. */
+/**
+ * The plugin packages as the home page lists them; `slug` is the end of the
+ * package name and the name of the page in `docs/plugins/`.
+ */
 export interface PluginLink {
   name: string
   icon: string

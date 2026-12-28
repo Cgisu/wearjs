@@ -56,8 +56,8 @@ on each platform.
 
 ## Documentation
 
-- [Attestation in the plugin guide](../../../docs/guide/plugins.md#attestation)
-- [Verifying on the server](../../../docs/guide/plugins.md#verifying-on-the-server)
+- [Attestation in the plugin guide](../../../docs/plugins/attestation.md)
+- [Verifying on the server](../../../docs/plugins/attestation.md#verifying-on-the-server)
 - [API](../../../docs/api/plugin-attestation.md)
 
 ## License

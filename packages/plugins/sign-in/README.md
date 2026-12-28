@@ -58,8 +58,8 @@ each platform.
 
 ## Documentation
 
-- [Sign-in in the plugin guide](../../../docs/guide/plugins.md#sign-in)
-- [Verifying a sign-in on the server](../../../docs/guide/plugins.md#verifying-a-sign-in-on-the-server)
+- [Sign-in in the plugin guide](../../../docs/plugins/sign-in.md)
+- [Verifying a sign-in on the server](../../../docs/plugins/sign-in.md#verifying-a-sign-in-on-the-server)
 - [API](../../../docs/api/plugin-sign-in.md)
 
 ## License

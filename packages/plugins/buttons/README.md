@@ -45,7 +45,7 @@ if (buttons.length > 0) {
 
 ## Documentation
 
-- [Buttons in the plugin guide](../../../docs/guide/plugins.md#buttons)
+- [Buttons in the plugin guide](../../../docs/plugins/buttons.md)
 - [API](../../../docs/api/plugin-buttons.md)
 
 ## License

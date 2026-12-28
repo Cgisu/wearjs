@@ -51,7 +51,7 @@ await PhoneLink.updateContext({ context: { goal: 0.65 } })
 
 ## Documentation
 
-- [Phone link in the plugin guide](../../../docs/guide/plugins.md#phone-link)
+- [Phone link in the plugin guide](../../../docs/plugins/phone-link.md)
 - [API](../../../docs/api/plugin-phone-link.md)
 
 ## License

@@ -64,8 +64,8 @@ the native behavior on each platform.
 
 ## Documentation
 
-- [Notifications in the plugin guide](../../../docs/guide/plugins.md#notifications)
-- [Push](../../../docs/guide/plugins.md#push)
+- [Notifications in the plugin guide](../../../docs/plugins/notifications.md)
+- [Push](../../../docs/plugins/notifications.md#push)
 - [API](../../../docs/api/plugin-notifications.md)
 
 ## License

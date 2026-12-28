@@ -14,7 +14,7 @@
 
 **Speech.** No store setup. On watchOS the voice plays at the media volume, also in Silent mode; the settings screen turns it off.
 
-**Sessions.** `watchos.sessionType` is `mindfulness`, the extended runtime session type for a breathing exercise that App Review expects; it keeps the exercise running in front with the wrist down for up to an hour. `wearos.sessionDescription` is the text Google Play reviews for the foreground service. See [Sessions](../../docs/guide/plugins.md#sessions).
+**Sessions.** `watchos.sessionType` is `mindfulness`, the extended runtime session type for a breathing exercise that App Review expects; it keeps the exercise running in front with the wrist down for up to an hour. `wearos.sessionDescription` is the text Google Play reviews for the foreground service. See [Sessions](../../docs/plugins/sessions.md).
 
 **Sign in with Apple (watchOS).** `watchos.signInWithApple` adds the entitlement. The App ID of the watch app (`com.example.tempo.watchkitapp`, from `appId`) needs the Sign in with Apple capability in the Apple Developer account; with automatic signing, building once from Xcode signed in to the team adds it.
 
@@ -22,7 +22,7 @@
 
 **Web sign-in.** Put your provider's authorization endpoint and the app's client id in `SERVER.web`. Register `com.example.tempo:/oauth` as the redirect URI for watchOS, and `https://wear.googleapis.com/3p_auth/com.example.tempo` for Wear OS, where the page opens on the phone.
 
-**The server.** `SERVER.sessionUrl` receives each credential, verifies it as [Verifying a sign-in on the server](../../docs/guide/plugins.md#verifying-a-sign-in-on-the-server) describes, and answers with `{ session, name }`; `SERVER.runsUrl` receives finished runs with the session as a bearer token. Put the server's host in `network.allow` in place of `api.example.com` ([network policy](../../docs/guide/configuration.md#network-policy)).
+**The server.** `SERVER.sessionUrl` receives each credential, verifies it as [Verifying a sign-in on the server](../../docs/plugins/sign-in.md#verifying-a-sign-in-on-the-server) describes, and answers with `{ session, name }`; `SERVER.runsUrl` receives finished runs with the session as a bearer token. Put the server's host in `network.allow` in place of `api.example.com` ([network policy](../../docs/guide/configuration.md#network-policy)).
 
 **Secure storage.** No store setup. The session is kept in the Keychain on watchOS and under an Android Keystore key on Wear OS, never in a store or in app state.
 

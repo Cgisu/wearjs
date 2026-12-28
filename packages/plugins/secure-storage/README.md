@@ -47,7 +47,7 @@ protect against.
 
 ## Documentation
 
-- [Secure storage in the plugin guide](../../../docs/guide/plugins.md#secure-storage)
+- [Secure storage in the plugin guide](../../../docs/plugins/secure-storage.md)
 - [API](../../../docs/api/plugin-secure-storage.md)
 
 ## License

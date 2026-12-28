@@ -48,7 +48,7 @@ platform.
 
 ## Documentation
 
-- [Speech in the plugin guide](../../../docs/guide/plugins.md#speech)
+- [Speech in the plugin guide](../../../docs/plugins/speech.md)
 - [API](../../../docs/api/plugin-speech.md)
 
 ## License
