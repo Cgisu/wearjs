@@ -10,6 +10,12 @@
 <p align="center">A JavaScript runtime for smartwatch apps.</p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/@wearjs/core"><img src="https://img.shields.io/npm/v/@wearjs/core?style=flat-square&amp;color=15803f&amp;label=npm" alt="Version on npm"></a>
+  <a href="https://github.com/Cgisu/wearjs/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Cgisu/wearjs/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/@wearjs/core?style=flat-square&amp;color=15803f" alt="MIT license"></a>
+</p>
+
+<p align="center">
   <a href="docs/guide/getting-started.md">Getting started</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="examples">Examples</a> ·
