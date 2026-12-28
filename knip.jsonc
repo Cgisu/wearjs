@@ -17,6 +17,8 @@
         "e2e/**/app/app.js",
         // The example apps are bundled by `wear sync`; their scenarios by `wear test`.
         "examples/*/app/*.{js,ts}",
+        // The app the home page of the site shows and runs, with its scenario.
+        "docs/example/*.ts",
         // A project the third-party plugin check installs, not code of the repository.
         ".github/fixtures/third-party-plugin/*.{js,mjs}",
         // The phone app of the phone-link checks, a project of its own.

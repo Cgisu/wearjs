@@ -16,6 +16,7 @@ e2e/.store/
 # Docs build
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+docs/.vitepress/.temp/
 
 # Logs
 *.log

@@ -1,0 +1,20 @@
+{
+  "extends": "../packages/devtools/tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "vue": ["../packages/devtools/node_modules/vue"],
+      "@wearjs/core": ["../packages/core/src"],
+      "@wearjs/core/devtools": ["../packages/core/src/devtools"],
+      "@wearjs/ui": ["../packages/ui/src"],
+      "@wearjs/ui/schema": ["../packages/ui/src/schema"],
+      "@wearjs/preview": ["../packages/preview/src"],
+      "@wearjs/testing": ["../packages/testing/src"]
+    }
+  },
+  "include": [".vitepress/**/*.ts", ".vitepress/**/*.mts", ".vitepress/**/*.vue", "example/*.ts"],
+  "exclude": [".vitepress/cache", ".vitepress/dist"]
+}

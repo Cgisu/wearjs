@@ -1,101 +1,123 @@
 ---
 layout: home
 title: wear.js
-
-hero:
-  name: wear.js
-  text: A JavaScript runtime for smartwatch apps.
-  tagline: An app's logic and screens are JavaScript or TypeScript. The shells draw the screens with SwiftUI on watchOS and with Compose on Wear OS.
-  actions:
-    - theme: brand
-      text: Getting started
-      link: /guide/getting-started
-    - theme: alt
-      text: Tutorial
-      link: /guide/tutorial
-    - theme: alt
-      text: API reference
-      link: /api/core
-
-features:
-  - title: Screens and navigation
-    details: An app is JavaScript or TypeScript. defineApp holds the screens, typed routes, guards, and the screen lifecycle; the UI is declared with Glance.
-    link: /guide/app-model
-    linkText: The app model
-  - title: State
-    details: wearx is an explicit store with computed values, actions, and whenever. It does not use Proxy.
-    link: /guide/state
-    linkText: State with wearx
-  - title: Plugins
-    details: Haptics, storage, health, phone link, notifications, and more, each behind a capability in wear.config.json, and a way to write a native plugin.
-    link: /guide/plugins
-    linkText: Plugins
-  - title: Developer tools
-    details: wear dev serves a preview with an inspector. A device session can be recorded and replayed under Node's debugger, and scenarios run the app on Node.
-    link: /guide/developer-tools
-    linkText: Developer tools
+titleTemplate: A JavaScript runtime for smartwatch apps
 ---
 
-## Start a project
+<div class="hero">
 
-<div class="start">
-<div>
+# A JavaScript runtime for smartwatch apps
 
-`create-wear` makes the project, installs the packages and generates the native projects of the watches you choose. `npm run dev` opens the app in a browser preview with the inspector beside it.
+<div class="intro">
+
+An app's logic and screens are JavaScript or TypeScript. wear.js draws the screens with SwiftUI on Apple Watch and with Compose on Wear OS.
 
 ```sh
 npm create wear@next my-app
-cd my-app
-npm run dev
+```
+
+<div class="actions">
+
+[Get started<AppIcon name="arrow-right" />](guide/getting-started.md){.go}
+[Tutorial](guide/tutorial.md){.go .second}
+
+</div>
+</div>
+</div>
+
+<LiveApp>
+
+<<< @/example/app.ts
+
+<<< @/example/app.scenario.ts
+
+<<< @/example/wear.config.json
+
+</LiveApp>
+
+This app runs in the page. Tap "Add a cup" on a watch. The browser draws an approximation; a watch uses its own controls.
+
+## What you work with
+
+<div class="tiles">
+<div class="tile wide">
+
+### Plugins for the watch's hardware
+
+Each one is a package with a typed API, its native code for each watch, and a replacement for the browser and for tests.
+
+<PluginLinks />
+
+</div>
+<div class="tile">
+
+### An inspector beside the app
+
+`wear dev` lists each tap, plugin call and request. The list here shows the taps and renders of the app above.
+
+<EventList />
+
+</div>
+<div class="tile">
+
+### Release builds
+
+One command makes the signed file that a store takes. You upload it yourself.
+
+```sh
+npx wear build watchos --release
+npx wear build wearos --release
 ```
 
 </div>
+<div class="tile wide">
+
+### Tests without a watch
+
+A scenario taps through the app on Node, once for each watch, and checks what the app drew. This is what `wear test` prints for `app.scenario.ts` above.
+
+```text
+pass  app/app.scenario.ts  watchOS  a tap adds a cup
+pass  app/app.scenario.ts  Wear OS  a tap adds a cup
+2 passed
+```
+
+</div>
+</div>
+
+<div class="tempo">
 <div>
 
-```ts
-import { defineApp, WButton, WMetric, WScreen } from '@wearjs/ui'
+## Tempo, a complete example
 
-const app = defineApp({
-  state: { cups: 0 },
-  screens: {
-    home: ({ state, set }) =>
-      WScreen({
-        title: 'Water',
-        body: [
-          WMetric({ label: 'Today', value: state.cups, unit: 'cups' }),
-          WButton({ label: 'Add', onTap: () => set({ cups: state.cups + 1 }) }),
-        ],
-      }),
-  },
-})
+A run tracker in TypeScript with a coach, a breathing exercise and a weekly goal. It uses the health, speech, haptics, sessions, storage and sign-in plugins.
 
-app.start()
-```
+[Read its source<AppIcon name="arrow-right" />](../examples/tempo/README.md){.more}
 
+</div>
+<div class="shots">
+  <img src="./assets/home/apple-today.webp" width="602" height="669" alt="Tempo's start screen on an Apple Watch: a ring at 62% of the week's goal.">
+  <img src="./assets/home/wear-run.webp" width="595" height="595" alt="Tempo's Run screen on a Wear OS watch: pace 5:42 per kilometer, heart rate 148.">
+  <img src="./assets/home/apple-breathe.webp" width="602" height="669" alt="Tempo's breathing exercise on an Apple Watch.">
 </div>
 </div>
 
-## How it runs
+## Find your way
 
-The watches give apps no web view and no general-purpose JavaScript engine, so each shell embeds one (QuickJS) and runs the app's bundle in it. The script describes its screens as a tree of nodes; the shell draws each node with the platform's own control, and taps and plugin answers come back to the script as events.
-
-<div class="screens">
-  <figure>
-    <img src="./assets/screenshots/tempo-run.png" alt="Run on the Apple Watch simulator and on the Wear OS emulator: pace 5:43 and 5:42 per kilometer, heart rate 148 bpm.">
-    <figcaption>Run</figcaption>
-  </figure>
-  <figure>
-    <img src="./assets/screenshots/tempo-breathe.png" alt="Breathe on the Apple Watch simulator and on the Wear OS emulator: the ring filling during the phase In, 6 breaths a minute.">
-    <figcaption>Breathe</figcaption>
-  </figure>
-  <figure>
-    <img src="./assets/screenshots/tempo-settings.png" alt="Settings on the Apple Watch simulator and on the Wear OS emulator, with the Coral accent chosen among Lime, Coral, Sky and Violet.">
-    <figcaption>Settings</figcaption>
-  </figure>
+<div class="cards">
+<NavCard to="/guide/getting-started" icon="play" title="Getting started">From an empty folder to an app on a watch.</NavCard>
+<NavCard to="/guide/tutorial" icon="graduation-cap" title="Tutorial">A workout tracker in seven steps.</NavCard>
+<NavCard to="/guide/screens" icon="layout-template" title="Building screens">Every part a screen can hold, and themes.</NavCard>
+<NavCard to="/guide/plugins" icon="plug" title="Plugins">Haptics, health, storage and more.</NavCard>
+<NavCard to="/guide/shipping" icon="package" title="Shipping">Icons, signing and the files the stores take.</NavCard>
+<NavCard to="/guide/troubleshooting" icon="wrench" title="Troubleshooting">Look up a message and find its fix.</NavCard>
 </div>
 
-These are [Tempo](../examples/tempo/README.md), the showcase app; its source is in the repository, and the [tutorial](guide/tutorial.md) builds a smaller app from an empty folder.
+## Supported watches
 
-## Status
+| Watch           | System             | Screens drawn with  |
+| --------------- | ------------------ | ------------------- |
+| Apple Watch     | watchOS 9 or later | SwiftUI             |
+| Wear OS watches | Wear OS 3 or later | Compose for Wear OS |
 
-The packages are on npm as an alpha, under the tag `next`, and some parts are unfinished; each page of the guide says what exists and what remains, and the [roadmap](../ROADMAP.md) lists what has to be true before 1.0.
+The packages are on npm as an alpha, under the tag `next`, and some parts are unfinished. Each page of the guide says what exists, and the [roadmap](../ROADMAP.md) lists what has to be true before 1.0.

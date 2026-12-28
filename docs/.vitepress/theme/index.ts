@@ -1,25 +1,23 @@
-// The default theme, with a screenshot of the showcase app under the home
-// page's hero. The picture is imported, so the build gives it a hashed name.
-import DefaultTheme from 'vitepress/theme'
-import { h } from 'vue'
-import today from '../../assets/screenshots/tempo-today.png'
-import './custom.css'
-
-const shot = () =>
-  h('figure', { class: 'home-shot' }, [
-    h('img', {
-      src: today,
-      width: 1400,
-      height: 760,
-      alt: 'Today on the Apple Watch simulator and on the Wear OS emulator: the week-goal ring at 62% with the caption Week goal, 3.1 of 5 km.',
-    }),
-    h(
-      'figcaption',
-      'Tempo, the showcase app: SwiftUI on the Apple Watch simulator, Compose on the Wear OS emulator.',
-    ),
-  ])
+/** The site's own theme: VitePress renders the Markdown and routes, everything else is here. */
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
+import type { Theme } from 'vitepress'
+import Layout from './components/SiteLayout.vue'
+import AppIcon from './components/AppIcon.vue'
+import EventList from './components/EventList.vue'
+import LiveApp from './components/LiveApp.vue'
+import NavCard from './components/NavCard.vue'
+import PluginLinks from './components/PluginLinks.vue'
+import './style.css'
 
 export default {
-  extends: DefaultTheme,
-  Layout: () => h(DefaultTheme.Layout, null, { 'home-hero-after': shot }),
-}
+  Layout,
+  enhanceApp({ app }) {
+    // What the home page's Markdown uses.
+    app.component('AppIcon', AppIcon)
+    app.component('EventList', EventList)
+    app.component('LiveApp', LiveApp)
+    app.component('NavCard', NavCard)
+    app.component('PluginLinks', PluginLinks)
+  },
+} satisfies Theme

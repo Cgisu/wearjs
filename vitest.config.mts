@@ -1,30 +1,9 @@
-import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+import { at, sources as workspace, type Alias } from './scripts/workspace-sources.mts'
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url))
-const at = (relative: string): string => path.join(ROOT, relative)
-
-interface Alias {
-  find: RegExp
-  replacement: string
-}
-
-// The packages resolve to their sources, so the tests need no build. The
-// `.js` specifiers of the node16 sources resolve to their `.ts` files without
-// an entry here.
+// The packages resolve to their sources, so the tests need no build.
 const sources: Alias[] = [
-  { find: /^@wearjs\/core$/, replacement: at('packages/core/src') },
-  { find: /^@wearjs\/core\/devtools$/, replacement: at('packages/core/src/devtools') },
-  { find: /^@wearjs\/wearx$/, replacement: at('packages/wearx/src') },
-  { find: /^@wearjs\/ui$/, replacement: at('packages/ui/src') },
-  { find: /^@wearjs\/preview$/, replacement: at('packages/preview/src') },
-  { find: /^@wearjs\/ui\/schema$/, replacement: at('packages/ui/src/schema') },
-  { find: /^@wearjs\/devtools$/, replacement: at('packages/devtools/src/ui') },
-  { find: /^@wearjs\/devtools\/model$/, replacement: at('packages/devtools/src/model') },
-  { find: /^@wearjs\/devtools\/host$/, replacement: at('packages/devtools/src/host') },
-  { find: /^@wearjs\/testing$/, replacement: at('packages/testing/src') },
-  { find: /^@wearjs\/testing\/node$/, replacement: at('packages/testing/src/node') },
+  ...workspace,
   // The editor provides `vscode` at run time; tests use a hand-written stub.
   { find: /^vscode$/, replacement: at('packages/vscode-extension/test/vscode.ts') },
 ]

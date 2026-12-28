@@ -45,17 +45,20 @@
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
     "reference": "UPDATE_REFERENCE=1 vitest run --project ui --project cli -t '[Rr]eference|REFERENCE' && UPDATE_REFERENCE=1 vitest run --project devtools -t 'recorded session' && UPDATE_REFERENCE=1 vitest run --project docs docs/api-reference.spec.ts",
-    "typecheck": "pnpm -r run typecheck && tsc -p examples/tempo/tsconfig.workspace.json"
+    "typecheck": "pnpm -r run typecheck && tsc -p examples/tempo/tsconfig.workspace.json && pnpm --filter @wearjs/devtools exec vue-tsc --noEmit -p ../../docs/tsconfig.json"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
     "@eslint/js": "^9.39.5",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@types/node": "^24.19.4",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.9",
     "knip": "6.48.0",
+    "minisearch": "7.2.0",
     "prettier": "^3.10.1",
     "publint": "0.3.25",
     "typescript": "^5.9.3",

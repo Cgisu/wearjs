@@ -54,13 +54,20 @@ export default [
   {
     ignores: ['packages/cli/native/'],
   },
-  // The guide's test file and the API reference generator with its test live
-  // in docs/; everything else there is Markdown.
+  // In docs/: the tests of the guide and of the site, the API reference
+  // generator, the example of the home page and the site itself; everything
+  // else there is Markdown.
   {
     ignores: [
       '!docs/',
       'docs/*',
       '!docs/guide.spec.ts',
+      '!docs/site.spec.ts',
+      '!docs/site-build.spec.ts',
+      '!docs/example/',
+      '!docs/.vitepress/',
+      'docs/.vitepress/cache/',
+      'docs/.vitepress/dist/',
       '!docs/api-reference.ts',
       '!docs/api-reference.spec.ts',
     ],
@@ -74,7 +81,7 @@ export default [
     },
   },
   {
-    files: ['**/*.ts', '**/*.tsx'],
+    files: ['**/*.ts', '**/*.tsx', 'docs/.vitepress/*.mts'],
     languageOptions: {
       parser: tsParser,
       sourceType: 'module',
@@ -93,10 +100,10 @@ export default [
   },
   ...vuePlugin.configs['flat/recommended'].map(config => ({
     ...config,
-    files: ['packages/devtools/**/*.vue'],
+    files: ['packages/devtools/**/*.vue', 'docs/.vitepress/**/*.vue'],
   })),
   {
-    files: ['packages/devtools/**/*.vue'],
+    files: ['packages/devtools/**/*.vue', 'docs/.vitepress/**/*.vue'],
     languageOptions: {
       parser: vueParser,
       parserOptions: { parser: tsParser, sourceType: 'module' },

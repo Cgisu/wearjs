@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/@wearjs/cli/schema/wear.config.schema.json",
+  "appId": "com.example.water",
+  "appName": "Water",
+  "appDir": "app"
+}

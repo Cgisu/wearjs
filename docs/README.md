@@ -2,23 +2,43 @@
 
 This guide takes a reader who has not seen the project to a working watch app, and then covers what the current code offers. The packages are on npm as an alpha, under the tag `next`, and some parts are unfinished; each page says plainly what exists. [ROADMAP.md](../ROADMAP.md) lists what is planned.
 
-| Page                                               | What it covers                                                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [Getting started](guide/getting-started.md)        | What wear.js is, requirements, install, `wear init`, `wear dev`, sync, run, and running on an Apple Watch.    |
-| [The app model](guide/app-model.md)                | `defineApp`, screens, navigation with parameters, typed routes, guards, lifecycle, and when a render happens. |
-| [Building screens](guide/screens.md)               | The node types and the `W*` components, `defineGlance`, and themes.                                           |
-| [State with wearx](guide/state.md)                 | Stores, `select`, computed values, actions, `whenever`, and named stores.                                     |
-| [Plugins](guide/plugins.md)                        | The bridge, haptics, storage, health, phone-link, capabilities, and writing a native plugin.                  |
-| [Configuration](guide/configuration.md)            | The keys of `wear.config.json`, the network policy, and the JSON Schema.                                      |
-| [Security](guide/security.md)                      | What the runtime enforces, what stays with the author, and the configuration review in `wear doctor`.         |
-| [Debugging](guide/debugging.md)                    | Recording a device session, replaying it under Node's debugger, and what a recording keeps.                   |
-| [Developer tools](guide/developer-tools.md)        | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.                            |
-| [Testing](guide/testing.md)                        | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.                           |
-| [What the watch engines support](guide/engines.md) | The bundle pipeline, syntax and run-time APIs, globals, and execution limits.                                 |
-| [Performance](guide/performance.md)                | What the shells measure, the measure build and its scripts, the budgets for 1.0, and reference numbers.       |
-| [Shipping](guide/shipping.md)                      | Version, build, icon, the privacy manifest, `wear build --release`, and signing.                              |
-| [Troubleshooting](guide/troubleshooting.md)        | The messages the CLI, the runtime, and the shells produce, and what to do.                                    |
-| [Tutorial: a workout tracker](guide/tutorial.md)   | One complete app, built from an empty folder in seven steps.                                                  |
+## Start
+
+Create a project, build one complete app, and learn how an app is put together.
+
+| Page                                             | What it covers                                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| [Getting started](guide/getting-started.md)      | What wear.js is, requirements, install, `wear init`, `wear dev`, sync, run, and running on an Apple Watch.    |
+| [Tutorial: a workout tracker](guide/tutorial.md) | One complete app, built from an empty folder in seven steps.                                                  |
+| [The app model](guide/app-model.md)              | `defineApp`, screens, navigation with parameters, typed routes, guards, lifecycle, and when a render happens. |
+
+## Build
+
+Screens, state, the watch's hardware, and the tools for finding faults.
+
+| Page                                        | What it covers                                                                               |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [Building screens](guide/screens.md)        | The node types and the `W*` components, `defineGlance`, and themes.                          |
+| [State with wearx](guide/state.md)          | Stores, `select`, computed values, actions, `whenever`, and named stores.                    |
+| [Plugins](guide/plugins.md)                 | The bridge, haptics, storage, health, phone-link, capabilities, and writing a native plugin. |
+| [Configuration](guide/configuration.md)     | The keys of `wear.config.json`, the network policy, and the JSON Schema.                     |
+| [Developer tools](guide/developer-tools.md) | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.           |
+| [Testing](guide/testing.md)                 | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.          |
+| [Debugging](guide/debugging.md)             | Recording a device session, replaying it under Node's debugger, and what a recording keeps.  |
+
+## Ship
+
+What a store build needs, and what the runtime enforces and costs.
+
+| Page                                               | What it covers                                                                                          |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [Shipping](guide/shipping.md)                      | Version, build, icon, the privacy manifest, `wear build --release`, and signing.                        |
+| [Security](guide/security.md)                      | What the runtime enforces, what stays with the author, and the configuration review in `wear doctor`.   |
+| [Performance](guide/performance.md)                | What the shells measure, the measure build and its scripts, the budgets for 1.0, and reference numbers. |
+| [What the watch engines support](guide/engines.md) | The bundle pipeline, syntax and run-time APIs, globals, and execution limits.                           |
+| [Troubleshooting](guide/troubleshooting.md)        | The messages the CLI, the runtime, and the shells produce, and what to do.                              |
+
+## Example apps
 
 The finished tutorial app is [`examples/workouts`](../examples/workouts/README.md).
 
@@ -46,6 +66,10 @@ The guide is plain Markdown, and a test reads it. `npx vitest run --project docs
 - bundles `examples/tempo` for each shell the same way and drives each bundle through a coached run, a breathing session and an accent change with every plugin answering, and through the same screens with every plugin turned off;
 - checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
 
+The site at `docs/.vitepress/` draws the same Markdown. `docs/site.spec.ts` checks its parts, `docs/site-build.spec.ts` builds it and checks that every link between its pages and to their sections exists, that no page loads anything from another host, and that the example of the home page (`docs/example/`) passes its scenario; `pnpm test:e2e docs-site` drives the built site in a browser. `pnpm docs:dev` serves it while a page is written.
+
 The unit tests beside the sources of `examples/tempo` run in a test project of their own, `npx vitest run --project examples`, and `pnpm typecheck` checks its types.
+
+The tables of the first sections are the site's menu: a second-level heading is a group, a row is a page, and its second column is the page's description.
 
 Code fences carry these markers in their info string: `// run` on the first line of a runnable block, `file=<path>` for a tutorial file, `wear.config.json` (with `fragment` for a partial one) for a configuration block, `payload` for a render payload, and `message` (with `external` for another tool's text) for a quoted message.

@@ -12,6 +12,8 @@ const TYPES = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.zip': 'application/zip',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
 }
 
 /**
@@ -19,12 +21,14 @@ const TYPES = {
  * @param {string} [options.root] directory to serve files from
  * @param {Record<string, string>} [options.headers] added to every file response
  * @param {Record<string, string>} [options.pages] in-memory HTML pages by path
+ * @param {boolean} [options.cleanUrls] serve `/a.html` at `/a` and `/index.html` at `/`
  * @param {string} [options.host] interface name to bind (default 127.0.0.1)
  */
 export async function startStaticServer({
   root,
   headers = {},
   pages = {},
+  cleanUrls = false,
   host = '127.0.0.1',
 } = {}) {
   const base = root ? path.resolve(root) : undefined
@@ -35,7 +39,10 @@ export async function startStaticServer({
       res.end(pages[pathname])
       return
     }
-    const file = base ? path.join(base, pathname) : undefined
+    let file = base ? path.join(base, pathname) : undefined
+    if (file && cleanUrls && !path.extname(file)) {
+      file = pathname.endsWith('/') ? path.join(file, 'index.html') : `${file}.html`
+    }
     if (
       !file ||
       !file.startsWith(base) ||

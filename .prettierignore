@@ -9,3 +9,5 @@ pnpm-lock.yaml
 packages/cli/native/
 packages/cli/assets/wearos-engine/
 docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/.vitepress/.temp/

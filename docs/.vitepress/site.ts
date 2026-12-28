@@ -1,8 +1,8 @@
 /**
- * What the documentation site derives from the repository: the sidebar from
- * the files under `docs/`, and the links that leave `docs/` as GitHub URLs.
- * The config and the test of the site both import this file, so it holds no
- * VitePress import.
+ * What the documentation site derives from the repository: the menu from the
+ * contents page and the files under `docs/`, and the links that leave `docs/`
+ * as GitHub URLs. The config and the test of the site both import this file,
+ * so it holds no VitePress import.
  */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -11,14 +11,24 @@ import { fileURLToPath } from 'node:url'
 const DOCS = fileURLToPath(new URL('..', import.meta.url))
 const ROOT = path.dirname(DOCS)
 
-export interface SidebarItem {
+export interface MenuItem {
   text: string
   link: string
+  /** What the page covers, from the contents table; the page's description. */
+  about?: string
 }
 
-export interface SidebarGroup {
+export interface MenuGroup {
   text: string
-  items: SidebarItem[]
+  /** A file of `theme/icons/`. */
+  icon: string
+  items: MenuItem[]
+}
+
+/** What the theme gets from the configuration. */
+export interface SiteTheme {
+  repository: string
+  menu: MenuGroup[]
 }
 
 /** The `repository` field of the root package.json as a browsable URL. */
@@ -47,63 +57,84 @@ const titleOf = (file: string, fallback: string): string => {
   return match ? match[1].trim() : fallback
 }
 
+const GROUP_ICONS: Record<string, string> = {
+  Start: 'play',
+  Build: 'layers',
+  Plugins: 'plug',
+  Ship: 'package',
+}
+
+/** A cell of the contents table as plain text. */
+const plain = (cell: string): string =>
+  cell
+    .replace(/\\\|/g, '|')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`/g, '')
+    .trim()
+
 /**
- * The guide pages in the order `docs/README.md` lists them (the first link of
- * each table row), then any page it does not list, so that a new page appears
- * before the index names it.
+ * The guide's groups as `docs/README.md` has them: a second-level heading
+ * whose section holds a table of pages. A page that no table lists goes into
+ * a last group, so that a new page appears before the contents name it.
  */
-export function guideSidebar(docs: string = DOCS): SidebarGroup[] {
-  const index = fs.readFileSync(path.join(docs, 'README.md'), 'utf8')
-  const listed: SidebarItem[] = []
-  for (const row of index.split('\n')) {
-    const match = /^\|\s*\[([^\]]+)\]\(guide\/([^)#]+)\.md\)/.exec(row)
-    if (match) listed.push({ text: match[1], link: `/guide/${match[2]}` })
+export function guideMenu(docs: string = DOCS): MenuGroup[] {
+  const groups: MenuGroup[] = []
+  let heading = ''
+  for (const line of fs.readFileSync(path.join(docs, 'README.md'), 'utf8').split('\n')) {
+    heading = /^## (.+)$/.exec(line)?.[1].trim() ?? heading
+    const row = /^\|\s*\[([^\]]+)\]\((guide\/[^)#]+)\.md\)\s*\|(.*)\|\s*$/.exec(line)
+    if (!row) continue
+    if (groups.at(-1)?.text !== heading) {
+      groups.push({ text: heading, icon: GROUP_ICONS[heading] ?? 'file-text', items: [] })
+    }
+    groups.at(-1)?.items.push({ text: row[1], link: `/${row[2]}`, about: plain(row[3]) })
   }
-  const known = new Set(listed.map(item => item.link))
+  const known = new Set(groups.flatMap(group => group.items.map(item => item.link)))
   const unlisted = markdownFiles(path.join(docs, 'guide'))
     .map(name => name.replace(/\.md$/, ''))
-    .filter(name => name !== 'index' && !known.has(`/guide/${name}`))
+    .filter(name => !known.has(`/guide/${name}`))
     .map(name => ({
       text: titleOf(path.join(docs, 'guide', `${name}.md`), name),
       link: `/guide/${name}`,
     }))
-  return [
-    { text: 'Guide', items: [{ text: 'Contents', link: '/contents' }, ...listed, ...unlisted] },
-  ]
+  return unlisted.length > 0
+    ? [...groups, { text: 'More', icon: 'file-text', items: unlisted }]
+    : groups
 }
 
 /** The packages first, in this order, then the plugins by name. */
 const PACKAGE_ORDER = ['core', 'ui', 'wearx', 'testing']
 
-/** The generated pages of `docs/api/`, listed from the files. */
-export function apiSidebar(docs: string = DOCS): SidebarGroup[] {
+/** The generated pages of `docs/api/`, listed from the files, without the scope of their names. */
+export function apiMenu(docs: string = DOCS): MenuGroup {
   const names = markdownFiles(path.join(docs, 'api')).map(name => name.replace(/\.md$/, ''))
-  const item = (name: string): SidebarItem => ({
-    text: titleOf(path.join(docs, 'api', `${name}.md`), name),
-    link: `/api/${name}`,
-  })
   const rank = (name: string): number => {
     const at = PACKAGE_ORDER.indexOf(name)
-    return at === -1 ? PACKAGE_ORDER.length : at
+    return at !== -1 ? at : PACKAGE_ORDER.length + (name.startsWith('plugin-') ? 1 : 0)
   }
-  const packages = names
-    .filter(name => !name.startsWith('plugin-'))
-    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-  const plugins = names.filter(name => name.startsWith('plugin-'))
-  return [
-    { text: 'Packages', items: packages.map(item) },
-    { text: 'Plugins', items: plugins.map(item) },
-  ]
+  return {
+    text: 'Reference',
+    icon: 'book-open',
+    items: names
+      .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+      .map(name => {
+        const title = titleOf(path.join(docs, 'api', `${name}.md`), name)
+        return {
+          text: title.replace(/^@wearjs\//, ''),
+          link: `/api/${name}`,
+          about: `What ${title} exports: each signature with its comment.`,
+        }
+      }),
+  }
 }
 
-export function sidebar(docs: string = DOCS): Record<string, SidebarGroup[]> {
-  const guide = guideSidebar(docs)
-  return { '/guide/': guide, '/contents': guide, '/api/': apiSidebar(docs) }
-}
+/** The side menu, the same on every page. */
+export const menu = (docs: string = DOCS): MenuGroup[] => [...guideMenu(docs), apiMenu(docs)]
 
 /**
  * A link that leaves `docs/` as the repository's GitHub URL (blob for a
- * file, tree for a folder), or undefined for any other link. `from` is the
+ * file, tree for a folder), a link to `docs/README.md` as the page it is on
+ * the site, or undefined for any other link. `from` is the
  * page that holds the link, relative to `docs/`.
  */
 export function repositoryLink(
@@ -115,6 +146,10 @@ export function repositoryLink(
   if (!href.startsWith('.')) return undefined
   const [target, suffix = ''] = href.split(/(?=[#?])/, 2)
   const inRepository = path.posix.join('docs', path.posix.dirname(from), target)
+  // The index of the guide, which the site has at /contents (`rewrites`).
+  if (inRepository === 'docs/README.md') {
+    return `${path.posix.relative(path.posix.dirname(from), 'contents.md')}${suffix}`
+  }
   if (
     inRepository === 'docs' ||
     inRepository.startsWith('docs/') ||
