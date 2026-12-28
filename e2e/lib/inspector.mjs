@@ -231,9 +231,13 @@ export const emulateScheme = (page, value) =>
     features: [{ name: 'prefers-color-scheme', value }],
   })
 
-/** Click a toolbar button of the dev page by its text. */
+/** Click a toolbar button of the dev page by its text; one that is hidden counts as not there. */
 export const clickToolbar = (page, label) =>
-  clickByText(page, '.wear-toolbar button, .wear-stage-tools button', `^${label}$`)
+  clickByText(
+    page,
+    '.wear-toolbar button:not([hidden]), .wear-stage-tools button:not([hidden])',
+    `^${label}$`,
+  )
 
 /** What the page's bar says about the app on show. */
 export const pageStatus = page =>
