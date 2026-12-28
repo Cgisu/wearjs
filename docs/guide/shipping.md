@@ -1,6 +1,6 @@
 # Shipping
 
-This page covers what the project carries into a store build, what `wear build --release` does for each platform, and what each store asks the developer to declare for the capabilities an app turns on. It does not cover store accounts or the content of a listing. Neither command uploads anything, and an export accepted by a store has not been verified yet; [ROADMAP.md](../../ROADMAP.md) lists that under store artifacts.
+This page covers what the project carries into a store build, what `wear build --release` does for each platform, and what each store asks the developer to declare for the capabilities an app turns on. It does not cover store accounts or the content of a listing. Neither command uploads anything. Each store has taken a release build of an example app: Google Play on its internal testing track, and App Store Connect as an upload that finished processing without an error.
 
 ## Version, build, and icon
 
