@@ -74,7 +74,7 @@ The CLI package ships a JSON Schema at `node_modules/@wearjs/cli/schema/wear.con
 }
 ```
 
-The [VS Code extension](developer-tools.md#visual-studio-code-extension) ships a copy of the schema.
+The [VS Code extension](vscode-extension.md) ships a copy of the schema.
 
 ## Network policy
 

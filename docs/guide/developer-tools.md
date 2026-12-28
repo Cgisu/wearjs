@@ -1,6 +1,6 @@
 # Developer tools
 
-Four tools show what a running app does: the `wear dev` page, the same inspector as a panel in Chrome's DevTools, the same inspector inside Visual Studio Code, and device sessions that connect the page to an app running on a simulator, an emulator, or a watch. They all read one stream of events that the runtime publishes in development builds. Release builds define `__WEAR_DEV__` as `false`, so the hook, the console capture, and the channel code are not part of them (see [SECURITY.md](../../SECURITY.md)).
+Four tools show what a running app does: the `wear dev` page, the same inspector as a panel in [Chrome's DevTools](chrome-extension.md), the same inspector inside [Visual Studio Code](vscode-extension.md), and [device sessions](device-sessions.md) that connect the page to an app running on a simulator, an emulator, or a watch. They all read one stream of events that the runtime publishes in development builds. Release builds define `__WEAR_DEV__` as `false`, so the hook, the console capture, and the channel code are not part of them (see [SECURITY.md](../../SECURITY.md)).
 
 ## wear dev
 
@@ -8,28 +8,28 @@ Four tools show what a running app does: the `wear dev` page, the same inspector
 npx wear dev
 ```
 
-| Option                | Effect                                                                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.                                                                                               |
-| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                                                                                                     |
-| `--size <id>`         | Initial device size.                                                                                                                                     |
-| `--open`              | Opens the page in the default browser.                                                                                                                   |
-| `--embed`             | Prints a second URL with a token that lets an editor frame the page, and a `tools:` line for the editor.                                                 |
-| `--devices`           | Prints the address and token a device-side client uses.                                                                                                  |
-| `--editor <command>`  | The editor that a click on a stack frame opens; see below.                                                                                               |
-| `--target <platform>` | Also builds and launches a development build on a device target.                                                                                         |
-| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator.                                                                                   |
-| `--record`            | With `--target` or `--devices`, records each script start of a device session to `.wear/recordings/`; see [Recording and replay](#recording-and-replay). |
-| `--include-app-data`  | With `--record`, also writes the session's events, with the app's state and screens.                                                                     |
-| `--redact <name>`     | With `--record`, withholds a plugin's answers and events, or a host's response bodies; it can be repeated.                                               |
+| Option                | Effect                                                                                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.                                                                                                                 |
+| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                                                                                                                       |
+| `--size <id>`         | Initial device size.                                                                                                                                                       |
+| `--open`              | Opens the page in the default browser.                                                                                                                                     |
+| `--embed`             | Prints a second URL with a token that lets an editor frame the page, and a `tools:` line for the editor.                                                                   |
+| `--devices`           | Prints the address and token a device-side client uses.                                                                                                                    |
+| `--editor <command>`  | The editor that a click on a stack frame opens; see below.                                                                                                                 |
+| `--target <platform>` | Also builds and launches a development build on a device target.                                                                                                           |
+| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator.                                                                                                     |
+| `--record`            | With `--target` or `--devices`, records each script start of a device session to `.wear/recordings/`; see [Recording and replay](device-sessions.md#recording-and-replay). |
+| `--include-app-data`  | With `--record`, also writes the session's events, with the app's state and screens.                                                                                       |
+| `--redact <name>`     | With `--record`, withholds a plugin's answers and events, or a host's response bodies; it can be repeated.                                                                 |
 
 The terminal prints the page address as a line that starts with "wear dev:" and the address, then one line per rebuild, render, action, and navigation, and the app's `console` output and errors. The server listens on the loopback interface only, accepts loopback `Host` headers, refuses requests a browser marks as cross-site, and requires a per-start token on its event and log routes and a matching `Origin` on `POST`.
 
 ### The page
 
-- **Bar.** The app's name, the targets while a device is connected ([Device sessions](#device-sessions)), and a status that says which app is on show: `Running on this computer`, `Live from your watch`, `Not connected`, `Build failed`. After them Hide watch, Reload app, Dim screen and the recording controls. Dim screen draws the dimmed screen and sends the app `onDim` and `onPause`; a second press turns the screen on again.
+- **Bar.** The app's name, the targets while a device is connected ([Device sessions](device-sessions.md)), and a status that says which app is on show: `Running on this computer`, `Live from your watch`, `Not connected`, `Build failed`. After them Hide watch, Reload app, Dim screen and the recording controls. Dim screen draws the dimmed screen and sends the app `onDim` and `onPause`; a second press turns the screen on again.
 - **Watch.** The app runs in the page's JavaScript engine and draws into a device frame, with a line under it that says whether this is the app on the watch or the copy in the page. Below it are the skin, the device size, Compare and Inspect. Skin, size, and Compare are remembered in the browser. Escape does what the back button does. The divider beside the watch moves with the mouse and the arrow keys, and a double click brings back its first place; Hide watch gives the whole width to the inspector. In a narrow window the watch stands above the inspector.
-- **Colours.** The page and the inspector follow the system's light or dark setting and its increased-contrast setting. Framed by an editor, they follow the editor's theme instead (see [Visual Studio Code extension](#visual-studio-code-extension)).
+- **Colours.** The page and the inspector follow the system's light or dark setting and its increased-contrast setting. Framed by an editor, they follow the editor's theme instead (see [Visual Studio Code extension](vscode-extension.md)).
 - **Rebuilds.** Saving a source file rebuilds the bundle and reloads the page. An app with `restore` comes back on the screen it showed, with its state ([A reload that keeps the app's place](#a-reload-that-keeps-the-apps-place)). A build error is shown under the bar, and the last working build keeps running.
 - **Inspector.** Next to the watch, with the panels below. If `@wearjs/devtools` has not been built, the page falls back to a console panel and the terminal prints `inspector unavailable: ...; using the console panel`.
 
@@ -55,7 +55,7 @@ The editor is the first of these that is set: the `--editor` option, the `WEAR_E
 
 `vim`, `nvim`, `emacs` and other editors that need a terminal are not started from the server. If `VISUAL` or `EDITOR` names one, it is skipped and the search goes on; if `--editor` or `WEAR_EDITOR` names one, the panel says so.
 
-Limits: this section covers the browser preview, that is the bundle `wear dev` serves; [device sessions](#source-positions-on-a-device) are mapped through the device bundle. A `console.log` or `console.error` call carries no stack, so only errors and rejections have frames. Positions are resolved against the build the page loaded; after a rebuild the page reloads, and an older tab is not mapped against the new bundle. The check runs in headless Chrome; the stack formats of other browsers are parsed but have not been run.
+Limits: this section covers the browser preview, that is the bundle `wear dev` serves; [device sessions](device-sessions.md#source-positions-on-a-device) are mapped through the device bundle. A `console.log` or `console.error` call carries no stack, so only errors and rejections have frames. Positions are resolved against the build the page loaded; after a rebuild the page reloads, and an older tab is not mapped against the new bundle. The check runs in headless Chrome; the stack formats of other browsers are parsed but have not been run.
 
 ### The browser's debugger
 
@@ -68,7 +68,7 @@ The preview runs the app as a script of the page, `/__wear/app.js`. It is the de
 
 A save rebuilds the bundle and reloads the page, which starts the app again, on the screen it showed when the app has `restore`. `pnpm test:e2e breakpoints` checks this in headless Chrome: it reads the map of `/__wear/app.js`, finds the file and its text in it, sets a breakpoint on a line of `app/app.js` through the map, taps a list row in the preview, and expects the pause at that file and line, the screen function's variables evaluated in the paused frame, a step to the next statement of the file, the app going on after resume, and a global scope without the app's variables. Other browsers have not been tried.
 
-What it does not cover: the preview's script is not the one a watch runs. A watch runs the device bundle in its shell's engine, with the plugins' native handlers; the preview runs a bundle made for the browser, in the browser's engine, with the development fallbacks. A fault that shows only on a watch, in its engine, in a native handler's answer or in a device's timing, does not happen in the preview. On a device an error is mapped to source ([Source positions on a device](#source-positions-on-a-device)), and no debugger attaches to the engines of the shells. A session recorded on a device can be replayed on the development machine under Node's debugger ([Debugging](debugging.md)).
+What it does not cover: the preview's script is not the one a watch runs. A watch runs the device bundle in its shell's engine, with the plugins' native handlers; the preview runs a bundle made for the browser, in the browser's engine, with the development fallbacks. A fault that shows only on a watch, in its engine, in a native handler's answer or in a device's timing, does not happen in the preview. On a device an error is mapped to source ([Source positions on a device](device-sessions.md#source-positions-on-a-device)), and no debugger attaches to the engines of the shells. A session recorded on a device can be replayed on the development machine under Node's debugger ([Debugging](debugging.md)).
 
 ### A reload that keeps the app's place
 
@@ -80,7 +80,7 @@ With `restore` on ([The app model](app-model.md#restoring-after-a-relaunch)), a 
 
 The limits are those of a relaunch. A snapshot of another layout, one whose stack names a screen the new bundle does not have, and one older than the app's window are dropped, and the app starts at `home` with its initial state; a key the new state no longer declares is dropped. Timers, requests in flight, subscriptions and wearx stores are not restored, and in the preview the scroll position is not either. The page tells the app its phase when it starts, as a shell does, so hiding the page runs `onPause` and showing it again runs `onResume`.
 
-Without `restore`, and after Reload app or a reload by the browser, the app starts at its first screen. A script reload on a device keeps the app's place the same way ([Reload without a rebuild](#reload-without-a-rebuild)). `pnpm test:e2e reload` checks the preview in headless Chrome: it turns a toggle off, opens a detail screen, edits the source, and expects the same detail screen with the edited text, the toggle still off on the screen below, a snapshot whose screen the edit removed dropped, and Reload app starting at the first screen.
+Without `restore`, and after Reload app or a reload by the browser, the app starts at its first screen. A script reload on a device keeps the app's place the same way ([Reload without a rebuild](device-sessions.md#reload-without-a-rebuild)). `pnpm test:e2e reload` checks the preview in headless Chrome: it turns a toggle off, opens a detail screen, edits the source, and expects the same detail screen with the edited text, the toggle still off on the screen below, a snapshot whose screen the edit removed dropped, and Reload app starting at the first screen.
 
 ### Skins and sizes
 
@@ -276,229 +276,4 @@ This file is not a wear.js session file. It is not JSON.
 This session file has version <n>; these tools open version <m>. Open it with the wear.js tools that saved it.
 ```
 
-Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser), the Chrome panel (the same, and Open session file is also on the panel's empty page), and Visual Studio Code: in the preview panel Save shows the editor's save dialog, starting in the project folder, and writes the file where you choose; the bar then says where it went, or `Not saved.` when the dialog is cancelled. To open a saved file there, use `wear.js: Open Session File` (below), which needs no running preview.
-
-## Device sessions
-
-A device session connects the dev page to an app that runs on a simulator, an emulator, or a watch. A device-side client, built with the developer-tools hook (`--dev`), says hello to the dev server, posts the app's events in batches, and fetches commands by long poll over plain HTTP. The client is the app itself, except for a physical Apple Watch, where the CLI speaks for the app (see the table below). Requests carry a per-start device token that is never part of the page; `wear dev --devices` prints it as `device: <base url> <token>`. An Android emulator reaches the host as `10.0.2.2` ([Android: emulator networking](https://developer.android.com/studio/run/emulator-networking)), and the server accepts that alias on the device routes only.
-
-When a session exists, the page's bar offers the devices by name and `Copy on this computer`, the app in the page. A device that connects is shown by itself: the page mirrors its screen, taps and back in the mirror go to the device, and the inspector follows that session. A second device that connects does not take over, and once you choose the copy on this computer, the page stays with it until you choose a device or close the tab. When the session on show ends, the page returns to the copy and says so.
-
-The app and the tools work together only when they speak the same developer-tools protocol and render-tree schema version. A session of another version is still listed, and the inspector shows a banner across its panels with the reason. For another developer-tools protocol the inspector reads nothing after the app's hello, Refresh is off, and the server answers a command for the session with HTTP 409 instead of delivering it. For another schema the events are shown, and the Screen panel shows the message instead of an outline.
-
-### Targets
-
-`wear dev --target <platform>` starts the server and then builds, installs, and launches a development build.
-
-| Target                             | How the app reaches the server                                                                                                                                                                                                                       |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `watchos` (simulator)              | The simulator shares the Mac's loopback, so the app talks to the server over HTTP.                                                                                                                                                                   |
-| `watchos --device [name]`          | A physical watch cannot be assumed to reach the Mac over the network. Events travel on the app's console output through `devicectl`, and commands are copied into the app's data container as files.                                                 |
-| `wearos` (emulator)                | The app is its own client and reaches the server at `10.0.2.2`.                                                                                                                                                                                      |
-| `wearos --device [name or serial]` | A physical watch, never an emulator. The CLI adds an `adb reverse` rule for the port ([Android: adb port forwarding](https://developer.android.com/tools/adb)), so the app reaches the server at `127.0.0.1`, and removes it when the command stops. |
-
-- `--device` needs `--target`, and fails with `--device needs --target <platform>, for example --target watchos.` otherwise. On watchOS it also needs `watchos.teamId`.
-- The page shows how far the app is: build, copy, start. The device is shown by itself once the app on it has started; until then the page runs the copy on this computer.
-- The CLI streams the app's log into the terminal as `[app] ...`. Type `r` and Enter to start the app again without rebuilding; Ctrl+C stops it. Reload app in the page does the same while the device is on show.
-- When the connection to a physical Apple Watch drops while the app is copied to it, the copy is tried two more times. If those fail too, the server keeps running, and Try again in the page, or `r` and Enter, installs the app that is already built.
-- When the copy to a device fails for another reason, the server keeps running too: the page and the terminal give the tool's reason, and Try again installs the app without a new build. A failed build ends the command.
-- A command from the tools, such as an answer for a plugin call, is sent to a physical Apple Watch up to three times while the watch cannot be reached.
-- When the app on a physical Apple Watch ends, or the connection to the watch drops while it runs, the page says so, keeps the last screen and the inspector's lists, and offers Start the app.
-- On a physical Apple Watch the app is suspended while the display is off, and commands wait until it is active again.
-- Over HTTP the app retries a failed request after 1 second, doubling the wait up to 15 seconds. After eight failed requests in a row, about a minute, or when the server answers that it no longer knows the app's session (after ten minutes without a request from the app, or when 16 newer sessions replaced it), the app stops its channel for the rest of the process and logs `dev channel stopped: <reason>. Launch the app from wear dev to connect again.` A restarted `wear dev` has a new device token, which an app of the earlier run does not have, so that app does not connect to it either: `wear dev --target`, and `r` in its terminal, launch the app again with the current settings.
-- On Wear OS the CLI hands the app its server address, token and client id as a file in the app's private storage, written with `adb shell run-as` before each launch. `run-as` works for debuggable builds only, and no other app can write there. The app reads the file once when it starts and deletes it, so an app started any other way, by the launcher or by another app, has no channel.
-- The channel exists in debug builds only. On watchOS it adds no entitlements; its HTTP to the dev server needs the local-networking exception of App Transport Security, which only the Debug configuration's Info.plist carries. On Wear OS the release source set holds a stand-in with no network code, and cleartext HTTP is allowed in debug builds only.
-
-### Reload without a rebuild
-
-With `--target` or `--devices`, saving a source file updates the running app without building or installing it again. The browser page rebuilds as before. The server also builds a device bundle after a short quiet period of about 150 ms (a burst of saves gives one build) with the same steps `wear sync --dev` uses, one script for every platform. It gives each successful build an id and tells the connected app to load it. The app restarts its script with the new bundle: an app with `restore` comes back on the screen it showed, and another app shows its first screen. A build that fails is reported in the terminal and in the page like any build error, and the app keeps running what it has.
-
-| Target                          | How the bundle reaches the app                                                                                                                                                                                                                      |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `watchos` (simulator), `wearos` | The app receives a reload instruction on its commands long poll, fetches `GET /__wear/device/bundle` with the device token and its session, checks that the build id in the `X-Wear-Bundle-Id` header is the one it was told about, and restarts.   |
-| `watchos --device [name]`       | The CLI copies the bundle to `Documents/wear-dev/bundle/<id>.js` in the app's data container with `devicectl device copy to`, and only then copies a command file that carries the instruction. A failed copy is reported and sends no instruction. |
-
-- Time to appear: the rebuild takes a fraction of a second for a typical app. Over HTTP the app is told within its poll, so the restart follows at once. On a physical Apple Watch the app looks for command files every 500 ms (and when the Mac posts a notification) while it is active, and each `devicectl` copy takes about as long as one command; plan on a few seconds in total.
-- A reload for an older build is never delivered after a newer one: a queued reload is replaced by the next one, and the CLI skips a build that a newer one overtook.
-- A reload goes only to an app built from the project's native side as it is now. A development build carries a shell fingerprint, a hash of the files `wear sync` generates into the platform, and sends it in its hello (on a physical Apple Watch, in its ready line). When `wear.config.json`, a plugin package, an image or the CLI changed after the app was built, the server computes another value, the app keeps its script, and the terminal and the Activity panel say `The app on <device> was built from an older native project than this one (wear.config.json, a plugin or the CLI changed since). Run "wear run <platform>" to rebuild and install it; the running script was left as it is.` Run `wear run <platform>`, or restart `wear dev --target`, to install a new build.
-- An app with `restore` keeps its place, through the snapshot it saves for a relaunch ([The app model](app-model.md#restoring-after-a-relaunch)). When the app is in front, the shell first tells the old script that the app leaves the front, so its `onPause` runs and the snapshot is saved; an app that is not in front saved it when it left. The shell offers the snapshot to the new script as a launch does, with the scroll position of each screen, and the new script comes back on the screens it showed, with their parameters and the app state. The limits are those of a relaunch: a snapshot of another layout, one whose stack names a screen the new bundle does not have, and one older than the app's window are dropped, and the app starts at `home`.
-- Without `restore` the script starts again from its first screen. In either case the old script's globals, timers, requests in flight, subscriptions and wearx stores are gone. Plugin data that is stored natively (for example Storage) stays.
-- The lifecycle goes on as after a launch. Once the new script has loaded, the shell tells it the phase the app is in, so the app's `onPause` and `onResume` hooks run and a snapshot for a relaunch (`restore`) is saved when the app leaves the front.
-- A watch whose display is off suspends the app, so the reload is applied when the app is active again; the terminal line for a physical watch says so.
-- The inspector's bar shows the app's phase from the last lifecycle event, with `dimmed` while the screen is dimmed, and counts the renders sent while dimmed. For a watch session, the page's Dim screen sends the development channel's display instruction, `{ "channel": "display", "state": "dimmed" }` or `"on"`, which a debug build applies as the system's always-on dimming: the renderer's dimmed drawing, the hints, `onDim` and `onWake`. The screen's brightness and the system's own transition are not part of it. This is the only instruction a tool may send on the channel.
-- When the new bundle throws while it loads, the app shows a plain "Reload failed" screen and reports the error to the terminal and the Activity panel. The next successful reload recovers.
-- After a restart the app says hello again with the same client id, the server clears the session's buffer, and the new script's starting snapshot follows. The page starts the inspector over for the session on show.
-- An app that connects after an edit is brought up to date at once. The native build bundles the source as it was when `wear dev` started, and a relaunch with `r` starts from that bundle. Over HTTP the hello carries the build the running script was loaded from (absent for the built-in bundle), and the server queues a reload when a newer build exists. On a physical Apple Watch the CLI pushes the newest build at the first ready line of each app process. Nothing is sent while only the first build exists, and the hello after a reload names the loaded build, so a reload is never repeated.
-- A debug build refuses a bundle over 8 MB and loads one only from the dev server's bundle route or from `Documents/wear-dev/bundle` (physical Apple Watch). None of this exists in release builds: on watchOS it sits inside `#if DEBUG`, and on Wear OS in the debug source set, while the release stand-in holds no bundle loading.
-
-Status: this loop has run on an Apple Watch, on a Wear OS watch, on a watchOS simulator and on a Wear OS emulator. `pnpm test:emulator:wearos` and `pnpm test:simulator:watchos` check the channel, a reload, a reload that keeps the app's place and a mapped error.
-
-`wear run <platform> --dev` builds and launches a development build without a session.
-
-### Recording and replay
-
-`wear dev --target <platform> --record` keeps what the watch sent into the script, so the session can be run again on the development machine under Node's debugger. With a device session, the page's bar has the controls for it:
-
-- **Record** (while a device is the target) and **Stop recording**. Record builds the recording form of the device bundle, which has the recorder in front of the app's script, and reloads the device sessions to it; the page shows what is written to `.wear/recordings/` and what is left out. Stop recording reloads them to the plain bundle and ends the recording.
-- The project's recordings in a list, with **Replay** and **Replay with debugger**. A replay is a process of its own that says hello to the server as a device named after the recording. It appears among the targets; with it chosen, the page mirrors the replayed app and the inspector reads it. The terminal prints the replay's report with the prefix `[replay]`. With the debugger, the process waits for a client on Node's inspector and the page shows its address.
-
-`wear replay --to <url> --token <token>` starts the same kind of replay by hand; the address and the token are on the `device:` line. Recording, replaying, what a recording holds and leaves out, and the debugger are described in [Debugging](debugging.md).
-
-### Source positions on a device
-
-An error that the runtime catches for the app (a handler or listener that threw) reaches the server as an `error` event with the stack the engine printed. The server maps it to your own source file, as it does for the browser preview. An error that nothing caught (the script threw while it loaded, or in a call the shell made into it) is sent by the shell of a development build as an `error` event too, with the engine's message and the context `uncaught error in <file or function>`; a reload whose script throws sends one, with the context `reload of build <id>`. After a protocol mismatch the shell sends its `incompatible <protocol> protocol` event, and not the error the script throws because of it.
-
-- **Activity panel.** With the device session on show, the line of an error has the first frame in your own code (`onTap (app/app.js:12:5)`), library frames stay behind the toggle, and a project frame opens the editor. The entry is drawn first and its frames are replaced when the answer arrives.
-- **Terminal.** `[<device name>:error] TypeError: x is not a function (app/app.js:12:5)`. The name is the session's name, or its id when it has none. Without a frame in your source (no stack, a script the server did not build) the line ends after the message. An identical line for the same session is printed once and not again within two seconds. It is printed for both transports, over HTTP and through the console of a physical Apple Watch.
-
-How a position finds its map: the device bundle of a development build, which is what `wear sync --dev` writes and what the server hands to a running app, starts with one line that declares a content id (`var __WEAR_BUNDLE_ID__ = "…";`). The id is a hash of the bundle text and of the source map that belongs to it. The runtime reports it as `bundleId` in its `hello` and `error` events. The server keeps the maps of its last eight device builds under that id and reads a position only through the map of the script the session reported, so it answers with the right position or with none:
-
-- An app built from older source than the server's reports an id the server never built, and its positions stay unmapped.
-- An app that reloaded to an earlier build while the server is at a later one is still mapped, through that earlier build, as long as it is among the last eight.
-- After the server restarts while the app keeps running, the app is mapped when the new server built the same script (the source did not change) and unmapped when it did not.
-- A session forgets its script when the app connects again and learns it from the hello event that follows, so positions of the old script are never read through the new one. The inspector names the script it asks about, and the server answers only while the session still runs it.
-
-What is and is not mapped:
-
-- Only frames of the app's script, which the shells evaluate as `app.js` (watchOS, and Wear OS after a reload) or `app/app.js` (the Wear OS asset). Frames of other scripts and native frames (`at map (native)`) keep the text the engine printed.
-- QuickJS prints a line and a column (`at onTap (app.js:12:5)` on watchOS, `at onTap (app/app.js:12:5)` on Wear OS), and the frame is mapped to a line and a column. It has no `Error.captureStackTrace`.
-- A `console.log` or `console.error` call has no stack. An exception that nothing caught while the script loads is reported by the shell as its message only, so it has no frame to map.
-- A release bundle has no id and no maps; a device never reports one.
-
-## Chrome extension
-
-`packages/chrome-extension` shows the same inspector as a `wear.js` panel in Chrome's DevTools, for any tab whose page exposes the developer-tools hook (`globalThis.__WEAR_DEVTOOLS__`), such as a `wear dev` page. It is private and not published to npm; load it from source.
-
-```sh
-pnpm install
-pnpm build
-```
-
-1. Open `chrome://extensions` and turn on Developer mode.
-2. Choose Load unpacked and select `packages/chrome-extension/dist`.
-3. Open a page with a wear.js app (for example `wear dev`), open DevTools, and choose the `wear.js` panel.
-
-The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. On a `wear dev` page the panel does what the page's inspector does:
-
-- **Source positions and the editor.** An error's frames are mapped to your source files and a project frame opens the editor, as in [Source positions and the editor](#source-positions-and-the-editor). The panel asks the page, and the page asks its dev server, so the extension makes no request of its own. On a page without a dev server the frames keep the text the engine printed, and a click on a frame says "This page cannot open files in an editor. Open the panel on a page served by wear dev."
-- **Device sessions.** While the page lists device sessions, a Target selector above the panel lists them too, with their platform and status. Choosing one points the panel at that session through the page's relay routes: its events, its commands, and its frames, mapped through the script the session runs. The panel and the page choose their targets separately; highlighting and picking work while both show the same one. When the session ends, the panel returns to the copy on this computer and says so.
-- **Session files.** Save and Open as on the page ([Session files](#session-files)); the panel's page also offers Open a session file while the tab has no app.
-
-Highlighting and picking work when the tab is a `wear dev` page. The panel follows the DevTools theme, also when it changes while the panel is open. On a page without a wear.js app it says "No wear.js app on this page. Open a page served by wear dev." with a link to this guide, and it comes back to that text about three seconds after the tab navigates to such a page. The build output, the store listing and how the panel works are in [DEVELOPMENT.md](../../packages/chrome-extension/DEVELOPMENT.md).
-
-## Visual Studio Code extension
-
-`packages/vscode-extension` runs the CLI from the editor, lists watches, simulators, and emulators in an Explorer view, opens the `wear dev` page and inspector in a panel beside the code (`wear.js: Open Preview` starts `wear dev --port 0 --embed`), completes and validates `wear.config.json` from the bundled schema, adds a snippet for each Glance component, and shows problems from the CLI in the Problems panel. It is private and not published to npm.
-
-```sh
-pnpm install
-pnpm build
-```
-
-Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. The preview panel follows the editor's colour theme, light, dark, or high contrast, also when it changes while the panel is open: a script in the panel posts the theme kind to the framed page. Opening a node's source from the inspector and choosing a specific simulator are not available yet; [DEVELOPMENT.md](../../packages/vscode-extension/DEVELOPMENT.md#not-there-yet) lists what is missing.
-
-`wear.js: Open Session File` asks for a saved session file ([Session files](#session-files)) and shows it in the inspector, read-only, in a panel of its own beside the editor; it needs no running preview. The panel follows the editor's theme, and a mapped frame opens its file in the editor at its line and column when the file is inside the project. A file that cannot be opened is refused with the reason as an error notification.
-
-`wear.js: Start Recording` and `wear.js: Stop Recording` do what the page's Record and Stop do for the preview that `wear.js: Open Preview on Target` started; without such a preview they say so. `wear.js: List Recordings` runs `wear replay --list`, and `wear.js: Replay Recording` asks for one of the project's recordings and runs `wear replay <name>` in a terminal. `wear.js: Replay with Debugger…` asks for a recording and for where to stop, starts `wear replay <name> --inspect=0 --break <error or start>`, and attaches the editor's JavaScript debugger, as a `node` attach configuration, to the address that the command prints; ending the debug session ends the replay ([Debugging](debugging.md)). `wear.js: Write as Scenario…` asks for a recording and runs `wear replay <name> --to-scenario` in a terminal ([Writing a recording as a scenario](debugging.md#writing-a-recording-as-a-scenario)).
-
-### Commands
-
-All commands are in the category `wear.js`.
-
-| Command                         | Runs                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Sync                            | `wear sync`                                                                                                    |
-| Run                             | `wear run <platform>` on the selected target (asks if none)                                                    |
-| Run on Simulator or Emulator    | `wear run <platform>`; the platform of the target, else asked                                                  |
-| Run on Watch                    | `wear run <platform> --device`, with `=<name>` for a chosen watch                                              |
-| Build                           | `wear build <platform>` (`--device` for a physical target)                                                     |
-| Build for Release               | `wear build <platform> --release`, platform asked                                                              |
-| Doctor                          | `wear doctor`                                                                                                  |
-| Add Platform                    | `wear add <platform>`, platform asked                                                                          |
-| Refresh Devices                 | `wear devices --json`, shown in the view                                                                       |
-| Select Target                   | picks the target for Run and Build                                                                             |
-| Open Preview, Stop Preview      | `wear dev --port 0 --embed` in a panel                                                                         |
-| Open Preview on Target          | the same with `--target <platform>` (and `--device=<name>`)                                                    |
-| Start Recording, Stop Recording | the page's Record and Stop, for the running preview's device sessions                                          |
-| List Recordings                 | `wear replay --list`                                                                                           |
-| Replay Recording                | `wear replay <recording>`, the recording asked                                                                 |
-| Replay with Debugger            | `wear replay <recording> --inspect=0 --break <error or start>`, then attaches the editor's JavaScript debugger |
-| Write as Scenario               | `wear replay <recording> --to-scenario`, the recording asked                                                   |
-| Open Session File               | a saved session file in the inspector, read-only                                                               |
-| Create App                      | `npm create wear@next <name>` in a folder you pick                                                             |
-| Install @wearjs/cli             | the project's package manager adds the CLI (see below)                                                         |
-| Turn Capability On or Off       | edits `capabilities` in `wear.config.json`, then `wear sync`                                                   |
-
-Create App can run in any window. Install @wearjs/cli shows in the command palette in a
-folder with a `wear.config.json`, and Turn Capability On or Off and Open Preview on
-Target once the CLI starts there. Two more commands, `wear.previewScreen` and
-`wear.applyFix`, belong to the Preview lens and the quick fixes and are not in the
-palette.
-
-With several workspace folders, or a `wear.config.json` in a subfolder, the project is
-the nearest folder with a `wear.config.json` above the active file, else the first
-workspace folder with one, else the first one found in the workspace. The status bar
-message shows which project a command acts on.
-
-`wear run` has no option to choose one simulator, so a simulator target selects the
-platform; a physical watch is passed by name.
-
-### Project view, welcome text, and walkthrough
-
-The Explorer has a second view, Wear Project, under Wear Devices:
-
-- **Platforms.** watchOS and Wear OS, each `not added`, `not synced`, `needs sync`, `synced`, or `added`. Sync is on the Platforms row and Add Platform on a platform that is not added. Because `wear sync` rewrites a file only when its content changes, `needs sync` is shown only when it is certain: the generated files' list was written by another CLI version, or `wear.config.json` changed after a sync the extension ran. A status bar item next to the target shows a spinner while a `wear sync` task runs and the result after it.
-- **Capabilities.** One checkbox per capability of `wear.config.json`, from the CLI's schema that ships with the extension, with its description as the tooltip and `default` when the file does not set it. A change edits only that value of the file (or adds the key at the end of `capabilities`), keeps its formatting and comments, saves it, and runs `wear sync` when a platform is added. `wear.js: Turn Capability On or Off` does the same from the command palette.
-
-The states of a platform:
-
-| State        | When                                                                                                                                    |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `not added`  | there is no `platforms/<name>`                                                                                                          |
-| `not synced` | `platforms/<name>` has no `.wear/generated.json`                                                                                        |
-| `needs sync` | the list was written by another CLI version than `wear --version` reports, or `wear.config.json` changed after a sync the extension ran |
-| `synced`     | a sync the extension ran saw the current `wear.config.json`, or a generated file is newer than it                                       |
-| `added`      | none of these can be told, for example after a sync in a terminal that changed no file                                                  |
-
-When a view has nothing to show it says why. Without a `wear.config.json` it links to `wear.js: Create App`, which runs `npm create wear@next <name>` in a folder you pick, and to [Getting started](getting-started.md). When the CLI command does not start in the project (the extension runs `wear --version` to find out), it links to `wear.js: Install @wearjs/cli`, which adds the CLI with the package manager the project uses, read from the `packageManager` field or the lockfile.
-
-The walkthrough `Get Started with wear.js` on the editor's Welcome page has five steps: create an app, open the preview, inspect a screen, run on a watch, and turn on a capability.
-
-### Diagnostics in the editor
-
-The extension runs two CLI commands in the background, one at a time, 400 ms after the last event, and drops the result of a run that a newer one has overtaken:
-
-| When                                  | Command                    | Shown                                                                                                                          |
-| ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `wear.config.json` is opened or saved | `wear doctor --json`       | The configuration findings on the file, at the key in each finding's `path`, with the fix; the toolchain checks are not shown. |
-| A source file under `appDir` is saved | `wear sync --check --json` | The bundle's errors and warnings at their file, line, and column; a clean run removes them.                                    |
-
-`wear sync --check` builds the bundle that `wear sync` would write, through the same stages, and writes nothing, so it needs no platform project. Its JSON is `{ "errors": [...], "warnings": [...] }`; each entry has a `message` and, when the bundler names a place, a `file` relative to the project, a 1-based `line` and `column` (the column counted in UTF-16 code units, as editors count), and a `length`. An error stops `wear sync` and makes the check exit with 1; a warning, for example a BigInt literal that the ES2017 stage cannot express, does not. The entries include what the engines of the added platforms lack ([Checked at build time](engines.md#checked-at-build-time)); with `--dev` they carry the place in the developer's file, and without it the place is named in the message. `--json` without `--check` is refused, and so is a platform with `--check`.
-
-The extension runs the check without `--dev`, so the engine findings come without a `file`. An entry without a `file` is not shown as a diagnostic: the extension writes it to its `wear.js` output channel as one line with the severity and the message, which names the place.
-
-Two findings of `wear doctor` are not shown: `unknown-config-key`, because the bundled schema marks a key it does not describe, and `config-invalid` when the file is not JSON, because the editor marks the syntax error. When the CLI is missing or prints something else, the extension writes one line to its `wear.js` output channel and shows nothing else.
-
-### Quick fixes
-
-A finding that carries `edits` in `wear doctor --json` ([The configuration review in wear doctor](security.md#the-configuration-review-in-wear-doctor)) gets a quick fix at its key, titled with the finding's fix: turning on the capability a plugin dependency needs, adding a missing usage description, or removing `"notifications": false` when `capabilities.push` is on. A finding that carries `fixes` gets one quick fix per alternative, titled with it, and none is marked preferred: for a capability that is on without its plugin, `Turn off capabilities.<name>` and `Add <package> to package.json`. The extension makes the CLI's edits on the text as it is, each with the minimal edit a capability checkbox makes (comments, key order, and indentation kept), and saves the file, which runs `wear doctor` again. An edit of `package.json` is made on the file next to `wear.config.json`, and the extension then says to install the dependencies with the project's package manager. A fix that changes a capability runs `wear sync` when a platform is added. A file with other unsaved changes is edited and left unsaved. A usage description is added with placeholder text that starts with `TODO:`; the CLI refuses that text, so the next diagnostic points at it until it is replaced.
-
-### Preview lens
-
-Above each screen of `defineApp({ screens: { … } })` in a JavaScript or TypeScript file under `appDir`, a `Preview` lens opens the preview, starting `wear dev` when it does not run, and shows that screen. A screen that expects route params shows `Preview (needs params)` and asks for them as a JSON object; leaving the box empty opens the screen without params. Which screens expect params comes from the routes type of `defineApp<State, Routes>` when `Routes` is declared in the same file (a route typed `undefined`, or optional, takes none), and otherwise from whether the screen's code reads `params`. The screens are found by a scanner that never looks inside strings, template literals, comments, or regular expressions, and that shows no lens for `screens` given as a variable, a spread, or a computed key. `wearjs.codeLens.enabled` turns the lens off.
-
-The lens sends the protocol's `navigate` command to the dev server, which passes it to the page; the page gives it to the app it shows, the app in the page or the device session on show. While no page is connected, the server keeps the latest command for 30 seconds and gives it to the next page, so a screen requested while the panel opens is shown once the app has started.
-
-`wear dev --embed` prints a third line for this, `tools: <base url> <token>`, with the token of the page's own routes; the page that the embed URL serves holds the same token. The command route is `POST /__wear/command?token=<token>` with a matching `Origin` and a body of `{ "type": "navigate", "screenId", "params"? }` or `{ "type": "back" }`. It answers 204 when a page took the command, 202 when it waits for one, and 400 for any other command. An events stream opened with `client=observer` receives the session list and never a command.
-
-### Watch logs
-
-While a preview runs, the extension follows its device sessions the way the inspector does and writes each app's `log` and `error` events to the `wear.js: Watch` output, one line per entry with the time, the device name, and the level:
-
-```text
-09:05:07.042 [Series 10] info: workout started
-09:05:09.310 [Series 10] error (handler): TypeError: x is not a function
-    at onTap (app/app.js:12:5)
-```
-
-The dev server maps an error's frames through the source map of the script the session runs ([Source positions on a device](#source-positions-on-a-device)); a frame it cannot map keeps the text the engine printed. A device session needs a development build connected to the preview's server: `wear.js: Open Preview on Target` starts the preview with `--target <platform>` on the target selected in the status bar, with `--device=<name>` for a watch. The output is created with its first line and shows itself at most once per window, as `wearjs.watchLogs.reveal` says: `onError` (the default) on the first error, `always` on the first line, `never` not at all.
+Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser), the Chrome panel (the same, and Open session file is also on the panel's empty page), and Visual Studio Code: in the preview panel Save shows the editor's save dialog, starting in the project folder, and writes the file where you choose; the bar then says where it went, or `Not saved.` when the dialog is cancelled. To open a saved file there, use `wear.js: Open Session File` ([Visual Studio Code extension](vscode-extension.md)), which needs no running preview.

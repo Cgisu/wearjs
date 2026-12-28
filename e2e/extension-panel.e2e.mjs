@@ -69,7 +69,7 @@ await runSuite('Chrome extension panel', async suite => {
       'the empty-state explanation',
     )
     const link = await panel.evaluate("document.querySelector('#wear-empty a')?.href ?? ''")
-    if (!/\/docs\/guide\/developer-tools\.md/.test(link))
+    if (!/\/docs\/guide\/chrome-extension\.md$/.test(link))
       throw new Error(`the empty state has no link to the guide: "${link}"`)
     // The explanation is in the page's HTML; panel.js, the last script, sets the scheme.
     await panel.waitForExpression(

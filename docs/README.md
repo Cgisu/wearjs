@@ -14,16 +14,13 @@ Create a project, build one complete app, and learn how an app is put together.
 
 ## Build
 
-Screens, state, the configuration, and the tools for finding faults.
+Screens, state, and the configuration.
 
-| Page                                        | What it covers                                                                              |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Building screens](guide/screens.md)        | The node types and the `W*` components, `defineGlance`, and themes.                         |
-| [State with wearx](guide/state.md)          | Stores, `select`, computed values, actions, `whenever`, and named stores.                   |
-| [Configuration](guide/configuration.md)     | The keys of `wear.config.json`, the network policy, and the JSON Schema.                    |
-| [Developer tools](guide/developer-tools.md) | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.          |
-| [Testing](guide/testing.md)                 | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.         |
-| [Debugging](guide/debugging.md)             | Recording a device session, replaying it under Node's debugger, and what a recording keeps. |
+| Page                                    | What it covers                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------- |
+| [Building screens](guide/screens.md)    | The node types and the `W*` components, `defineGlance`, and themes.       |
+| [State with wearx](guide/state.md)      | Stores, `select`, computed values, actions, `whenever`, and named stores. |
+| [Configuration](guide/configuration.md) | The keys of `wear.config.json`, the network policy, and the JSON Schema.  |
 
 ## Plugins
 
@@ -46,6 +43,19 @@ The hardware and the services of the watch, one package for each.
 | [Sign-in](plugins/sign-in.md)                      | Platform accounts, saved passwords and web sign-in, and what the server verifies.            |
 | [Attestation](plugins/attestation.md)              | Evidence for a server that a request comes from the genuine app.                             |
 | [Writing a native plugin](guide/native-plugins.md) | The JavaScript and the native side, project settings, the bridge, and plugin packages.       |
+
+## Tools
+
+See what a running app does, on this computer and on a watch, and test it.
+
+| Page                                                      | What it covers                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [Developer tools](guide/developer-tools.md)               | The page of `wear dev` and its inspector, simulated sensors, and session files.             |
+| [Device sessions](guide/device-sessions.md)               | The same tools for an app on a simulator, an emulator or a watch.                           |
+| [Testing](guide/testing.md)                               | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.         |
+| [Debugging](guide/debugging.md)                           | Recording a device session, replaying it under Node's debugger, and what a recording keeps. |
+| [Chrome extension](guide/chrome-extension.md)             | The inspector as a panel of Chrome's DevTools.                                              |
+| [Visual Studio Code extension](guide/vscode-extension.md) | The preview beside the code, devices, diagnostics, quick fixes, and watch logs.             |
 
 ## Ship
 

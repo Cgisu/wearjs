@@ -214,7 +214,7 @@ describe('build', () => {
     }
     const panel = fs.readFileSync(path.join(outDir, 'panel.html'), 'utf8')
     expect([...panel.matchAll(/href="(https:[^"]+)"/g)].map(m => m[1])).toEqual([
-      'https://github.com/Cgisu/wearjs/blob/main/docs/guide/developer-tools.md#chrome-extension',
+      'https://github.com/Cgisu/wearjs/blob/main/docs/guide/chrome-extension.md',
     ])
     for (const file of referenced) {
       expect(fs.existsSync(path.join(outDir, file))).toBe(true)

@@ -7,7 +7,7 @@ A fault that shows only on a watch can be read today: an error event with its st
 | Where the app runs                  | What you can do                                                                                                                                                                                                              |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The preview in the page             | Breakpoints, stepping, variables and expressions in the browser's debugger, in your own files ([The browser's debugger](developer-tools.md#the-browsers-debugger)). The inspector, with the preview's development fallbacks. |
-| A simulator, an emulator or a watch | The inspector (render tree, state, navigation, bridge calls, console), errors with their frame mapped to your source ([Source positions on a device](developer-tools.md#source-positions-on-a-device)), and a recording.     |
+| A simulator, an emulator or a watch | The inspector (render tree, state, navigation, bridge calls, console), errors with their frame mapped to your source ([Source positions on a device](device-sessions.md#source-positions-on-a-device)), and a recording.     |
 | A replay on the development machine | Everything of the first row, for the script the watch ran, in Node's debugger.                                                                                                                                               |
 
 The sections below follow the order of a session: record, replay, write a test from the recording, stop in a debugger.
@@ -220,7 +220,7 @@ The replayed script carries the recording's map inline, so the debugger shows yo
 
 ### In the editor
 
-The Visual Studio Code extension starts a replay under the debugger with `wear.js: Replay with Debugger…`: it runs `wear replay <name> --inspect=0 --break error` (or `start`), reads the address from the line `Waiting for a debugger on ws://127.0.0.1:<port>/<id>`, and attaches the editor's own JavaScript debugger to it. See [Visual Studio Code extension](developer-tools.md#visual-studio-code-extension).
+The Visual Studio Code extension starts a replay under the debugger with `wear.js: Replay with Debugger…`: it runs `wear replay <name> --inspect=0 --break error` (or `start`), reads the address from the line `Waiting for a debugger on ws://127.0.0.1:<port>/<id>`, and attaches the editor's own JavaScript debugger to it. See [Visual Studio Code extension](vscode-extension.md).
 
 ## In the page
 

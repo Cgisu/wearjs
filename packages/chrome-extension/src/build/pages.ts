@@ -15,7 +15,7 @@ export const DEVTOOLS_HTML = `<!doctype html>
 `
 
 /** The guide page the empty panel links to, in the repository until the docs site exists. */
-export const GUIDE_PATH = 'docs/guide/developer-tools.md'
+export const GUIDE_PATH = 'docs/guide/chrome-extension.md'
 
 /**
  * The web address of the guide, from the `repository.url` of package.json
@@ -29,9 +29,7 @@ export const guideUrl = (repositoryUrl: unknown): string | undefined => {
   const match = /^(?:git\+)?https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
     repositoryUrl,
   )
-  return match
-    ? `https://github.com/${match[1]}/${match[2]}/blob/main/${GUIDE_PATH}#chrome-extension`
-    : undefined
+  return match ? `https://github.com/${match[1]}/${match[2]}/blob/main/${GUIDE_PATH}` : undefined
 }
 
 const escapeAttribute = (text: string): string =>

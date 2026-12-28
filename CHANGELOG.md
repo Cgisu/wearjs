@@ -83,7 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The guide has a page for each built-in plugin in `docs/plugins/`, and one
   about writing a native plugin, `docs/guide/native-plugins.md`, which the
   message about a generated file that was edited by hand names.
-  `docs/guide/plugins.md` keeps what holds for every plugin.
+  `docs/guide/plugins.md` keeps what holds for every plugin. Device sessions,
+  the Chrome extension and the Visual Studio Code extension have pages of
+  their own as well.
 
 - The inspector is laid out anew. One Activity panel lists what the app did,
   newest first, in place of the Bridge, Requests and Console panels: taps,

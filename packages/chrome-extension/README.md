@@ -21,7 +21,7 @@ inspected tab only while DevTools is open, and makes no network request of its o
 
 ## Documentation
 
-- [Chrome extension](../../docs/guide/developer-tools.md#chrome-extension)
+- [Chrome extension](../../docs/guide/chrome-extension.md)
 - [DEVELOPMENT.md](DEVELOPMENT.md): build output, how the panel works, store listing
 
 ## License

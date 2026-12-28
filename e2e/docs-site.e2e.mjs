@@ -247,6 +247,10 @@ await runSuite('documentation site', async suite => {
     await size(390, 844)
     await click(one('.burger'))
     await shows(`${one('.drawer')}.open`, true, 'the menu')
+    // The page to open is in a group that is folded on this page.
+    await click(
+      `[...document.querySelectorAll('.drawer .group > button')].find(b => b.textContent.trim() === 'Tools')`,
+    )
     await click(
       `[...document.querySelectorAll('.drawer a')].find(a => a.textContent === 'Testing')`,
     )

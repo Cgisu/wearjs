@@ -378,7 +378,7 @@ A frame that reads `at app.js:<line>:<column>` was not mapped; the Activity pane
 This position could not be mapped to a source file. The app runs a script this server did not build, or one it no longer keeps.
 ```
 
-The app reports which script it runs, and the server reads a position only through the map of exactly that script. This happens when the app was built from older source than the server's (rebuild and install it again, or let `wear dev` reload it), when the server restarted after an edit while the app kept running, when the app is a release build, and for errors raised before the app's first hello. A frame of a script other than the app's (`devchannel.js`) is never mapped. See [Source positions on a device](developer-tools.md#source-positions-on-a-device).
+The app reports which script it runs, and the server reads a position only through the map of exactly that script. This happens when the app was built from older source than the server's (rebuild and install it again, or let `wear dev` reload it), when the server restarted after an edit while the app kept running, when the app is a release build, and for errors raised before the app's first hello. A frame of a script other than the app's (`devchannel.js`) is never mapped. See [Source positions on a device](device-sessions.md#source-positions-on-a-device).
 
 ### A device target cannot start
 
@@ -418,7 +418,7 @@ A recording is made from the development bundle that a device session loads, so 
 <device> runs a recorded script that this server did not build; it is not written
 ```
 
-A device that is not reloaded (it was built from another native project) keeps its script and records nothing; [Reload without a rebuild](developer-tools.md#reload-without-a-rebuild) says when that happens.
+A device that is not reloaded (it was built from another native project) keeps its script and records nothing; [Reload without a rebuild](device-sessions.md#reload-without-a-rebuild) says when that happens.
 
 ### A recording cannot be found or read
 

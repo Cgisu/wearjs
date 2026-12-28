@@ -1,7 +1,7 @@
 # Developing the Visual Studio Code extension
 
 The [README](README.md) lists what the extension offers, and the guide's
-[Developer tools](../../docs/guide/developer-tools.md#visual-studio-code-extension) page describes it.
+[Visual Studio Code extension](../../docs/guide/vscode-extension.md) page describes it.
 The package is private. The `publisher` field in `package.json` (`publisher-id-not-chosen`) is a
 placeholder until the publisher id is chosen.
 

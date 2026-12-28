@@ -61,6 +61,7 @@ const GROUP_ICONS: Record<string, string> = {
   Start: 'play',
   Build: 'layers',
   Plugins: 'plug',
+  Tools: 'terminal',
   Ship: 'package',
 }
 

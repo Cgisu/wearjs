@@ -57,6 +57,7 @@ describe('the menu', () => {
       'Start',
       'Build',
       'Plugins',
+      'Tools',
       'Ship',
       'Reference',
     ])

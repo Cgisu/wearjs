@@ -1,8 +1,15 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import { GUIDE_PATH, PANEL_CSS, guideUrl, panelHtml } from './pages'
 
 describe('the panel page', () => {
+  it('leads to a page of the guide that exists', () => {
+    const root = path.resolve(__dirname, '../../../..')
+    expect(fs.existsSync(path.join(root, GUIDE_PATH)), GUIDE_PATH).toBe(true)
+  })
+
   it('derives the guide address from a GitHub repository URL', () => {
-    const expected = `https://github.com/Cgisu/wearjs/blob/main/${GUIDE_PATH}#chrome-extension`
+    const expected = `https://github.com/Cgisu/wearjs/blob/main/${GUIDE_PATH}`
     expect(guideUrl('git+https://github.com/Cgisu/wearjs.git')).toBe(expected)
     expect(guideUrl('https://github.com/Cgisu/wearjs')).toBe(expected)
     expect(guideUrl('git@github.com:Cgisu/wearjs.git')).toBeUndefined()
@@ -11,12 +18,12 @@ describe('the panel page', () => {
   })
 
   it('says there is no app and what to open, with the guide link when there is one', () => {
-    const html = panelHtml('https://github.com/o/r/blob/main/docs/guide/developer-tools.md')
+    const html = panelHtml('https://github.com/o/r/blob/main/docs/guide/chrome-extension.md')
     const text = html.replace(/<[^>]+>/g, '')
     expect(text).toContain('No wear.js app on this page.')
     expect(text).toContain('Open a page served by wear dev.')
     expect(html).toContain(
-      '<a href="https://github.com/o/r/blob/main/docs/guide/developer-tools.md" target="_blank" rel="noopener noreferrer">',
+      '<a href="https://github.com/o/r/blob/main/docs/guide/chrome-extension.md" target="_blank" rel="noopener noreferrer">',
     )
     expect(panelHtml()).not.toContain('<a ')
   })

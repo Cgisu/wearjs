@@ -53,7 +53,7 @@ Run `wear.js: Create App` from the command palette, or open a folder that has a
 | `wearjs.codeLens.enabled` | `true`             | Show the Preview lens                                     |
 | `wearjs.watchLogs.reveal` | `onError`          | When the device log opens: `never`, `onError` or `always` |
 
-See [Developer tools](../../docs/guide/developer-tools.md#visual-studio-code-extension) for details.
+See [the extension's page in the guide](../../docs/guide/vscode-extension.md) for details.
 
 ## License
 
