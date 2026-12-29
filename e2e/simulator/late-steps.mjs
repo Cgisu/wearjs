@@ -345,7 +345,7 @@ export const LATE_STEPS = [
         if (tables.platform !== 'watchos') throw new Error(`tables of ${tables.platform}`)
 
         await send({ type: 'navigate', screenId: 'tools' })
-        await agent.waitForText(/(^| \| )tools( \| |$)/, 'the tools screen', 20_000)
+        await agent.waitForText(/Read \| Check/, 'the tools screen', 20_000)
         /** Tap a chip and read its outcome; also returns the position its events start at. */
         const tap = async (label, pattern, timeout) => {
           const from = events.length

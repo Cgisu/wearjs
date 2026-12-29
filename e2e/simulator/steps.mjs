@@ -1,7 +1,7 @@
 // The steps of the watchOS simulator check, least proven first. Each `run`
 // returns its evidence or throws with what it saw instead.
-import { sleep } from '../lib/env.mjs'
-import { startAgent } from './lib/agent.mjs'
+import { sleep, waitFor } from '../lib/env.mjs'
+import { TYPE, startAgent } from './lib/agent.mjs'
 import {
   bundleOf,
   installAgent,
@@ -23,6 +23,21 @@ const PROBE = 'probe app: wear add watchos, wear run watchos'
 
 /** The rows of the keys probe that counted a tap, as "<row> taps <n>". */
 const tappedRows = text => [...text.matchAll(/\b([rn]\d+) taps ([1-9]\d*)/g)].map(m => m[0])
+
+/**
+ * The row of the keys probe at the top of the list: the one that starts nearest
+ * to the end of the navigation bar, where a restored list puts it. Two rows
+ * when the list rests about halfway between them.
+ */
+const rowsAtTop = ({ elements }) => {
+  const bar = elements.find(e => e.type === TYPE.navigationBar)
+  if (!bar) throw new Error('no navigation bar in the tree')
+  const rows = elements
+    .filter(e => e.type === TYPE.button && /^[rn]\d+ taps/.test(e.label))
+    .map(e => ({ name: e.label.split(' ')[0], away: Math.abs(e.y - bar.y - bar.h) }))
+    .sort((a, b) => a.away - b.away)
+  return rows.filter(row => row.away - rows[0].away < 6).map(row => row.name)
+}
 
 const CORE_STEPS = [
   {
@@ -195,6 +210,7 @@ const CORE_STEPS = [
       // A row low in the list is brought into view; the first row leaves it.
       const low = await swipeUntil(agent, /r10 taps 0/, 'swipeUp', 'row r10')
       if (/r01 taps/.test(low)) throw new Error(`r01 still in view with r10: ${low.slice(0, 200)}`)
+      const before = rowsAtTop(await agent.tree())
       // The app leaves the front, the process ends, and the launch restores the
       // screen and its scroll position.
       const pid = sim.pid(bundleId)
@@ -203,11 +219,19 @@ const CORE_STEPS = [
       sim.terminate(bundleId)
       await sim.waitForExit(bundleId)
       await startApp(context, projects.probe)
-      await agent.waitForText(
-        /^(?!.*r01 taps).*r10 taps 0/,
-        'row r10 in view, r01 not, after the relaunch',
-        30_000,
-      )
+      let top = []
+      await waitFor(
+        async () => {
+          top = rowsAtTop(await agent.tree())
+          return before.includes(top[0])
+        },
+        `row ${before.join(' or ')} at the top after the relaunch`,
+        { timeout: 30_000, interval: 300 },
+      ).catch(async error => {
+        throw new Error(
+          `${error.message}; at the top: ${top.join(', ')}; ${await agent.describe(30)}`,
+        )
+      })
       const newPid = sim.pid(bundleId)
       if (!newPid || newPid === pid) throw new Error('no new process after the terminate')
       // A tap before the insertion and one after it, on the same keyed row.
@@ -231,7 +255,7 @@ const CORE_STEPS = [
       const others = tappedRows(await agent.screenText()).filter(row => !row.startsWith('r07 '))
       if (others.length > 0) throw new Error(`another row counted a tap: ${others.join(', ')}`)
       return [
-        'r10 in view and r01 not, before and after the process ended and a launch',
+        `${top[0]} at the top before and after the process ended and a launch, r01 out of view before it`,
         'Insert put n1 above the rows',
         `r07 counted both taps, before and after the insertion; neighbours: ${after[0]}`,
       ]
@@ -289,14 +313,28 @@ const OPEN_STEPS = [
 // reads, so the step taps them at their place on the screen, through this
 // application.
 const CAROUSEL = 'com.apple.Carousel'
-// Places on a screen of 208 by 248 points (the 46 mm watch): Allow on the
-// permission alert scrolled to its end, and the card of a notification
-// delivered on the watch face.
-const NOTIFY_SCREEN = [208, 248]
-const ALERT_ALLOW = [104, 182]
-const NOTIFICATION_CARD = [104, 80]
-// The first button of a pushed notification shown in full, under its content.
-const PUSH_SHARE = [104, 143]
+// Their places in points, by the size of the screen: Allow on the permission
+// alert scrolled to its end, the card of a notification delivered on the watch
+// face, and the first button of a pushed notification shown in full, under its
+// content.
+const SYSTEM_PLACES = {
+  // 46 mm
+  '208x248': { allow: [104, 182], card: [104, 80], share: [104, 143] },
+  // 40 mm
+  '162x197': { allow: [81, 160], card: [80, 66], share: [80, 149] },
+}
+/**
+ * What shows when the opened screen is left: a row of the home screen, or a
+ * button of the notify screen that a restored stack would have there. The
+ * buttons and not the title, which `texts` leaves out on a small screen.
+ */
+const BELOW_OPENED = /probe \w+|Schedule open|Push buttons|Cancel repeats/
+
+/** The places on the screen of the simulator; undefined for a size not listed. */
+const systemPlaces = async agent => {
+  const { screen } = await agent.tree()
+  return screen && SYSTEM_PLACES[`${screen[2]}x${screen[3]}`]
+}
 
 OPEN_STEPS.push({
   name: '27 notifications with open: a delivered notification tapped after the app ended opens its screen',
@@ -305,10 +343,10 @@ OPEN_STEPS.push({
     const { agent, sim } = context
     const bundleId = bundleOf(projects.probe)
     await startApp(context, projects.probe)
-    const { screen } = await agent.tree()
-    if (!screen || screen[2] !== NOTIFY_SCREEN[0] || screen[3] !== NOTIFY_SCREEN[1]) {
+    const places = await systemPlaces(agent)
+    if (!places) {
       throw skipStep(
-        "the positions of the system's alert and notification card are known for a 208×248-point screen only",
+        `the positions of the system's alert and notification card are known for these screens only, in points: ${Object.keys(SYSTEM_PLACES).join(', ')}`,
       )
     }
     await openProbe(context, 'notify', /Schedule open/)
@@ -326,7 +364,7 @@ OPEN_STEPS.push({
       await agent.crown(3)
       await sleep(1500)
       await agent.target(CAROUSEL)
-      await agent.tapAt(...ALERT_ALLOW)
+      await agent.tapAt(...places.allow)
       await agent.target(bundleId)
       permission = await agent
         .waitForText(/permission \w+/, 'the answer to the permission alert', 5000)
@@ -352,7 +390,7 @@ OPEN_STEPS.push({
     let opened
     for (let attempt = 0; attempt < 3 && !opened; attempt++) {
       await agent.target(CAROUSEL)
-      await agent.tapAt(...NOTIFICATION_CARD)
+      await agent.tapAt(...places.card)
       await agent.target(bundleId)
       opened = await agent
         .waitForText(
@@ -367,10 +405,7 @@ OPEN_STEPS.push({
         `the tapped notification did not open the screen${await agent.shoot('27-tap')}`,
       )
     // A cold start: the stack is home and the target, not the screen restored.
-    const below = await agent.backUntil(
-      /probe \w+|(^| \| )notify( \| |$)/,
-      'the screen below the opened one',
-    )
+    const below = await agent.backUntil(BELOW_OPENED, 'the screen below the opened one')
     if (!/probe \w+/.test(below[0]))
       throw new Error('Back led to the restored notify screen, not to home')
     return [opened[0].replace(/ up .*$/, ''), atDelivery, 'Back leads to home']
@@ -444,6 +479,7 @@ OPEN_STEPS.push({
     const { agent, sim } = context
     const bundleId = bundleOf(projects.probe)
     await startApp(context, projects.probe)
+    const { share } = await systemPlaces(agent)
     await openProbe(context, 'notify', /Schedule open/)
     await agent.tapText('Push buttons')
     const sent = await agent.readAtTop(/push [\w ]+/, 'the categories sent')
@@ -453,34 +489,47 @@ OPEN_STEPS.push({
     sim.terminate(bundleId)
     await sim.waitForExit(bundleId)
     // The next change of the screen has to be the notification, not the minute
-    // on the watch face.
+    // on the watch face. A face that does not rest within 10 seconds gives no
+    // picture: the first still one after the push is taken as the notification.
     const second = new Date().getSeconds()
     if (second > 30) await sleep((61 - second) * 1000)
-    const face = await sim.waitForStill('the watch face at rest', { still: 1500 })
+    const face = await sim
+      .waitForStill('the watch face at rest', { still: 1500, timeout: 10_000 })
+      .catch(() => undefined)
     sim.push(bundleId, PUSH_WITH_BUTTONS)
     // The notification comes in small, where a tap opens the app, and then
     // shows in full, with the buttons of its category under the content.
     await sim.waitForStill('the notification in full', { after: face })
-    await agent.target(CAROUSEL)
-    await agent.tapAt(...PUSH_SHARE)
-    await agent.target(bundleId)
-    const opened = await agent
-      .waitForText(
-        /opened pushshare launch notification (before|after) heard [1-9]/,
-        'the screen of the Share button',
-        10_000,
-      )
-      .catch(async error => {
-        throw new Error(`${error.message}${await agent.shoot('33-share')}`)
-      })
+    // A touch after which the button's screen does not show is repeated. The
+    // button closes the notification, so the next touch can open the screen
+    // only when the one before it missed.
+    let opened
+    let taps = 0
+    while (!opened) {
+      const shown = await agent.shoot(`33-before-tap-${++taps}`)
+      await agent.target(CAROUSEL)
+      await agent.tapAt(...share)
+      await agent.target(bundleId)
+      opened = await agent
+        .waitForText(
+          /opened pushshare launch notification (before|after) heard [1-9]/,
+          'the screen of the Share button',
+          10_000,
+        )
+        .catch(async error => {
+          if (taps < 3) return undefined
+          throw new Error(`${error.message}${shown}${await agent.shoot('33-share')}`)
+        })
+    }
     // A cold start: the stack is home and the button's screen.
-    const below = await agent.backUntil(
-      /probe \w+|(^| \| )notify( \| |$)/,
-      'the screen below the opened one',
-    )
+    const below = await agent.backUntil(BELOW_OPENED, 'the screen below the opened one')
     if (!/probe \w+/.test(below[0]))
       throw new Error('Back led to the restored notify screen, not to home')
-    return [sent[0].trim(), opened[0].replace(/ up .*$/, ''), 'Back leads to home']
+    return [
+      sent[0].trim(),
+      `${opened[0].replace(/ up .*$/, '')} (${taps} ${taps === 1 ? 'tap' : 'taps'})`,
+      'Back leads to home',
+    ]
   },
 })
 
