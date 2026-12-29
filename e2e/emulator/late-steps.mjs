@@ -7,6 +7,7 @@ import { describeRound, promptRound, targetSdkOf } from './lib/permissions.mjs'
 import { startDevTarget, wear } from './lib/project.mjs'
 import {
   ACTIVITY,
+  endInBackground,
   launch,
   openProbe,
   probeHome,
@@ -360,10 +361,7 @@ export const LATE_STEPS = [
       // The system ends a process in the background: the snapshot restores the stack.
       device.key('KEYCODE_HOME')
       await sleep(2000)
-      device.shell(`am kill ${app()}`)
-      await context.waitFor(() => device.pid(app()) !== pid, 'the process to end', {
-        timeout: 10_000,
-      })
+      await endInBackground(context, app())
       launch(device, app())
       const restored = await device.waitForText(
         /level 2 up (\d+)s/,
@@ -422,10 +420,7 @@ export const LATE_STEPS = [
       const pid = device.pid(app())
       device.key('KEYCODE_HOME')
       await sleep(2000)
-      device.shell(`am kill ${app()}`)
-      await context.waitFor(() => device.pid(app()) !== pid, 'the process to end', {
-        timeout: 10_000,
-      })
+      await endInBackground(context, app())
       launch(device, app())
       await device.waitForText(
         /^(?!.*r01 taps).*r10 taps 0/,
@@ -804,12 +799,7 @@ export const LATE_STEPS = [
         await sleep(2000)
         await dev.stop()
         if (!dev.exited) throw new Error('wear dev did not stop')
-        device.shell(`am kill ${project.applicationId}`)
-        await context.waitFor(
-          () => device.pid(project.applicationId) !== reloadedPid,
-          'the process to end',
-          { timeout: 10_000 },
-        )
+        await endInBackground(context, project.applicationId)
         launch(device, project.applicationId)
         const restored = await device.waitForText(
           /Workout \| .*run/i,

@@ -3,6 +3,8 @@ import { sleep } from '../lib/env.mjs'
 import { describeRound, promptRound, shortName } from './lib/permissions.mjs'
 import {
   ACTIVITY,
+  endInBackground,
+  HEALTH_SERVICES,
   launch,
   openProbe,
   projects,
@@ -13,7 +15,6 @@ import {
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
 const needs = [PROBE]
-const HEALTH_SERVICES = 'com.google.android.wearable.healthservices'
 
 const app = () => projects.probe.applicationId
 
@@ -59,9 +60,27 @@ const heartRatePermission = device =>
     ? 'android.permission.health.READ_HEART_RATE'
     : 'android.permission.BODY_SENSORS'
 
+/** Grants the notification permission, which exists from API 33; an earlier system shows notifications without it. */
+const grantNotifications = (device, options) => {
+  if (device.apiLevel() >= 33)
+    device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`, options)
+}
+
+/** Ends the probe's process; its notifications stay posted. */
+const endProbe = async context => {
+  const { device } = context
+  // On Wear OS 3 run-as sees no process of the app, so the system ends it.
+  if (device.apiLevel() < 33) return endInBackground(context, app())
+  runAs(device, app(), `kill -9 ${device.pid(app())}`)
+  await context.waitFor(() => device.pid(app()) === '', 'the probe process ended', {
+    timeout: 10_000,
+    interval: 500,
+  })
+}
+
 // The first workout asks for the notification permission; granted, nothing covers the probe.
 const grantHealth = device => {
-  device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`, { allowFail: true })
+  grantNotifications(device, { allowFail: true })
   for (const permission of [
     heartRatePermission(device),
     'android.permission.ACTIVITY_RECOGNITION',
@@ -349,8 +368,13 @@ export const PLUGIN_STEPS = [
       const DAY = /day steps (\S+) distance (\S+) energy (\S+) from (\w+)/
       const first = await tapAndRead(device, 'Totals', DAY, 'the first totals')
       const asked = Date.now()
+      // Health Services of the Wear OS 3 image leaves the synthetic steps out of
+      // the day's totals and delivers 0.
+      const counts = device.apiLevel() >= 33
       const event = await device.waitForText(
-        /events [1-9]\d* steps [1-9]\d* distance [\d.]+ energy [\d.]+ from midnight/,
+        counts
+          ? /events [1-9]\d* steps [1-9]\d* distance [\d.]+ energy [\d.]+ from midnight/
+          : /events [1-9]\d* steps \d+ distance [\d.]+ energy [\d.]+ from midnight/,
         'a dailyTotals event with each total',
         180_000,
       )
@@ -366,7 +390,7 @@ export const PLUGIN_STEPS = [
         ['after an event', second],
         ['after a restart', kept],
       ]) {
-        if (!(Number(totals[1]) > 0) || totals[4] !== 'midnight')
+        if (!(Number(totals[1]) >= (counts ? 1 : 0)) || totals[4] !== 'midnight')
           throw new Error(`the totals ${when}: ${totals[0]}`)
       }
       if (Number(kept[1]) < Number(second[1]))
@@ -429,9 +453,13 @@ export const PLUGIN_STEPS = [
       await openProbe(context, 'motion')
       const started = await tapAndRead(device, 'Start', /acc \w+ steps \w+|[A-Z_]{4,}/)
       if (!/acc true/.test(started[0])) throw new Error(`start: ${started[0]}`)
-      for (let i = 0; i < 4; i++) {
-        device.emu(`sensor set acceleration ${(i % 2) * 0.5}:${i * 0.3}:9.8`)
-        await sleep(500)
+      // Wear OS 3 goes into ambient mode when the acceleration changes; its
+      // sensor delivers without a change.
+      if (device.apiLevel() >= 33) {
+        for (let i = 0; i < 4; i++) {
+          device.emu(`sensor set acceleration ${(i % 2) * 0.5}:${i * 0.3}:9.8`)
+          await sleep(500)
+        }
       }
       const batches = await context.waitFor(
         async () => {
@@ -460,7 +488,7 @@ export const PLUGIN_STEPS = [
     needs,
     run: async context => {
       const { device } = context
-      device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`)
+      grantNotifications(device)
       await openProbe(context, 'notify')
       const permission = await device.waitForText(/permission \w+|[A-Z_]{4,}/, 'the permission')
       if (permission[0] !== 'permission granted') throw new Error(permission[0])
@@ -513,7 +541,7 @@ export const PLUGIN_STEPS = [
     // (the button has none), Go opens its own.
     name: '27 notifications with open: a real tap in the stream opens the screen on a cold start and while running',
     needs: [...needs, '12 notifications: schedule, action event, forged intents ignored'],
-    // The process is ended with run-as, which a debug build allows.
+    // From API 33 the process is ended with run-as, which a debug build allows.
     debugOnly: true,
     run: async context => {
       const { device } = context
@@ -529,11 +557,7 @@ export const PLUGIN_STEPS = [
       device.key('KEYCODE_HOME')
       await sleep(1000)
       const before = device.pid(id)
-      runAs(device, id, `kill -9 ${before}`)
-      await context.waitFor(() => device.pid(id) === '', 'the probe process ended', {
-        timeout: 10_000,
-        interval: 500,
-      })
+      await endProbe(context)
       const coldHow = await chooseInStream(device, context, {
         home: false,
         card: 'Probe open',
@@ -608,13 +632,13 @@ export const PLUGIN_STEPS = [
             entry => [entry.id, entry],
           ),
         )
-      /** The moments the receiver's alarms are set for, earliest first. */
+      /** The moments the receiver's alarms are set for, earliest first (`when` in the dump of Wear OS 3, `origWhen` later). */
       const alarms = () =>
         [
           ...device
             .shell('dumpsys alarm')
             .matchAll(
-              /origWhen (\d+) whenElapsed \S+ com\.example\.wearprobe\}\s+tag=\S*WearNotificationReceiver/g,
+              /(?:origWhen|when) (\d+)(?: whenElapsed \S+)? com\.example\.wearprobe\}\s+tag=\S*WearNotificationReceiver/g,
             ),
         ]
           .map(match => Number(match[1]))
@@ -639,13 +663,9 @@ export const PLUGIN_STEPS = [
       const end = async () => {
         device.key('KEYCODE_HOME')
         await sleep(1000)
-        runAs(device, id, `kill -9 ${device.pid(id)}`)
-        await context.waitFor(() => device.pid(id) === '', 'the probe process ended', {
-          timeout: 10_000,
-          interval: 500,
-        })
+        await endProbe(context)
       }
-      device.shell(`pm grant ${id} android.permission.POST_NOTIFICATIONS`)
+      grantNotifications(device)
       try {
         await openProbe(context, 'notify')
         const set = await tapAndRead(device, 'Repeat', /repeats at \d+:\d+|[A-Z_]{4,}/)
@@ -765,7 +785,7 @@ export const PLUGIN_STEPS = [
     run: async context => {
       const { device } = context
       // A notification is shown (and promoted) only with the permission, which the notifications step grants as well.
-      device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`)
+      grantNotifications(device)
       await openProbe(context, 'session')
       await device.waitForText(/active false/, 'no session at first')
       const since = device.now()
@@ -785,7 +805,9 @@ export const PLUGIN_STEPS = [
         { timeout: 10_000, interval: 500 },
       )
       const services = device.shell(`dumpsys activity services ${app()}`)
-      const foreground = /isForeground=true[^\n]*ONGOING_EVENT/.test(services)
+      // Wear OS 3 prints the notification's flags as a number, in which 0x2 is ONGOING_EVENT.
+      const foreground =
+        /isForeground=true[^\n]*(ONGOING_EVENT|\bflags=0x[0-9a-f]*[2367abef]\b)/.test(services)
       const sdk = Number(device.shell('getprop ro.build.version.sdk').trim())
       let ongoingNote
       if (sdk >= LIVE_UPDATE_SDK) {
@@ -880,10 +902,21 @@ export const PLUGIN_STEPS = [
         'availability',
         30_000,
       )
+      // The Wear OS 3 image has no text-to-speech engine: speech is reported as
+      // not available and speak fails, while the cue still plays.
+      const engine =
+        device.apiLevel() >= 33 ||
+        /\//.test(
+          device.shell('cmd package query-services --brief -a android.intent.action.TTS_SERVICE'),
+        )
+      if (available[0] !== `speech ${engine} sound true`)
+        throw new Error(`availability: ${available[0]}, a speech engine installed: ${engine}`)
       const spoke = await tapAndRead(device, 'Speak', /spoke \w+|[A-Z_]{4,}/, 'speak', 30_000)
-      if (spoke[0] !== 'spoke true') throw new Error(`speak: ${spoke[0]}`)
+      if (spoke[0] !== (engine ? 'spoke true' : 'UNAVAILABLE'))
+        throw new Error(`speak: ${spoke[0]}`)
       const cue = await tapAndRead(device, 'Cue', /cue done|[A-Z_]{4,}/, 'the cue', 30_000)
       if (cue[0] !== 'cue done') throw new Error(`playCue: ${cue[0]}`)
+      if (!engine) return [available[0], `speak: ${spoke[0]}, no engine installed`, cue[0]]
       const stopped = await tapAndRead(
         device,
         'Interrupt',

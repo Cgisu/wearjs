@@ -2,6 +2,7 @@
 import { sleep } from '../../lib/env.mjs'
 
 export const ACTIVITY = 'wearjs.shell.MainActivity'
+export const HEALTH_SERVICES = 'com.google.android.wearable.healthservices'
 
 /** Projects made once and shared by the steps that follow. */
 export const projects = {}
@@ -30,6 +31,28 @@ export async function openProbe(context, name) {
   // The list is longer than the default number of swipes reaches from its top.
   await context.device.tapText(`probe ${name}`, { scroll: 12, row: /^probe / })
   await context.device.waitForText(new RegExp(`(^| \\| )${name}( \\| |$)`), `the ${name} screen`)
+}
+
+/**
+ * End an app's process while it is in the background, the way the system does.
+ * Health Services of the Wear OS 3 image stays bound to an app that used it,
+ * and the system keeps such a process. The service is ended first there, and
+ * the request is repeated until the system has noticed.
+ */
+export async function endInBackground({ device, waitFor }, applicationId) {
+  const pid = device.pid(applicationId)
+  const bound = device.apiLevel() < 33
+  if (bound) device.shell(`am force-stop ${HEALTH_SERVICES}`)
+  device.shell(`am kill ${applicationId}`)
+  await waitFor(
+    () => {
+      if (device.pid(applicationId) !== pid) return true
+      if (bound) device.shell(`am kill ${applicationId}`)
+      return false
+    },
+    'the process to end',
+    { timeout: 10_000 },
+  )
 }
 
 /** A number read from the screen with `pattern` (one capture group). */
