@@ -405,7 +405,7 @@ describe('scroll position across a relaunch', () => {
       expect(views).toContain('.onAppear { restoreScroll(proxy) }')
       expect(wearSnapshotSwift).toContain('row > 0 && row < rowCount ? row : nil')
       expect(wearSnapshotSwift).toContain('return restored.removeValue(forKey: level)')
-      // Not the APIs the deployment target (watchOS 9) rules out.
+      // The reader restores the position: no modifier binds it by id.
       expect(views).not.toContain('scrollPosition(')
       expect(views).not.toContain('onScrollGeometryChange')
     })

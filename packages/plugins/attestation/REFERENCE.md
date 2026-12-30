@@ -156,7 +156,7 @@ Enterprise Program. Keys made in one environment do not work in the other,
 so the server keeps development keys and production keys apart and tells
 them apart by the attestation itself (see the guide).
 
-App Attest and DeviceCheck exist from watchOS 9, the shell's minimum.
+App Attest and DeviceCheck exist from watchOS 9; the shell needs watchOS 10.
 
 ### Wear OS
 

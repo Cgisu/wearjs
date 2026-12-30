@@ -6,7 +6,7 @@
  * branch for a name.
  *
  * - SF Symbols: plain names from the 2019 and 2020 releases, plus `figure.run`
- *   (2022, watchOS 9.0, the shell's deployment target)
+ *   (2022, watchOS 9.0; the shell's deployment target is 10.0)
  *   (developer.apple.com/design/human-interface-guidelines/sf-symbols).
  * - Material: only icons of `androidx.compose.material:material-icons-core`,
  *   written relative to `androidx.compose.material.icons`
@@ -247,7 +247,7 @@ export const kotlinIconCases = NATIVE_ICONS.map(({ name, material }) =>
 export const wearIconTableSwift =
   (): string => `/// SF Symbol for a semantic icon name; nil for a name this shell does not know
 /// (a newer app on an older shell), which the caller shows as unsupported.
-/// Every symbol dates from SF Symbols 1 or 2, so it exists on watchOS 9
+/// Every symbol dates from SF Symbols 4 or earlier, so it exists on watchOS 10
 /// (developer.apple.com/design/human-interface-guidelines/sf-symbols).
 func symbolName(for icon: String) -> String? {
   switch icon {

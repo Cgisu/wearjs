@@ -213,7 +213,7 @@ describe('a plugin package outside the built-in table', () => {
     }
     const plugins = [...workspacePlugins(), later]
     expect(() => generate('watchos', on, plugins)).toThrow(
-      'wear-plugin-echo needs watchos.deploymentTarget 10.2 or later, and it is 9.0',
+      'wear-plugin-echo needs watchos.deploymentTarget 10.2 or later, and it is 10.0',
     )
     expect(() =>
       generate('watchos', { ...on, watchos: { deploymentTarget: '10.2' } }, plugins),

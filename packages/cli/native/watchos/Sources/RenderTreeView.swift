@@ -408,7 +408,7 @@ private struct LevelView: View {
         payloadMoves: model.moves, dimmed: isLuminanceReduced, wasDimmed: wasDimmed,
         reduceMotion: reduceMotion)
     )
-    .onChange(of: isLuminanceReduced) { wasDimmed = $0 }
+    .onChange(of: isLuminanceReduced) { _, dimmed in wasDimmed = dimmed }
     .onReceive(model.$levels) { levels in
       if level < levels.count { shown = levels[level] }
     }
@@ -575,8 +575,8 @@ private struct ScreenScroll: View {
   }
 
   var body: some View {
-    // ScrollViewReader and scrollTo(_:anchor:) are available from watchOS 7;
-    // the modifiers that read or set a scroll position by id need watchOS 10 or later, and the deployment target is 9.
+    // The scroll position is restored once, with scrollTo(_:anchor:), and
+    // WearScrollTracker follows it: no modifier binds the position by id.
     ScrollViewReader { proxy in
       // A List rather than a ScrollView: the system plays Digital Crown detents
       // as list rows scroll by, and plays none for a plain scroll view
@@ -787,7 +787,7 @@ private struct SliderRow: View {
       }
     }
     .onAppear { index = current }
-    .onChange(of: current) { index = $0 }
+    .onChange(of: current) { _, value in index = value }
   }
 }
 
@@ -1084,7 +1084,7 @@ private struct PrimaryActionShortcut: ViewModifier {
 }
 
 /// A run of chips: a horizontal ScrollView of capsule buttons, because SwiftUI at
-/// watchOS 9 has no wrapping layout without custom layout code. Each chip has an
+/// watchOS 10 has no wrapping layout without custom layout code. Each chip has an
 /// explicit plain button style so one tap in a list row fires one chip, and the
 /// selected chip is filled with the accent and carries the selected trait.
 private struct ChipRow: View {

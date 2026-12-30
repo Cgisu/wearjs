@@ -163,11 +163,11 @@ export const CONFIG_SPEC = {
       },
       deploymentTarget: {
         type: 'string',
-        default: '9.0',
+        default: '10.0',
         description:
-          'Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 9 or later.',
-        pattern: '^(9|[1-9][0-9])(\\.[0-9]+){0,2}$',
-        example: '10.0',
+          'Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 10 or later.',
+        pattern: '^[1-9][0-9](\\.[0-9]+){0,2}$',
+        example: '11.0',
       },
       teamId: {
         type: 'string',

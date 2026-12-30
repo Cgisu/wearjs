@@ -58,10 +58,10 @@
         },
         "deploymentTarget": {
           "type": "string",
-          "description": "Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 9 or later.",
-          "pattern": "^(9|[1-9][0-9])(\\.[0-9]+){0,2}$",
-          "default": "9.0",
-          "examples": ["10.0"]
+          "description": "Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 10 or later.",
+          "pattern": "^[1-9][0-9](\\.[0-9]+){0,2}$",
+          "default": "10.0",
+          "examples": ["11.0"]
         },
         "teamId": {
           "type": "string",

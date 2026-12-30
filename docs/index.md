@@ -115,9 +115,9 @@ A run tracker in TypeScript with a coach, a breathing exercise and a weekly goal
 
 ## Supported watches
 
-| Watch           | System             | Screens drawn with  |
-| --------------- | ------------------ | ------------------- |
-| Apple Watch     | watchOS 9 or later | SwiftUI             |
-| Wear OS watches | Wear OS 3 or later | Compose for Wear OS |
+| Watch           | System              | Screens drawn with  |
+| --------------- | ------------------- | ------------------- |
+| Apple Watch     | watchOS 10 or later | SwiftUI             |
+| Wear OS watches | Wear OS 3 or later  | Compose for Wear OS |
 
 The packages are on npm. Each page of the guide says what exists, and the [roadmap](../ROADMAP.md) lists what is planned.

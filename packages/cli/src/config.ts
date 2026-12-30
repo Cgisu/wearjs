@@ -364,7 +364,7 @@ export function validateConfig(raw: unknown, options: ValidateOptions = {}): Wea
     (typeof deploymentTarget !== 'string' || !DEPLOYMENT_TARGET_PATTERN.test(deploymentTarget))
   ) {
     throw new ConfigError(
-      `watchos.deploymentTarget "${String(deploymentTarget)}" must be a watchOS version of 9 or later, e.g. "10.0"`,
+      `watchos.deploymentTarget "${String(deploymentTarget)}" must be a watchOS version of 10 or later, e.g. "10.0"`,
       ['watchos', 'deploymentTarget'],
     )
   }

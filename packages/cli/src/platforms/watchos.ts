@@ -362,7 +362,7 @@ const projectYml = (ctx: PlatformContext): string => {
   const alwaysOnOff = alwaysOnFor(ctx.config, 'watchos')
     ? ''
     : '        WKSupportsAlwaysOnDisplay: false\n'
-  const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
+  const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '10.0'
   const name = targetName(ctx)
   // The configured team signs every target, so running from Xcode uses it
   // too instead of whichever signed-in account Xcode would choose.

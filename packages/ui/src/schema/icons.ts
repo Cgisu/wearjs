@@ -5,7 +5,7 @@
  * - `sf`: an SF Symbol name, drawn by `Image(systemName:)` on watchOS
  *   (developer.apple.com/design/human-interface-guidelines/sf-symbols). Only
  *   plain names from the first SF Symbols releases (2019 and 2020) are listed,
- *   so they exist on the shell's watchOS 9 deployment target. The one exception
+ *   so they exist on the shell's watchOS 10 deployment target. The one exception
  *   is `figure.run` (SF Symbols 4, 2022, watchOS 9.0): no earlier symbol shows a
  *   runner.
  * - Wear OS draws the glyph one of two ways, and a row has exactly one of them:

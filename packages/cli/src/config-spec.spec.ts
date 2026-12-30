@@ -624,11 +624,11 @@ describe('generated reference', () => {
 })
 
 describe('values written into generated build files', () => {
-  it.each(['9.0', '10', '10.2', '27.2.1'])('accepts watchos.deploymentTarget %s', target => {
+  it.each(['10', '10.0', '11.2', '27.2.1'])('accepts watchos.deploymentTarget %s', target => {
     expect(() => validateConfig(withValue('watchos.deploymentTarget', target))).not.toThrow()
   })
 
-  it.each(['8.0', '9.x', "9.0'\n    other: 1", '', 9])(
+  it.each(['9.0', '9.6.3', '9', '10.x', "10.0'\n    other: 1", '', 10])(
     'rejects watchos.deploymentTarget %p',
     target => {
       expect(() => validateConfig(withValue('watchos.deploymentTarget', target))).toThrow(

@@ -215,7 +215,7 @@ const CONFIGURATIONS: Configuration[] = [
         ...base().watchos,
         bundleId: 'com.example.other',
         teamId: 'ABCDE12345',
-        deploymentTarget: '10.0',
+        deploymentTarget: '11.0',
         usesNonExemptEncryption: true,
       },
       wearos: {

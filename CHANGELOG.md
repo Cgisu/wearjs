@@ -80,6 +80,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** the watchOS shell needs watchOS 10 or later.
+  `watchos.deploymentTarget` is `10.0` when it is not set, and a 9.x version
+  in `wear.config.json` stops the command with a message that names the
+  setting: remove the entry, or set `10.0` or later. watchOS 10 runs on the
+  same watches as watchOS 9 (Apple Watch Series 4 and later) and needs an
+  iPhone with iOS 17 (iPhone XS and later).
+
 - The guide has a page for each built-in plugin in `docs/plugins/`, and one
   about writing a native plugin, `docs/guide/native-plugins.md`, which the
   message about a generated file that was edited by hand names.

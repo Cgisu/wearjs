@@ -18,7 +18,7 @@ The packages are on npm. Inside this repository, build the workspace (`pnpm inst
 | Running            | A watchOS simulator runtime, or a Wear OS emulator or watch that `adb devices` lists                           | Xcode: Settings > Components. Android Studio: Device Manager                                     |
 | Running on a watch | Xcode 15 or later for `devicectl`, a paired Apple Watch with Developer Mode on, and an Apple Developer team id | See [Running on an Apple Watch](#running-on-an-apple-watch)                                      |
 
-The generated projects target watchOS 9 or later and Wear OS 3 or later (API level 30). Native builds stop before they start when less than 4 GB of disk is free, and on a Mac with 8 GB of memory or less the Xcode build uses two parallel jobs. The vendor documentation for watchOS and Wear OS is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).
+The generated projects target watchOS 10 or later and Wear OS 3 or later (API level 30). Native builds stop before they start when less than 4 GB of disk is free, and on a Mac with 8 GB of memory or less the Xcode build uses two parallel jobs. The vendor documentation for watchOS and Wear OS is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).
 
 ## Create a project
 

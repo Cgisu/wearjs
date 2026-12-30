@@ -79,10 +79,10 @@ the app of the [tutorial](docs/guide/tutorial.md).
 
 ## Platforms
 
-| Platform   | UI                  | Engine  |
-| ---------- | ------------------- | ------- |
-| watchOS 9+ | SwiftUI             | QuickJS |
-| Wear OS 3+ | Compose for Wear OS | QuickJS |
+| Platform    | UI                  | Engine  |
+| ----------- | ------------------- | ------- |
+| watchOS 10+ | SwiftUI             | QuickJS |
+| Wear OS 3+  | Compose for Wear OS | QuickJS |
 
 Huawei Lite Wearable is planned after 1.0.
 
