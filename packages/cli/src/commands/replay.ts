@@ -28,6 +28,8 @@ import { RECORDINGS_DIR } from './dev-record'
 export interface ReplayOptions {
   /** A recording's folder name, or a path to its folder. Default: the newest. */
   recording?: string
+  /** Replays a recording from outside the project's recordings folder. */
+  trust?: boolean
   list?: boolean
   strict?: boolean
   /** Ends the replay after this entry; the report says what ran up to it. */
@@ -87,7 +89,23 @@ const offsetText = (zone: number): string => {
 
 const NO_RECORDINGS = `No recordings in ${RECORDINGS_DIR}/. Record one with "wear dev --target <platform> --record".`
 
-function findRecording(projectDir: string, name: string | undefined): string {
+/** Whether `dir` lies in the project's recordings folder, symbolic links resolved. */
+function isOwnRecording(projectDir: string, dir: string): boolean {
+  const recordings = path.join(projectDir, RECORDINGS_DIR)
+  if (!fs.existsSync(recordings)) return false
+  const relative = path.relative(fs.realpathSync(recordings), fs.realpathSync(dir))
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+/**
+ * The folder of a recording. A replay runs the scripts in it in this process,
+ * with the rights of whoever starts it, so one from outside the project's
+ * recordings folder needs `trust`.
+ */
+function findRecording(
+  projectDir: string,
+  { recording: name, trust }: Pick<ReplayOptions, 'recording' | 'trust'>,
+): string {
   if (name === undefined) {
     const newest = listRecordings(projectDir)[0]
     if (newest === undefined) throw new Error(NO_RECORDINGS)
@@ -97,7 +115,13 @@ function findRecording(projectDir: string, name: string | undefined): string {
     path.join(projectDir, RECORDINGS_DIR, name),
     path.resolve(projectDir, name),
   ]) {
-    if (fs.existsSync(path.join(candidate, 'header.json'))) return candidate
+    if (!fs.existsSync(path.join(candidate, 'header.json'))) continue
+    if (!trust && !isOwnRecording(projectDir, candidate)) {
+      throw new Error(
+        `"${name}" is not in ${RECORDINGS_DIR}/ of this project. A replay runs the scripts in a recording with your rights: add --trust to replay one whose origin you trust.`,
+      )
+    }
+    return candidate
   }
   throw new Error(
     `No recording "${name}". "wear replay --list" lists the recordings of the project.`,
@@ -214,7 +238,7 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
       exitCode: 0,
     }
   }
-  const recording = readRecording(findRecording(projectDir, options.recording))
+  const recording = readRecording(findRecording(projectDir, options))
   if (options.toScenario !== undefined) return runToScenario(projectDir, recording, options)
   const lines: string[] = zoneLines(recording, options.setTimeZone)
   if (
@@ -278,7 +302,7 @@ export async function runReplayOnServer(
   options: ReplayOptions,
   to: { base: string; token: string },
 ): Promise<ReplayRun> {
-  const recording = readRecording(findRecording(projectDir, options.recording))
+  const recording = readRecording(findRecording(projectDir, options))
   const link = await openReplayLink({
     ...to,
     name: recording.name,

@@ -119,6 +119,7 @@ describe('the workflows', () => {
     )
     expect(writing).toEqual([])
     expect(workflows['release.yml'].jobs.publish.permissions).toEqual({
+      actions: 'read',
       contents: 'read',
       'id-token': 'write',
     })
@@ -141,7 +142,11 @@ describe('the workflows', () => {
   it('fail a CI run on a known vulnerability of a production dependency, and on engine records that disagree', () => {
     const lane = workflows['ci.yml'].jobs.test
     expectBinding(lane)
-    for (const command of ['pnpm audit --prod', `${CURRENCY} --offline`]) {
+    for (const command of [
+      'pnpm audit --prod',
+      'node scripts/audit-bundled.mjs',
+      `${CURRENCY} --offline`,
+    ]) {
       expectBinding(stepRunning(lane, command).step)
     }
   })
@@ -255,11 +260,10 @@ describe('the workflows', () => {
     )
     expect(publishing).toHaveLength(1)
     expect(currency.index).toBeLessThan(publishing[0].index)
-    expect(publishing[0].step.run).toMatch(/^pnpm -r --filter '\.\/packages\/\*\*' publish /)
-    // `pnpm -r publish` drops this flag without a message, so a workflow that
-    // carries it states a provenance that the packages do not have.
-    expect(publishing[0].step.run).not.toContain('--provenance')
-    expect(publishing[0].step.run).toContain('--tag "$DIST_TAG"')
+    expect(publishing[0].step.run).toBe(
+      'node scripts/publish-packages.mjs packed "$VERSION" "$DIST_TAG" $PACKAGES',
+    )
+    expect(publishing[0].step.env?.DIST_TAG).toBe('${{ steps.release.outputs.dist-tag }}')
     // npm reads the setting from the environment, on for a public repository
     // only: the registry records no provenance for a private one.
     expect(publishing[0].step.env?.NPM_CONFIG_PROVENANCE).toBe(
@@ -280,6 +284,36 @@ describe('the workflows', () => {
     expect((publish.steps ?? []).filter(step => /\blatest$/m.test(step.run ?? ''))).toEqual([])
     // The online comparison, not the records alone.
     expect((publish.steps ?? []).some(step => /--offline/.test(step.run ?? ''))).toBe(false)
+  })
+
+  it('pack the packages in a job that only reads, and run no installed package in the one that publishes', () => {
+    const { 'release-files': files, publish } = workflows['release.yml'].jobs
+    const steps = files.steps ?? []
+    const pack = steps.findIndex(step => step.run?.includes('pnpm --filter "$name" pack'))
+    expect(pack).toBeGreaterThan(stepRunning(files, 'pnpm build').index)
+    expect(steps[pack].env).toEqual({ PACKAGES: '${{ steps.release.outputs.packages }}' })
+    expect(steps[pack + 1].uses).toMatch(/^actions\/upload-artifact@/)
+    expect(steps[pack + 1].with).toEqual({
+      name: 'npm-packages',
+      path: 'packed/',
+      'if-no-files-found': 'error',
+    })
+    expect(JSON.stringify(files)).not.toContain('secrets.')
+
+    const download = stepRunning(
+      publish,
+      'gh run download "$GITHUB_RUN_ID" --name npm-packages --dir packed',
+    )
+    const publishing = stepRunning(
+      publish,
+      'node scripts/publish-packages.mjs packed "$VERSION" "$DIST_TAG" $PACKAGES',
+    )
+    expect(download.index).toBeLessThan(publishing.index)
+    // No install, no build, and no cache of either from another job.
+    for (const step of publish.steps ?? []) {
+      expect(step.run ?? '').not.toMatch(/\b(?:pnpm|npx|npm (?:ci|install|run|exec))\b/)
+      expect(step.with ?? {}).not.toHaveProperty('cache')
+    }
   })
 
   it('make the page of a release from files that were ready before the publish', () => {

@@ -564,6 +564,10 @@ export function buildProgram(cwd = process.cwd()): Command {
       'a folder name under .wear/recordings/, or the path of a recording; default: the newest',
     )
     .option('--list', 'list the recordings of the project, newest first')
+    .option(
+      '--trust',
+      'replay a recording from outside .wear/recordings/: its scripts run with your rights',
+    )
     .option('--strict', 'stop at the first difference of any kind')
     .option('--until <n>', 'end the replay after entry <n> and report what ran up to it')
     .option(
@@ -589,6 +593,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         recording: string | undefined,
         options: {
           list?: boolean
+          trust?: boolean
           strict?: boolean
           until?: string
           inspect?: string | boolean
@@ -669,6 +674,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         const replayOptions = {
           recording,
           list: options.list,
+          trust: options.trust,
           strict: options.strict,
           until: options.until === undefined ? undefined : Number(options.until),
           inspect,

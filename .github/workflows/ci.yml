@@ -43,6 +43,11 @@ jobs:
         # pulls in at run time; development-only tooling is not gated.
         run: pnpm audit --prod
 
+      - name: Audit the packages bundled into the inspector
+        # They are development dependencies, which the step above leaves out,
+        # and their code ships in the inspector script.
+        run: node scripts/audit-bundled.mjs
+
       - name: Check the engine records
         # VERSION, PROVENANCE.md and the provenance.json of the prebuilt Wear
         # OS library name the same QuickJS release, archive checksum and

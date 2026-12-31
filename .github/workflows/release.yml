@@ -28,11 +28,12 @@ jobs:
       contents: read
 
   release-files:
-    # The text and the file of the release's page on GitHub. They are made
-    # before the publish, so a version without a changelog section, or an
-    # extension that cannot be packaged, stops the release. This job runs
-    # installed packages and can only read; the job that may write to the
-    # repository runs none of them.
+    # The npm packages, and the text and the file of the release's page on
+    # GitHub. They are made before the publish, so a version without a
+    # changelog section, or an extension that cannot be packaged, stops the
+    # release. This job runs installed packages and can only read; the job
+    # that publishes to npm and the one that may write to the repository run
+    # none of them.
     needs: ci
     runs-on: ubuntu-latest
     permissions:
@@ -46,6 +47,12 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      - name: Check the tag against the package versions
+        # Fails unless every publishable package's version is the tag without
+        # its `v`; the next steps take the packages from it.
+        id: release
+        run: node scripts/release-tag.mjs "$GITHUB_REF_NAME"
 
       - name: Write the release notes
         # The version's section of CHANGELOG.md; fails when there is none.
@@ -69,10 +76,30 @@ jobs:
           path: release/
           if-no-files-found: error
 
+      - name: Pack the npm packages
+        run: |
+          mkdir packed
+          for name in $PACKAGES; do
+            pnpm --filter "$name" pack --pack-destination "$GITHUB_WORKSPACE/packed"
+          done
+        env:
+          PACKAGES: ${{ steps.release.outputs.packages }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: packed/
+          if-no-files-found: error
+
   publish:
+    # The job that may publish to npm. It installs and builds nothing: the
+    # packages were packed in `release-files`. Beside the credentials run the
+    # pinned actions below, Node, npm, pnpm, `gh`, `tar` and the scripts of
+    # this repository.
     needs: [ci, release-files]
     runs-on: ubuntu-latest
     permissions:
+      actions: read # what `gh run download` needs
       contents: read
       id-token: write # what npm needs to sign provenance, see the publish step
     steps:
@@ -88,7 +115,6 @@ jobs:
           # Node release ships: 24.23.0 ships 11.21.3. An earlier Node 24
           # would publish the packages and then fail to tag them.
           node-version: ^24.23.0
-          cache: pnpm
           registry-url: https://registry.npmjs.org
 
       - name: Compare the engine with its upstream releases
@@ -100,9 +126,6 @@ jobs:
         # The script needs no installed packages.
         run: node packages/cli/scripts/engine-currency.mjs
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
       - name: Check the tag against the package versions
         # Fails unless every publishable package's version is the tag without
         # its `v`, and derives the dist-tags: `latest` for a version without a
@@ -112,21 +135,23 @@ jobs:
         id: release
         run: node scripts/release-tag.mjs "$GITHUB_REF_NAME"
 
-      - name: Build
-        run: pnpm build
+      - name: Download the npm packages
+        run: gh run download "$GITHUB_RUN_ID" --name npm-packages --dir packed
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Publish to npm
         # Publishes with provenance from a public repository and without it
         # from a private one: npm records provenance only for a public source
-        # repository (docs.npmjs.com/trusted-publishers). `--provenance` would
-        # change nothing here: `pnpm -r publish` hands npm the tag, the
-        # registry and the access, and drops that flag, so npm reads the
-        # setting from NPM_CONFIG_PROVENANCE. With a trusted publisher set up
-        # on npmjs.com for a package, npm documents that it signs in with the
+        # repository (docs.npmjs.com/trusted-publishers), and reads the setting
+        # from NPM_CONFIG_PROVENANCE. With a trusted publisher set up on
+        # npmjs.com for a package, npm documents that it signs in with the
         # job's OIDC token before it falls back to NODE_AUTH_TOKEN (same page).
-        run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --tag "$DIST_TAG"
+        run: node scripts/publish-packages.mjs packed "$VERSION" "$DIST_TAG" $PACKAGES
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
+          PACKAGES: ${{ steps.release.outputs.packages }}
+          VERSION: ${{ steps.release.outputs.version }}
           NPM_CONFIG_PROVENANCE: ${{ github.event.repository.visibility == 'public' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 

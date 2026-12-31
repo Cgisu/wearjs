@@ -237,7 +237,9 @@ npx wear replay --to http://127.0.0.1:5180 --token <token>
 
 ## Privacy
 
-A recording is off until it is started, per start of the server or per press of Record. It is written to the project and nowhere else: no command uploads a recording, and a replay opens no connection.
+A recording is off until it is started, per start of the server or per press of Record. It is written to the project and nowhere else: no command uploads a recording, and `wear replay` opens no connection except to the server that `--to` names.
+
+A recording holds the scripts that ran on the watch, and a replay runs them under Node with your rights. Replay your own recordings, and one from another person only when you would run a program from them: `wear replay` takes a folder outside `.wear/recordings/` only with `--trust`.
 
 - The answer of a call made with `redact` (sign-in, attestation, secure storage) is withheld on the watch before anything is posted: it is replaced by a value of the same shape, with every string `[redacted]`, every number 0 and booleans and null kept. The replay answers with that value and reaches the next screen, and what the app computes from the value differs and is listed.
 - `--redact <name>` puts a plugin's answers and events, or a host's response bodies, under the same rule. A name is a plugin as it is on the bridge (`Health`) or a host (`api.example.com`); `Ui` is refused, because its answers and events carry the screens and the actions the replay needs. Without `--include-app-data`, a withheld value is in no file. With it, the bridge events of a named plugin are written to `events.jsonl` without their arguments and data, and marked `redacted`.

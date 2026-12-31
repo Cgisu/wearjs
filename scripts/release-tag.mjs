@@ -4,9 +4,8 @@
 //   node scripts/release-tag.mjs v0.2.0-alpha.1
 //
 // The tag is `v` followed by the version. Every publishable package (each
-// workspace package under packages/ that is not private, the set that
-// `pnpm -r --filter './packages/**' publish` publishes) must have that
-// version. A version without a prerelease part publishes under `latest`. A
+// workspace package under packages/ that is not private, the set that the
+// release workflow packs and publishes) must have that version. A version without a prerelease part publishes under `latest`. A
 // prerelease publishes under `next`, the newest version before a release,
 // and its label is added as a second dist-tag (`alpha`, `beta`, `rc`): the
 // label is one of PRERELEASE_TAGS, optionally followed by a number (`-alpha`,

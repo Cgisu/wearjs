@@ -28,6 +28,11 @@ export interface LockedPlugin {
   readonly package: string
   readonly version: string
   readonly capability: string
+  /**
+   * The SHA-256 of the descriptor's JSON, so that a change of a field the
+   * lists below do not show (an intent filter, a service type) shows too.
+   */
+  readonly descriptor: string
   readonly watchos: {
     readonly plugin: string
     readonly infoPlist: readonly string[]
@@ -74,6 +79,7 @@ export const lockedPlugin = (plugin: ResolvedPlugin): LockedPlugin => {
     package: plugin.package,
     version: plugin.version,
     capability: ownCapability(plugin),
+    descriptor: createHash('sha256').update(JSON.stringify(plugin.descriptor)).digest('hex'),
     watchos: {
       plugin: watchos.plugin,
       infoPlist: (watchos.infoPlist ?? []).map(entry => `${entry.key} = ${shown(entry.value)}`),
@@ -143,6 +149,10 @@ const lines = (lock: PluginLock | undefined): string[] =>
       values.map(value => `${name} ${value}${of}`)
     return [
       `plugin ${plugin.capability}${of}`,
+      // A lock file written before the field existed has none.
+      ...(plugin.descriptor === undefined
+        ? []
+        : [`descriptor ${plugin.descriptor.slice(0, 12)}${of}`]),
       `watchos plugin ${plugin.watchos.plugin}${of}`,
       ...list('watchos Info.plist', plugin.watchos.infoPlist),
       ...list('watchos background mode', plugin.watchos.backgroundModes),

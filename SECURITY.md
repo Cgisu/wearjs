@@ -46,7 +46,9 @@ Where data and requests from outside the script reach an app or the tools:
   recorder posts them; with `--include-app-data` the session's events,
   which hold the app's state and screens, are written too. No command
   uploads a recording; a copy of one holds the personal data that was in
-  the session.
+  the session. A recording also holds the scripts that ran, and `wear
+replay` runs them under Node with the rights of whoever starts it: one from
+  outside that folder is refused without `--trust`.
 - Sessions saved as files. Save in the inspector writes the events the
   inspector holds to a file where the developer chooses (the browser's
   download, or the editor's save dialog). Without app data, the app's
@@ -116,9 +118,11 @@ Notes for researchers:
   the token a client can read the event stream of the page and of every
   device session (state, screens, logs, plugin calls, requests), send any
   developer-tools command to the apps of those sessions, open a project
-  file in the editor, start and stop recordings, and start a replay with
-  the debugger, whose process opens Node's inspector on a loopback port:
-  whoever connects to that port can run code as the developer.
+  file in the editor, start the app on the target again, or install it when the last
+  install failed,
+  start and stop recordings, and start a replay with the debugger, whose
+  process opens Node's inspector on a loopback port: whoever connects to
+  that port can run code as the developer.
 - Device sessions use a separate per-start device token that is never part
   of the page, and `--embed` a third one that only allows the page to be
   framed. A physical Apple Watch has no token on its side: the CLI reads the
@@ -191,7 +195,9 @@ Notes for researchers:
 - The path of a bundled image that fails to load reaches the system log in
   debug builds only.
 - Known gaps: Gradle dependency verification metadata is not generated, and
-  the dependency audit in CI (`pnpm audit --prod`) covers the npm packages,
-  not the Gradle and Maven libraries of a generated project.
+  the dependency audit in CI (`pnpm audit --prod`, and
+  `scripts/audit-bundled.mjs` for the packages bundled into the inspector)
+  covers the npm packages, not the Gradle and Maven libraries of a generated
+  project.
   [docs/guide/security.md](docs/guide/security.md#what-is-not-covered) lists
   what the runtime does not cover.

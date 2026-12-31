@@ -84,6 +84,35 @@ describe('the lock of the plugins from other packages', () => {
     expect(lockChanges(lock, undefined).every(line => line.startsWith('- '))).toBe(true)
   })
 
+  it('shows a change of a descriptor field that no list names', () => {
+    const enabled = { 'wear-plugin-echo': true }
+    const withService = (fields: object): typeof echo =>
+      ({
+        ...echo,
+        descriptor: {
+          ...echo.descriptor,
+          wearos: {
+            ...echo.descriptor.wearos,
+            components: [
+              {
+                kind: 'service',
+                name: 'com.example.wearecho.EchoService',
+                exported: false,
+                ...fields,
+              },
+            ],
+          },
+        },
+      }) as typeof echo
+    const changes = lockChanges(
+      pluginLock([withService({})], enabled),
+      pluginLock([withService({ foregroundServiceType: 'location' })], enabled),
+    )
+    expect(changes).toHaveLength(2)
+    expect(changes[0]).toMatch(/^- descriptor [0-9a-f]{12} \(wear-plugin-echo 1\.0\.0\)$/)
+    expect(changes[1]).toMatch(/^\+ descriptor [0-9a-f]{12} \(wear-plugin-echo 1\.0\.0\)$/)
+  })
+
   it('is written by "wear sync", reported by "wear sync --check", and removed when nothing is enabled', () => {
     const dir = project(true)
     expect(lockIsStale(dir)).toBe(true)

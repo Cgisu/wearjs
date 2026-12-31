@@ -674,6 +674,33 @@ describe('wear replay', () => {
     )
   })
 
+  it('replays a recording from elsewhere only when it is told to trust it', () => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-replay-other-'))
+    try {
+      const folder = write('2026-12-04-0905-apple-watch', base)
+      const moved = path.join(elsewhere, 'sent')
+      fs.renameSync(folder, moved)
+      const refused = (recording: string): string =>
+        `"${recording}" is not in ${RECORDINGS_DIR}/ of this project. A replay runs the scripts in a recording with your rights: add --trust to replay one whose origin you trust.`
+      expect(() => runReplay(dir, { recording: moved })).toThrow(refused(moved))
+      expect(() => runReplay(dir, { recording: moved, toScenario: true })).toThrow(refused(moved))
+      const up = path.relative(path.join(dir, RECORDINGS_DIR), moved)
+      expect(() => runReplay(dir, { recording: up })).toThrow(refused(up))
+      // A link in the recordings folder leads out of it as well.
+      fs.symlinkSync(moved, folder, 'dir')
+      expect(() => runReplay(dir, { recording: path.basename(folder) })).toThrow(
+        refused(path.basename(folder)),
+      )
+      const trusted = runReplay(dir, { recording: moved, trust: true, setTimeZone: () => {} })
+      expect(trusted.exitCode).toBe(0)
+      fs.rmSync(folder)
+      fs.renameSync(moved, folder)
+      expect(runReplay(dir, { recording: folder, setTimeZone: () => {} }).exitCode).toBe(0)
+    } finally {
+      fs.rmSync(elsewhere, { recursive: true, force: true })
+    }
+  })
+
   it('reads a folder that the dev server wrote', () => {
     const recordings = createRecordings({
       projectDir: dir,

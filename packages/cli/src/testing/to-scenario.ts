@@ -144,8 +144,10 @@ export interface LoadedTable {
 /**
  * The failure table of `plugin`, from `<package>/failures` of the project. The
  * module is bundled with esbuild, as a scenario file is, and evaluated in a
- * context with no globals and no `require`: no code of the package runs in
- * this process. A text instead of the table says why it could not be read.
+ * context with no globals and no `require`. That keeps the names of this
+ * process out of its way and is no security boundary: the module is code of a
+ * dependency of the project. A text instead of the table says why it could not
+ * be read.
  */
 export function loadFailureTable(projectDir: string, plugin: TestPlugin): LoadedTable | string {
   const found = resolvePackage(plugin.package, projectDir)
