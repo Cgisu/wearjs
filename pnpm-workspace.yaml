@@ -10,3 +10,8 @@ packages:
   - 'packages/create-wear'
   - 'packages/testing'
   - 'packages/plugins/*'
+
+overrides:
+  # VitePress 1.6 asks for Vite 5, which has known vulnerabilities in its
+  # development server and gets no more fixes. Remove this with VitePress 2.
+  'vitepress>vite': ^6.4.6
