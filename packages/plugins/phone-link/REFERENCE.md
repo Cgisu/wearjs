@@ -93,8 +93,8 @@ messages to the `message` listeners is reported as
   app that embeds the watch app. `Companion/WearPhoneLink.swift` is the
   iPhone side of the link (`WearPhoneLink.shared`: `activate()`, `send`,
   `updateContext`, `isReachable`, `onMessage`, `onContext`,
-  `onReachabilityChange`, and `latestMessage` / `latestContext`, which keep
-  what arrived while no screen listened) and can be added to any iPhone app with the
+  `onReachabilityChange`, `latestMessage`, the last message since the app
+  started, and `latestContext`) and can be added to any iPhone app with the
   container's bundle id. `Companion/CompanionApp.swift` is a sample screen
   that the app owns. The watch app keeps running without the iPhone app.
 - **Wear OS:** a `phone` module with the watch app's application id and
@@ -107,7 +107,8 @@ in a stored inbox (100 messages at most, the oldest dropped first): setting
 `onMessage` hands them over in the order they were sent. Without
 `onMessage`, `onQueued` tells that a message is waiting, `takeQueued` gives
 the waiting messages with their ids, oldest first, and `ackQueued` removes
-those that were handled. A failure has a code and a message of
+those that were handled. The inbox is not encrypted, and a message is not
+stored after it was handed over or acknowledged. A failure has a code and a message of
 `PHONE_LINK_FAILURES` (its `ios` and `android` sites): a
 `WearPhoneLinkError` on the iPhone; on Android `sendMessage`,
 `transferMessage` and `publishContext` give a `WearPhoneLinkError`, and

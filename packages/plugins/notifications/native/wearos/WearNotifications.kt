@@ -184,10 +184,11 @@ object WearNotificationActions {
    * chosen (not a tap) also removes its notification, which stays on screen
    * otherwise. Tells the handler a choice is waiting. An intent without this
    * install's secret did not come from one of the shell's notifications (the
-   * activity is exported, so another app can start it) and is ignored.
+   * activity is exported, so another app can start it) and is ignored. The
+   * extras of a link's intent are not read at all: any app can send one.
    */
   fun record(context: Context, intent: Intent?) {
-    if (intent == null) return
+    if (intent == null || intent.action == Intent.ACTION_VIEW) return
     // Read once: the same intent is never recorded twice. An intent whose
     // extras cannot be read is ignored (WearOpen.takeStringExtras).
     val extras = WearOpen.takeStringExtras(

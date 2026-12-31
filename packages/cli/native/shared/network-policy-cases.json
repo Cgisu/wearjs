@@ -29,7 +29,10 @@
     { "text": "https://user:pass@api.example.com/", "reason": "URL has a user name or password" },
     { "text": "https://evil.test@api.example.com/", "reason": "URL has a user name or password" },
     { "text": "HTTPS://user@API.example.com", "reason": "URL has a user name or password" },
-    { "text": "//user@cdn.example.com/b", "reason": "URL has a user name or password" }
+    { "text": "//user@cdn.example.com/b", "reason": "URL has a user name or password" },
+    { "text": "https://user@\u0301api.example.com/", "reason": "URL has a user name or password" },
+    { "text": "https://api.example.com\\\u0301evil.test/", "reason": "URL has a backslash before its path" },
+    { "text": "https://api.example.com/\u0301a@b", "reason": null }
   ],
   "urls": [
     { "url": "https://api.example.com/v1?q=1", "allow": ["api.example.com", "*.example.org"], "release": null, "debug": null },

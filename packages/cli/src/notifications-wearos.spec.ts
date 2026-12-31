@@ -155,6 +155,14 @@ describe('notifications capability on, Wear OS', () => {
     expect(test).toContain('fun aChoiceCarriesItsOpenRequest()')
   })
 
+  it('reads no extra of an intent that carries a link', () => {
+    const source = text(generate(withNotifications), `${SRC}WearNotifications.kt`)
+    const record = source.slice(source.indexOf('  fun record(context: Context, intent: Intent?) {'))
+    const link = 'if (intent == null || intent.action == Intent.ACTION_VIEW) return'
+    expect(record).toContain(link)
+    expect(record.indexOf(link)).toBeLessThan(record.indexOf('takeStringExtras('))
+  })
+
   it('arms an inexact alarm and posts what is already due', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
     expect(source).toContain('alarms.setAndAllowWhileIdle(')

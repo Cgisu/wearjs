@@ -24,18 +24,18 @@ import wearjs.shell.WearPhoneLinkInbox
  * through WearPhoneLinkService, which the Data Layer starts when the app is
  * closed and calls while it is open too, so those are not listened for a
  * second time here. The live listener of start() follows the watch's
- * reachability. The callbacks run on the main thread; the latest message
- * and context are kept (in memory and in preferences) for a screen that
- * opens later. Every message from the watch, live or queued, goes to
- * onMessage; while it is null the messages wait in a persisted inbox keyed
- * by id (100 at most) and are handed over, in id order, when it is set.
+ * reachability. The callbacks run on the main thread. Every message from
+ * the watch, live or queued, goes to onMessage; while it is null the
+ * messages wait in a persisted inbox keyed by id (100 at most) and are
+ * handed over, in id order, when it is set. A message that was handed over
+ * or acknowledged is no longer stored; the latest one stays in memory, for a
+ * screen that opens later, and the latest context in preferences.
  * Without onMessage, onQueued tells that a message is waiting: takeQueued
  * gives the waiting messages and ackQueued removes those handled. A failure
  * is a WearPhoneLinkError: a code and the message of the PhoneLink failure table.
  */
 object WearPhoneLink {
   private const val PREFS = "wear_phone_link"
-  private const val KEY_MESSAGE = "message"
   private const val KEY_CONTEXT = "context"
   private const val KEY_INBOX = "inbox"
 
@@ -55,7 +55,7 @@ object WearPhoneLink {
   var onContext: ((JSONObject) -> Unit)? = null
   var onReachabilityChange: ((Boolean) -> Unit)? = null
 
-  /** The latest message and context received from the watch, or null. */
+  /** The latest message this process received from the watch, and the latest context, or null. */
   @Volatile var lastMessage: JSONObject? = null
     private set
   @Volatile var lastContext: JSONObject? = null
@@ -233,7 +233,6 @@ object WearPhoneLink {
 
   private fun restore(app: Context) {
     val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    if (lastMessage == null) lastMessage = WearPhoneLinkCodec.decodeText(prefs.getString(KEY_MESSAGE, null))
     if (lastContext == null) lastContext = WearPhoneLinkCodec.decodeText(prefs.getString(KEY_CONTEXT, null))
   }
 
@@ -252,24 +251,27 @@ object WearPhoneLink {
     } catch (e: Exception) {
       null
     }
-    if (id != null && message != null) accept(app, id, message)
+    // An item whose message could not be written stays; start() reads it again.
+    if (id != null && message != null && !accept(app, id, message)) return
     Wearable.getDataClient(app).deleteDataItems(uri)
   }
 
-  /** Keeps the message as the latest one and in the inbox, then hands the inbox over. */
-  private fun accept(app: Context, id: String, message: JSONObject) {
+  /** Writes the message to the inbox, then hands the inbox over. False when it could not be written. */
+  private fun accept(app: Context, id: String, message: JSONObject): Boolean {
     appContext = app.applicationContext
     val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     lastMessage = message
+    var written = false
     val added = synchronized(inboxLock) {
       val inbox = WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))
       val stored = inbox.add(id, message.toString())
-      prefs.edit().putString(KEY_MESSAGE, message.toString()).putString(KEY_INBOX, inbox.toJson()).apply()
+      written = prefs.edit().putString(KEY_INBOX, inbox.toJson()).commit()
       stored
     }
     main.post {
       if (onMessage != null) drain(app) else if (added) onQueued?.invoke()
     }
+    return written
   }
 
   /** Hands the waiting messages to onMessage in id order, removing each after it was handed over (main thread). */

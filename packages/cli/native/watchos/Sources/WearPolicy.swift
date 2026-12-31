@@ -79,14 +79,16 @@ func wearFetchConfiguration() -> URLSessionConfiguration {
 /// an authority (two or more), and the authority runs to the next "/", "?" or
 /// "#". Spaces and control characters around the text are ignored.
 func wearUrlFormViolation(_ text: String) -> String? {
-  var rest = Substring(text)
-  while let first = rest.unicodeScalars.first, first.value <= 0x20 { rest = rest.dropFirst() }
-  while let last = rest.unicodeScalars.last, last.value <= 0x20 { rest = rest.dropLast() }
+  // Scalars, not characters: "@" with a combining mark is one other character.
+  var rest = text.unicodeScalars[...]
+  while let first = rest.first, first.value <= 0x20 { rest = rest.dropFirst() }
+  while let last = rest.last, last.value <= 0x20 { rest = rest.dropLast() }
   if let colon = rest.firstIndex(of: ":") {
     let scheme = rest[rest.startIndex..<colon]
+    let letters: (Unicode.Scalar) -> Bool = { ("a"..."z").contains($0) || ("A"..."Z").contains($0) }
     let isScheme =
-      !scheme.isEmpty && scheme.first!.isASCII && scheme.first!.isLetter
-      && scheme.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "+" || $0 == "." || $0 == "-") }
+      scheme.first.map(letters) == true
+      && scheme.allSatisfy { letters($0) || ("0"..."9").contains($0) || $0 == "+" || $0 == "." || $0 == "-" }
     if isScheme { rest = rest[rest.index(after: colon)...] }
   }
   let lead = rest.prefix { $0 == "/" || $0 == "\\" }

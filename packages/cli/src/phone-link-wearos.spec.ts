@@ -502,9 +502,17 @@ describe('phoneLink capability on, Wear OS phone module', () => {
     expect(source).toContain('main.post { drain(app) }')
     // Live messages no longer reach onMessage directly.
     expect(source).not.toContain('onMessage?.invoke')
-    // The last message and context stay persisted.
-    expect(source).toContain('putString(KEY_MESSAGE, message.toString())')
+    // A handled message is stored nowhere: the latest one stays in memory only.
+    expect(source).not.toContain('KEY_MESSAGE')
     expect(source).toContain('putString(KEY_CONTEXT, context.toString())')
+  })
+
+  it('deletes a queued message from the Data Layer only once it is written', () => {
+    const source = text(files, `${PHONE_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('written = prefs.edit().putString(KEY_INBOX, inbox.toJson()).commit()')
+    expect(source).toMatch(
+      /if \(id != null && message != null && !accept\(app, id, message\)\) return\n\s+Wearable\.getDataClient\(app\)\.deleteDataItems\(uri\)/,
+    )
   })
 
   it('has a button in the sample that queues a message', () => {

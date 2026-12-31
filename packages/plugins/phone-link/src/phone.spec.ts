@@ -343,6 +343,11 @@ describe('the Capacitor plugin', () => {
     for (const source of [...swiftPackage.matchAll(/^ {8}"([^"]+\.swift)",$/gm)].map(m => m[1])) {
       expect(fs.existsSync(path.join(root, source))).toBe(true)
     }
+    // The inbox is kept in user defaults, which an app has to declare.
+    const privacy = 'capacitor/ios/PrivacyInfo.xcprivacy'
+    expect(swiftPackage).toContain(`resources: [.process("${privacy}")]`)
+    expect(read(privacy)).toContain('<string>NSPrivacyAccessedAPICategoryUserDefaults</string>')
+    expect(read(privacy)).toContain('<string>CA92.1</string>')
     expect(manifest.capacitor).toEqual({
       ios: { src: 'capacitor/ios' },
       android: { src: 'capacitor/android' },

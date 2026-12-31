@@ -166,6 +166,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A message of the watch does not stay in the phone app's storage after it was
+  handed over or acknowledged. `latestMessage` on the iPhone and `lastMessage`
+  on Android hold the last message since the app started; a message that no one
+  has taken waits in the inbox, as before. On Android, a queued message is
+  deleted from the Data Layer only once it is written to the inbox.
+- The Capacitor plugin of `@wearjs/plugin-phone-link` brings a privacy manifest
+  for the iPhone that declares its use of user defaults.
+- On Wear OS, `fetch` refuses a URL with a user name or password behind a
+  leading `url:`, and on watchOS one whose `@` or backslash carries a combining
+  mark.
+- On Wear OS, the notifications plugin does not read the extras of a link's
+  intent.
 - The VS Code extension can be packaged from a beta or a release candidate. The
   package script refused such a version, so its tag would have stopped the
   release workflow before the publish. An alpha, beta or release candidate of a

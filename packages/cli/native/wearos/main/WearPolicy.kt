@@ -100,9 +100,12 @@ fun wearUrlFormViolation(text: String): String? {
  * it: HTTPS only, and in a debuggable build also plain HTTP to a loopback
  * host or to 10.0.2.2, the emulator's name for the development machine; with
  * a non-empty [allow], only the hosts it allows. The form of the URL's text
- * is checked before it is parsed (wearUrlFormViolation).
+ * is checked before it is parsed (wearUrlFormViolation), and here once more
+ * as the parser reads it: java.net.URL drops a leading "url:", after which
+ * the text can hold a user name that the first check did not see.
  */
 fun wearNetworkViolation(url: URL, debuggable: Boolean, allow: List<String>): String? {
+  wearUrlFormViolation(url.toExternalForm())?.let { return it }
   val scheme = url.protocol.lowercase()
   val host = (url.host ?: "").lowercase().removePrefix("[").removeSuffix("]").removeSuffix(".")
   if (host.isEmpty()) return "URL has no host"
@@ -156,7 +159,6 @@ class WearRedirects(start: URL, method: String, private val debuggable: Boolean,
     if (count >= WEAR_MAX_REDIRECTS) return "too many redirects"
     wearUrlFormViolation(location)?.let { return "blocked by network policy: $it" }
     val next = URL(url, location)
-    wearUrlFormViolation(next.toExternalForm())?.let { return "blocked by network policy: $it" }
     wearNetworkViolation(next, debuggable, allow)?.let { return "blocked by network policy: $it" }
     count++
     if (wearOrigin(next) != wearOrigin(url)) dropsCredentials = true

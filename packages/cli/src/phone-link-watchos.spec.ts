@@ -183,11 +183,10 @@ describe('phone link capability on, watchOS', () => {
   it('keeps what arrived before a screen listened on the iPhone', () => {
     const phone = text(files, 'Companion/WearPhoneLink.swift')
     // A message can wake the app in the background before any callback is set.
-    expect(phone).toContain(
-      'public private(set) var latestMessage: [String: Any]? = WearPhoneLink.storedMessage()',
-    )
-    // The system may end the app a message woke before anyone opens it.
-    expect(phone).toContain('UserDefaults.standard.set(')
+    // It waits in the inbox until it is taken and is stored nowhere else.
+    expect(phone).toContain('public private(set) var latestMessage: [String: Any]?\n')
+    expect(phone).toContain('} else if self.inbox.add(id: id, json: text) {')
+    expect(phone).not.toContain('UserDefaults')
     expect(phone).toMatch(
       /self\.latestMessage = object\n\s+if let handler = self\.onMessage \{\n\s+handler\(object\)/,
     )

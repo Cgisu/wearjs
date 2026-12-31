@@ -87,19 +87,13 @@ public final class WearPhoneLink: NSObject, WCSessionDelegate {
   /// called once the session is active.
   public var onReachabilityChange: ((Bool) -> Void)?
 
-  /// The message the watch sent most recently, if any. It is kept on disk: the
-  /// system may end an app that a message woke in the background before anyone
-  /// opens it.
-  public private(set) var latestMessage: [String: Any]? = WearPhoneLink.storedMessage()
+  /// The message this process received most recently, if any. It is not
+  /// stored: a message that no one has taken waits in the inbox, also when the
+  /// system ends an app that the message woke in the background.
+  public private(set) var latestMessage: [String: Any]?
 
-  private static let messageKey = "wearjs.phoneLink.latestMessage"
   /// The messages not handed over yet. Only touched on the main queue.
   private let inbox = WearPhoneLinkInbox()
-
-  private static func storedMessage() -> [String: Any]? {
-    guard let text = UserDefaults.standard.string(forKey: messageKey) else { return nil }
-    return WearPhoneLinkCodec.decode(Data(text.utf8))
-  }
 
   /// Whether the watch app can receive a message right now.
   public var isReachable: Bool {
@@ -238,7 +232,6 @@ public final class WearPhoneLink: NSObject, WCSessionDelegate {
   private func deliverMessage(_ data: Data, id: String = WearPhoneLinkCodec.newQueueId()) {
     guard let object = WearPhoneLinkCodec.decode(data), let text = String(data: data, encoding: .utf8)
     else { return }
-    UserDefaults.standard.set(text, forKey: WearPhoneLink.messageKey)
     DispatchQueue.main.async {
       self.latestMessage = object
       if let handler = self.onMessage {

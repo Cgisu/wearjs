@@ -64,6 +64,7 @@ else await PhoneLink.transfer({ message: { kind: 'ping' } })
 - A `send` from the phone reaches the watch only while the watch app is in front with the screen on, on each platform; when the screen goes dark the watch is not reachable. What must arrive anyway goes through `transfer` or `updateContext`.
 - `transfer` messages may be held for minutes to save power, and the system may start a closed app in the background to take them. On the watch they wait in the shell and reach the app's `message` listeners, in order, when the app next runs.
 - For something the person must see at once while the watch app is closed, send a notification from the phone; the platform shows the phone's notifications on the watch.
+- Messages that wait and the latest context are stored on each side without encryption; do not send a credential in them ([Security](../guide/security.md#storage-and-secure-storage)).
 - `updateContext` keeps only the latest state on each side, and a context published while the other app was closed arrives when it opens.
 - The development fallback records `send`, `transfer` and `updateContext`, reports the phone as unreachable, and rejects `send` until a test sets it reachable, as a watch does with no phone nearby.
 
@@ -80,7 +81,7 @@ if (reachable) await PhoneLink.send({ message: { kind: 'ping' } })
 await PhoneLink.updateContext({ context: { phoneTime: Date.now() } })
 ```
 
-A `message` listener also gets the messages that arrived while it did not exist, in the order they were sent. In a browser the plugin behaves as the development fallback of the watch: no watch is reachable and `send` rejects with `UNAVAILABLE`.
+A `message` listener also gets the messages that arrived while it did not exist, in the order they were sent. A script that runs in the page that has the plugin can read the watch's messages and send to the watch, so load no foreign content in that page. In a browser the plugin behaves as the development fallback of the watch: no watch is reachable and `send` rejects with `UNAVAILABLE`.
 
 Set `"phoneLink": { "phoneApp": "external" }` in the watch project's `wear.config.json`: `wear sync` then writes no Companion target and no `phone` module, `wear run` installs no phone app, and the watch app keeps the keys that pair it with your app. The pairing needs:
 

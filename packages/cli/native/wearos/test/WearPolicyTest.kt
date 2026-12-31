@@ -44,6 +44,21 @@ class WearPolicyTest {
   private fun requestViolation(text: String, debuggable: Boolean, allow: List<String>): String? =
     wearUrlFormViolation(text) ?: wearNetworkViolation(URL(text), debuggable, allow)
 
+  /** java.net.URL drops a leading "url:", so the user name shows only in the parsed URL. */
+  @Test
+  fun aUserNameBehindTheUrlPrefixIsRefusedFromTheParsedUrl() {
+    for (text in listOf("url:https://user:pass@api.example.com/x", "URL:https://evil.test@api.example.com/")) {
+      assertNull(text, wearUrlFormViolation(text))
+      assertEquals(text, "URL has a user name or password", requestViolation(text, false, emptyList()))
+    }
+    assertNull(requestViolation("url:https://api.example.com/x", false, listOf("api.example.com")))
+    val redirects = WearRedirects(URL("https://api.example.com/"), "GET", false, emptyList())
+    assertEquals(
+      "blocked by network policy: URL has a user name or password",
+      redirects.follow(302, "url:https://user@api.example.com/x"),
+    )
+  }
+
   @Test
   fun aReleaseBuildReachesHttpsOnlyAndADebuggableBuildAlsoLoopback() {
     for (case in cases.getJSONArray("urls").objects()) {
