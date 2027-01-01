@@ -80,7 +80,7 @@ describe('the script', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-notes-'))
     try {
       const file = path.join(dir, 'release', 'notes.md')
-      const result = run('v0.2.0-alpha.2', file)
+      const result = run('v0.2.0-alpha.1', file)
       expect(result.stderr).toBe('')
       expect(result.status).toBe(0)
       expect(fs.readFileSync(file, 'utf8')).toMatch(/^### /)

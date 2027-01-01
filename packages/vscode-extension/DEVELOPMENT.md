@@ -204,8 +204,7 @@ pnpm --filter wearjs-vscode package
   `node_modules` is packaged.
 - The Marketplace takes `major.minor.patch` only, so the staged manifest carries the
   version mapped from the workspace version: a pre-release is written into
-  the minor before its release (`0.2.0-alpha.2` as `0.1.1002`, `1.0.0-rc.1` as
-  `0.99.3001`) and packaged with `--pre-release`; a version without a pre-release tag is used as it is.
+  the minor before its release (`1.0.0-rc.1` as `0.99.3001`) and packaged with `--pre-release`; a version without a pre-release tag is used as it is.
   The tracked `package.json` is not changed.
 - vsce rewrites the README's relative links to the repository; the script points them at
   this package's folder (`repository.directory`), which vsce does not read by itself.

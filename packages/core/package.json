@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/core",
-  "version": "0.2.0-alpha.2",
+  "version": "1.0.0-rc.1",
   "description": "wear.js core runtime: platform detection, plugin registry, and the native bridge for smartwatch host shells",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

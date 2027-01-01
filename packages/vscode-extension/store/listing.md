@@ -100,7 +100,7 @@ SVG, which the walkthrough itself allows; they are not README images.
 
 ## Pre-release channel
 
-While wear.js is 0.x the extension goes out as a pre-release:
+A version with a pre-release tag goes out as a pre-release:
 
 - `vsce publish --pre-release` needs `engines.vscode` of 1.63 or later;
   `^1.93.0` qualifies.
@@ -111,8 +111,8 @@ While wear.js is 0.x the extension goes out as a pre-release:
   workspace version in a staged copy of the manifest: a pre-release
   is written into the minor before its release, so that the release is the
   newer version, and marked as a pre-release. The patch is 1000 + N for
-  `alpha.N`, 2000 + N for `beta.N` and 3000 + N for `rc.N`: `0.2.0-alpha.2`
-  becomes `0.1.1002` and `1.0.0-rc.1` becomes `0.99.3001`. A workspace version
+  `alpha.N`, 2000 + N for `beta.N` and 3000 + N for `rc.N`: `1.0.0-rc.1`
+  becomes `0.99.3001`. A workspace version
   without a pre-release tag is used as it is. The tracked `package.json` keeps the workspace version. The mapping can
   change before the first publication (see open decisions).
 
@@ -168,9 +168,9 @@ not part of the repository yet; adding it is a CI change. The steps:
 
 ## Open decisions
 
-| Decision          | Notes                                                                                                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Publisher id      | Permanent once created. `package.json` holds `publisher-id-not-chosen` until then. Use the same name for the Open VSX namespace.                                                                                     |
-| Published version | The Marketplace rejects `0.2.0-alpha.2`. The package script writes a pre-release into the minor before its release (`0.1.1002`) and takes a version without a tag as it is. Changeable before the first publication. |
-| Screenshot home   | The documentation site, once its domain is chosen; until then the README has no images.                                                                                                                              |
-| Categories        | `Other` and `Snippets` today; `Linters` would fit the diagnostics but they come from `wear doctor` and `wear sync --check`, not from a linter.                                                                       |
+| Decision          | Notes                                                                                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Publisher id      | Permanent once created. `package.json` holds `publisher-id-not-chosen` until then. Use the same name for the Open VSX namespace.                                                                                   |
+| Published version | The Marketplace rejects `1.0.0-rc.1`. The package script writes a pre-release into the minor before its release (`0.99.3001`) and takes a version without a tag as it is. Changeable before the first publication. |
+| Screenshot home   | The documentation site, once its domain is chosen; until then the README has no images.                                                                                                                            |
+| Categories        | `Other` and `Snippets` today; `Linters` would fit the diagnostics but they come from `wear doctor` and `wear sync --check`, not from a linter.                                                                     |

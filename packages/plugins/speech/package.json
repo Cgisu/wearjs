@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-speech",
-  "version": "0.2.0-alpha.2",
+  "version": "1.0.0-rc.1",
   "description": "wear.js speech plugin: spoken text and short cue sounds on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

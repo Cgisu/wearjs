@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/devtools",
-  "version": "0.2.0-alpha.2",
+  "version": "1.0.0-rc.1",
   "description": "Inspector for wear.js apps: a session model over the developer-tools protocol and a Vue UI that runs in a page, a browser panel or an editor webview",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

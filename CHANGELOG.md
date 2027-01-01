@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2027-01-02
+
 ### Added
 
 - A phone app built with Capacitor 9 can talk to the watch app:
@@ -77,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   permission to show notifications, once per install, unless the app has asked
   with `Notifications.requestPermissions()`. The call resolves before the user
   answers, and a refusal does not stop the session or the workout.
+
+- `select` and `whenever` of a `@wearjs/wearx` store take an optional last
+  argument, `equal(next, prev)`, which decides whether the new value is the
+  same as the one read before. Without it the comparison is
+  `Object.is`, as before. `shallowEqual` is exported for derived arrays and
+  objects: a screen that selects `runs.filter(...)` with it renders again
+  only when an entry differs, not after every write to the store.
 
 ### Changed
 
@@ -154,11 +163,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extension. A release without a prerelease part moves the npm tag `next` as
   well, unless `next` names a newer prerelease.
 
+- A key under `watchos` that a capability makes required (the two health
+  texts, `watchos.motionUsageDescription`, `watchos.locationUsageDescription`,
+  `watchos.sessionType`) is required when the project has watchOS, that is
+  when `platforms/watchos` exists or the command adds or generates watchOS.
+  A project with Wear OS only, or with no platform yet, loads, syncs and
+  passes `wear doctor` with `capabilities.health` on and no text for Apple's
+  permission prompt; `wear add watchos` in it stops with the same message
+  as before, and writes nothing. A text that is present is checked in every
+  project. `create-wear` turns on a plugin whose missing keys are all under
+  `watchos` when the chosen watches do not include watchOS.
+- The notes of `wear doctor` about store declarations cover the platforms the
+  project has. A project with Wear OS only gets no note about HealthKit, App
+  Privacy or watchOS background modes, and one with watchOS only gets none
+  about Play Console. Before the first `wear add` they cover each store, as
+  before.
+- The release workflow moves npm's `latest` to each new prerelease while no
+  version without a prerelease part exists (`scripts/latest-tag.mjs`). npm
+  pointed `latest` at `0.2.0-alpha.1`, the first version of each package, and
+  an install without a tag would have kept that version.
+- Tempo (`examples/tempo`) has Lap and End run side by side on the Run screen,
+  and distance beside time on the summary.
+
 ### Removed
 
 - Rhino as an engine of the Wear OS shell, and the setting `wearos.engine`
-  with it: the shell runs QuickJS, whose 32-bit library (`armeabi-v7a`) has
-  passed on a watch. A `wear.config.json` that names another engine stops
+  with it: the shell runs QuickJS, on 32-bit watches (`armeabi-v7a`) as well. A `wear.config.json` that names another engine stops
   every command that reads it, with the change to make; one that still says
   `"quickjs"` loads and gets the warning for an unknown key. The next
   `wear sync` removes the Rhino files of the shell. Migration: remove
@@ -190,8 +220,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package script refused such a version, so its tag would have stopped the
   release workflow before the publish. An alpha, beta or release candidate of a
   version that ends in `.0` is now written into the minor before its release and
-  is older than it: `0.2.0-alpha.2` is `0.1.1002` instead of `0.2.2`, and
-  `1.0.0-rc.1` is `0.99.3001`.
+  is older than it: `1.0.0-rc.1` is `0.99.3001`.
 - Wear OS: a progress ring moves to a new value while the screen is on. It kept
   the value it was first drawn with until the screen dimmed or opened again.
 - Wear OS: a screen whose content is all narrower than the display, such as a
@@ -206,7 +235,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, because the scrolling ended the step that shows a screen once its first
   line is clear of the time.
 - The message that stops a native build on a nearly full disk rounds the free
-  space down. With 3.96 GB free it said that 4.0 GB is less than the 4 GB needed.
+  space down.
 - The charts of the inspector's Performance panel name the highest value as the
   peak. They named the top of the scale, which is the limit when every render is
   below it.
@@ -258,41 +287,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Wear OS, a permission request made while another one is on the screen
   waits for it. Before, the system answered the second at once without asking,
   and both calls resolved before the user had chosen.
-
-## [0.2.0-alpha.2] - 2026-12-14
-
-### Added
-
-- `select` and `whenever` of a `@wearjs/wearx` store take an optional last
-  argument, `equal(next, prev)`, which decides whether the new value is the
-  same as the one read before. Without it the comparison is
-  `Object.is`, as before. `shallowEqual` is exported for derived arrays and
-  objects: a screen that selects `runs.filter(...)` with it renders again
-  only when an entry differs, not after every write to the store.
-
-### Changed
-
-- A key under `watchos` that a capability makes required (the two health
-  texts, `watchos.motionUsageDescription`, `watchos.locationUsageDescription`,
-  `watchos.sessionType`) is required when the project has watchOS, that is
-  when `platforms/watchos` exists or the command adds or generates watchOS.
-  A project with Wear OS only, or with no platform yet, loads, syncs and
-  passes `wear doctor` with `capabilities.health` on and no text for Apple's
-  permission prompt; `wear add watchos` in it stops with the same message
-  as before, and writes nothing. A text that is present is checked in every
-  project. `create-wear` turns on a plugin whose missing keys are all under
-  `watchos` when the chosen watches do not include watchOS.
-- The notes of `wear doctor` about store declarations cover the platforms the
-  project has. A project with Wear OS only gets no note about HealthKit, App
-  Privacy or watchOS background modes, and one with watchOS only gets none
-  about Play Console. Before the first `wear add` they cover each store, as
-  before.
-- The release workflow moves npm's `latest` to each new prerelease while no
-  version without a prerelease part exists (`scripts/latest-tag.mjs`). npm
-  pointed `latest` at `0.2.0-alpha.1`, the first version of each package, and
-  an install without a tag would have kept that version.
-- Tempo (`examples/tempo`) has Lap and End run side by side on the Run screen,
-  and distance beside time on the summary.
 
 ## [0.2.0-alpha.1] - 2026-12-13
 
