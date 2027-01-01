@@ -64,6 +64,7 @@ export default [
       '!docs/guide.spec.ts',
       '!docs/site.spec.ts',
       '!docs/site-build.spec.ts',
+      '!docs/home-example.spec.ts',
       '!docs/example/',
       '!docs/.vitepress/',
       'docs/.vitepress/cache/',

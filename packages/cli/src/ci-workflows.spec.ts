@@ -151,6 +151,19 @@ describe('the workflows', () => {
     }
   })
 
+  it('run the tests that need the built packages after the build', () => {
+    const steps = workflows['ci.yml'].jobs.test.steps ?? []
+    const at = (text: string): number => steps.findIndex(step => step.run?.includes(text))
+    for (const spec of [
+      'packages/cli/src/testing/to-scenario-roundtrip.spec.ts',
+      'docs/home-example.spec.ts',
+    ]) {
+      expect(fs.existsSync(path.join(WORKFLOWS, '../..', spec)), spec).toBe(true)
+      expect(at(spec), spec).toBeGreaterThan(at('pnpm build'))
+      expectBinding(steps[at(spec)])
+    }
+  })
+
   it('compare the engines with their upstream releases weekly', () => {
     const workflow = workflows['engine-currency.yml']
     expect(workflow.on).toHaveProperty('schedule')
