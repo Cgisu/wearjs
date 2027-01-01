@@ -148,13 +148,44 @@ await runSuite('documentation site', async suite => {
     await shows(lit, 30, 'marks lit for 4 of 8')
   })
 
+  await suite.step('the ring turns to its new value, and jumps with reduced motion', async () => {
+    const add = `[...document.querySelectorAll('[data-on=wearos] .live button')].find(b => b.textContent.includes('Add a cup'))`
+    /** How many lengths each ring has between `from` and `to` in the second after a tap. */
+    const between = async (from, to) => {
+      await page.evaluate(`{
+        const seen = [new Set(), new Set()], end = performance.now() + 1000
+        const read = () => {
+          document.querySelectorAll('.live .wear-ring-value').forEach((ring, i) => seen[i].add(parseFloat(getComputedStyle(ring).strokeDasharray)))
+          if (performance.now() < end) requestAnimationFrame(read)
+          else window.ringSeen = seen.map(each => [...each])
+        }
+        window.ringSeen = undefined
+        read()
+      }`)
+      await click(add)
+      await page.waitForExpression('!!window.ringSeen', 'the second after the tap')
+      const seen = await page.evaluate('window.ringSeen')
+      equal(
+        seen.map(each => each.at(-1)),
+        [to, to],
+        'the rings at the end',
+      )
+      return seen.map(each => each.filter(value => value > from && value < to).length)
+    }
+    const turned = await between(50, 62.5)
+    if (turned.some(count => count < 3)) throw new Error(`lengths on the way: ${turned}`)
+    await media([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+    equal(await between(62.5, 75), [0, 0], 'lengths on the way with reduced motion')
+    await media([{ name: 'prefers-color-scheme', value: 'light' }])
+  })
+
   await suite.step('the example is still there after a visit to another page', async () => {
     await click(one('.cards a'))
     await shows('location.pathname', '/guide/getting-started', 'the address')
     await click(one('.logo'))
     await shows(
       `[...document.querySelectorAll('.live')].map(e => /(\\d) of 8/.exec(e.textContent)?.[1])`,
-      ['4', '4'],
+      ['6', '6'],
       'cups after coming back',
     )
   })

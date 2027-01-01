@@ -49,10 +49,39 @@ const host: UiHost = {
   },
 }
 
+const RING_MS = 600
+/** A ring without a value, in the 100 units of its circle. */
+const EMPTY_RING = '0px, 100px'
+const ringIn = (element: HTMLElement): Element | null => element.querySelector('.wear-ring-value')
+
+/**
+ * Turns the ring of a watch from the value it showed to the one it shows now.
+ * The preview draws each render with new elements, so a style alone cannot.
+ */
+function turnRing(element: HTMLElement, from: string): void {
+  const ring = ringIn(element)
+  if (!ring || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const to = getComputedStyle(ring).strokeDasharray
+  if (to === from) return
+  ring.animate([{ strokeDasharray: from }, { strokeDasharray: to }], {
+    duration: RING_MS,
+    easing: 'ease-out',
+  })
+}
+
 /** Puts a watch on the page and starts the app with the first one. */
 export async function showOn(element: HTMLElement, skin: Skin): Promise<() => void> {
   const preview = mountPreview(element, { skin })
-  const own = createPreviewHost(preview)
+  const drawn = createPreviewHost(preview)
+  const own: UiHost = {
+    ...drawn,
+    render(payload) {
+      const ring = ringIn(element)
+      const from = ring ? getComputedStyle(ring).strokeDasharray : EMPTY_RING
+      drawn.render(payload)
+      turnRing(element, from)
+    },
+  }
   hosts.add(own)
   own.onAction(action => {
     tell('tap', labelOf(action.handlerId))
