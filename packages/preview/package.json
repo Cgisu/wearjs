@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/preview",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "Browser preview of wear.js render payloads: a pure renderer, a DOM mount and a stylesheet",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

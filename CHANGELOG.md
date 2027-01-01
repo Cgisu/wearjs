@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-02
+
+The first release without a pre-release tag. The code of the packages is that of
+`1.0.0-rc.1`, whose [section](CHANGELOG.md#100-rc1---2027-01-01) lists what was added, changed and
+fixed since `0.2.0-alpha.1`. The [guide](https://wearjs.dev) describes what wear.js
+contains, and the [roadmap](ROADMAP.md) names its known limits and what follows.
+
 ### Changed
 
 - The packages name `https://wearjs.dev` as their home page on npm.

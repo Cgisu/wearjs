@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-haptics",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "wear.js haptics plugin: haptic feedback on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

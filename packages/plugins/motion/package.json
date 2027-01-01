@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-motion",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "wear.js motion plugin: accelerometer, gyroscope, steps and altitude on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-location",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "wear.js location plugin: the watch's position on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

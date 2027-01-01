@@ -1,6 +1,6 @@
 {
   "name": "create-wear",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "Create a wear.js smartwatch app: npm create wear my-app",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

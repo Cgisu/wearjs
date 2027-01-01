@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/wearx",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "wearx: explicit, selector-based global state for wear.js apps",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

@@ -3,27 +3,8 @@
 wear.js is a JavaScript runtime for smartwatch apps: app logic and a
 declarative UI, drawn with SwiftUI on watchOS and Compose on Wear OS.
 
-The published version is `1.0.0-rc.1`, the release candidate of `1.0.0`. What
-it contains is described in the [guide](https://wearjs.dev) and listed in the
-[changelog](CHANGELOG.md).
-
-## Toward 1.0
-
-`v1.0.0` is tagged when all of this is done:
-
-- Every CI job passes on the release commit.
-- The emulator, simulator, browser and editor checks pass on the release
-  commit, and so do the watch checks that run without a person.
-- Both platforms meet the store requirements in force at the release.
-- The repository is public and accepts private vulnerability reports.
-- The guide is online.
-- The packages are published from CI with provenance and without an access token.
-- `1.0.0-rc.1` is on npm, and a project made from the published packages runs
-  on each platform.
-
-A release build of the example app has been accepted as an upload by App Store
-Connect and by Google Play. No store review of an app has finished yet, so the
-answers on the [Shipping](docs/guide/shipping.md) page are not confirmed by one.
+The published version is `1.0.0`. What it contains is described in the
+[guide](https://wearjs.dev) and listed in the [changelog](CHANGELOG.md).
 
 ## What 1.0 contains
 
@@ -89,6 +70,10 @@ These have not run on a watch yet and stay open after 1.0:
 
 ## Known limits
 
+- No store review of an app has finished yet. A release build of the example app
+  has been accepted as an upload by App Store Connect and by Google Play, so the
+  answers on the [Shipping](docs/guide/shipping.md) page are not confirmed by a
+  review.
 - An action of a notification opens the app; it cannot be handled in the
   background.
 - Daily health totals arrive while the app runs.

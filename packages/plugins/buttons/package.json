@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-buttons",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "wear.js buttons plugin: presses of a watch's multifunction buttons",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
