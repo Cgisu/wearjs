@@ -267,9 +267,13 @@ function writeRuns(dir, prepared, engine, platforms = PLATFORMS) {
   }
 }
 
-/** The allocation loop of the memory run: one entry that never ends by itself. */
+/**
+ * The allocation loop of the memory run: one entry that never ends by itself.
+ * It has to reach the memory limit long before the time limit of an entry, on
+ * a slow 32-bit watch as well, so each step allocates and does little else.
+ */
 const ALLOCATE =
-  "(function () { var keep = []; for (;;) keep.push(new Array(100000).join('x') + keep.length) })()\n"
+  "(function () { var keep = []; for (;;) keep.push('x'.repeat(100000) + keep.length) })()\n"
 
 /** The transcript of the memory run: the entry fails out of memory, and the next one works. */
 const MEMORY_TRANSCRIPT = [{ error: true }, { outOfMemory: true }, { usable: 1000 }]
