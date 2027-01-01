@@ -845,7 +845,7 @@ thead th {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 28px 56px;
-  align-items: end;
+  align-items: start;
   padding-block: clamp(36px, 4vw, 56px) clamp(28px, 2.6vw, 36px);
 }
 .hero h1 {
