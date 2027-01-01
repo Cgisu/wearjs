@@ -39,6 +39,9 @@ const rowsAtTop = ({ elements }) => {
   return rows.filter(row => row.away - rows[0].away < 6).map(row => row.name)
 }
 
+/** A straight line of about 1.5 km for the simulated position (step 9). */
+const ROUTE = ['37.4220,-122.0840', '37.4355,-122.0840']
+
 const CORE_STEPS = [
   {
     name: STARTER,
@@ -196,6 +199,52 @@ const CORE_STEPS = [
       const errors = shellErrors(file, since)
       if (errors.length > 0) throw new Error(`shell errors: ${errors.join(' / ')}`)
       return 'Previous, Next, Play and Previous again: P2 M1 N1'
+    },
+  },
+  {
+    name: '9 location: positions of a simulated route, one position, then PERMISSION_DENIED after revoke',
+    needs: [PROBE],
+    run: async context => {
+      const { agent, sim } = context
+      const bundleId = bundleOf(projects.probe)
+      sim.privacy('grant', 'location', bundleId)
+      sim.startRoute(ROUTE)
+      try {
+        await startApp(context, projects.probe)
+        await openProbe(context, 'location', /fixes \d+ accuracy/)
+        await agent.tapText('Start')
+        const started = await agent.readAtTop(
+          /\w+ (precise|approximate) updating|[A-Z_]{4,}/,
+          'the updates',
+        )
+        if (started[0] !== 'granted precise updating') throw new Error(`start: ${started[0]}`)
+        const moving = await agent.readAtTop(/fixes ([3-9]|\d{2,}) accuracy \d+/, 'three positions')
+        await agent.tapText('Stop')
+        await agent.readAtTop(/stopped/, 'the updates stopped')
+        // The probe still listens, so the count shows a position that comes after Stop.
+        await sleep(1500)
+        const [, atStop] = await agent.readAtTop(/fixes (\d+)/, 'the count after Stop')
+        await sleep(3000)
+        const [, later] = await agent.readAtTop(/fixes (\d+)/, 'the count three seconds later')
+        if (later !== atStop)
+          throw new Error(`fixes ${atStop} after Stop, ${later} three seconds later`)
+        await agent.tapText('Here')
+        const here = await agent.readAtTop(/here within \d+|[A-Z_]{4,}/, 'one position', 25_000)
+        if (!here[0].startsWith('here')) throw new Error(`one position: ${here[0]}`)
+        sim.privacy('revoke', 'location', bundleId)
+        await startApp(context, projects.probe)
+        await openProbe(context, 'location', /fixes \d+ accuracy/)
+        await agent.tapText('Start')
+        const denied = await agent.readAtTop(
+          /\w+ (precise|approximate) updating|[A-Z_]{4,}/,
+          'the refusal',
+        )
+        if (denied[0] !== 'PERMISSION_DENIED') throw new Error(`after revoke: ${denied[0]}`)
+        return [started[0], moving[0], here[0], `after revoke: ${denied[0]}`]
+      } finally {
+        sim.clearLocation()
+        sim.privacy('reset', 'location', bundleId)
+      }
     },
   },
   {

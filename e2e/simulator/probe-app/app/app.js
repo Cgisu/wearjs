@@ -5,11 +5,12 @@
 import { defineApp, WScreen, WText, WList, WChip, WButton, WRow } from '@wearjs/ui'
 import { Storage } from '@wearjs/plugin-storage'
 import { Notifications } from '@wearjs/plugin-notifications'
+import { Location } from '@wearjs/plugin-location'
 
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
-const PROBES = ['entries', 'keys', 'life', 'notify', 'tools', 'rows']
+const PROBES = ['entries', 'keys', 'life', 'notify', 'tools', 'rows', 'location']
 
 // False until app.start() returns: a request onOpen sees before then was
 // offered before the app ran; one after, was handed over after the first
@@ -74,6 +75,26 @@ const places = async () => {
   return `places ${answers.join(' ')}`
 }
 
+/** The listener of the location probe, from the first Start on. */
+let positions
+
+const startLocation = async () => {
+  const { location, precise } = await Location.checkPermissions()
+  positions?.remove()
+  app.setState({ fixes: 0, accuracy: '-' })
+  positions = await Location.addListener('position', position =>
+    app.setState(s => ({ fixes: s.fixes + 1, accuracy: String(Math.round(position.accuracy)) })),
+  )
+  await Location.startUpdates({ accuracy: 'high' })
+  return `${location} ${precise ? 'precise' : 'approximate'} updating`
+}
+
+/** Leaves the listener in place, so a position that still comes is counted. */
+const stopLocation = async () => {
+  await Location.stopUpdates()
+  return 'stopped'
+}
+
 const app = defineApp({
   restore: true,
   state: {
@@ -86,6 +107,8 @@ const app = defineApp({
     openedFrom: '',
     openedWhen: '',
     heard: 0,
+    fixes: 0,
+    accuracy: '-',
   },
   // How the last open request came: it opened the app, or the app ran; its
   // source; and whether it came before the first render or after it.
@@ -338,6 +361,28 @@ const app = defineApp({
           WButton({
             label: 'Blocked',
             onTap: () => show(fetch('https://example.net/').then(() => 'blocked sent')),
+          }),
+        ],
+      }),
+
+    // Positions (step 9): how many came and their accuracy, never where they are.
+    // Buttons, one to a row: chips side by side run past the edge of the screen.
+    location: ({ state }) =>
+      WScreen({
+        title: 'location',
+        body: [
+          WText(state.out),
+          WText(`fixes ${state.fixes} accuracy ${state.accuracy}`),
+          WButton({ label: 'Start', onTap: () => show(startLocation()) }),
+          WButton({ label: 'Stop', onTap: () => show(stopLocation()) }),
+          WButton({
+            label: 'Here',
+            onTap: () =>
+              show(
+                Location.getCurrentPosition({ accuracy: 'high', timeoutMs: 20_000 }).then(
+                  position => `here within ${Math.round(position.accuracy)}`,
+                ),
+              ),
           }),
         ],
       }),

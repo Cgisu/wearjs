@@ -2,6 +2,7 @@
   "appId": "com.example.simprobe",
   "appName": "Sim Probe",
   "appDir": "app",
-  "capabilities": { "notifications": true, "push": true },
+  "watchos": { "locationUsageDescription": "Sim Probe counts the positions it gets." },
+  "capabilities": { "notifications": true, "push": true, "location": true },
   "network": { "allow": ["connectivitycheck.gstatic.com"] }
 }

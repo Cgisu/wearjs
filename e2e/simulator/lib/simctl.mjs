@@ -106,6 +106,21 @@ export class Simulator {
     run(['push', this.udid, bundleId, '-'], { input: JSON.stringify(payload) })
   }
 
+  /** `action` (`grant`, `revoke` or `reset`) a permission of an app. */
+  privacy(action, service, bundleId) {
+    run(['privacy', this.udid, action, service, bundleId])
+  }
+
+  /** Move the simulated position along waypoints of `<latitude>,<longitude>`, with an update each second. */
+  startRoute(waypoints) {
+    run(['location', this.udid, 'start', '--speed=10', '--interval=1', ...waypoints])
+  }
+
+  /** End a simulated route and take the simulated position away. */
+  clearLocation() {
+    run(['location', this.udid, 'clear'], { allowFail: true })
+  }
+
   /** The screen as the bytes of a PNG: the same bytes as long as the same is drawn. */
   screenshot() {
     const file = path.join(os.tmpdir(), `wear-screen-${process.pid}.png`)
