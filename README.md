@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/tempo-run.png" alt="The Run screen of the Tempo example on Apple Watch (left) and Wear OS (right)." width="100%">
+  <img src="docs/assets/screenshots/tempo-run.png" alt="The Run screen of the Tempo example on Apple Watch (left) and Wear OS (right)." width="560">
 </p>
 
 Apps are written in JavaScript or TypeScript with a declarative UI. wear.js runs
