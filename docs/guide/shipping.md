@@ -48,7 +48,7 @@ The command needs `watchos.teamId`. It archives the iOS container that holds the
 | `WEAR_ASC_KEY_ID`    | The key's id             |
 | `WEAR_ASC_ISSUER_ID` | The issuer id            |
 
-The export uses the `app-store-connect` method with the `export` destination, which writes a package and does not upload it. Upload it with Transporter, the Organizer in Xcode, or `xcrun altool --upload-app` ([Apple: upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)). The command prints that path and those options when it finishes. App Store uploads have required a build with the Xcode 26 SDK since 2026-04-28 ([Apple: upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)); whether the generated project is checked against that SDK in CI is listed in the roadmap.
+The export uses the `app-store-connect` method with the `export` destination, which writes a package and does not upload it. Upload it with Transporter, the Organizer in Xcode, or `xcrun altool --upload-app` ([Apple: upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)). The command prints that path and those options when it finishes. App Store uploads have required a build with the Xcode 26 SDK since 2026-04-28 ([Apple: upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)), and from April 2027 they need the watchOS 27 SDK or later ([Apple: announcement](https://developer.apple.com/news/?id=k1mtkt1k)). Uploads built with Xcode 27 are already accepted. The wear.js repository's CI archives a generated watch app and checks that it is built with the watchOS 26 SDK or later.
 
 ### Wear OS
 
