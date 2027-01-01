@@ -170,6 +170,7 @@ async function dimmedScreen(context, { name, applicationId, alwaysOn, shots }) {
     const observes = alwaysOn || (sdk >= 36 && target >= 36)
     const setting = `API ${sdk}, targetSdk ${target}, display.alwaysOn ${alwaysOn}`
     screenshot(context, `${shots}-on.png`)
+    if (observes) await untilMidMinute(device)
     device.key('KEYCODE_SLEEP')
     if (!observes) return [setting, ...(await withoutObserver(context, applicationId, since))]
     const dim = await context.waitFor(
@@ -236,6 +237,19 @@ async function dimmedScreen(context, { name, applicationId, alwaysOn, shots }) {
     restore()
     device.adb(['uninstall', applicationId], { allowFail: true })
   }
+}
+
+/**
+ * Waits until the next full minute, when the system updates a dimmed screen,
+ * is 15 to 45 seconds away. From Wear OS 5 on, the system moves a dimmed app
+ * without an ongoing activity behind the watch face after a set time, 60
+ * seconds on the emulator, and heldUntilUpdate reads the screen until some
+ * seconds after the update.
+ */
+async function untilMidMinute(device) {
+  const second = Number(device.shell('date +%S').trim())
+  if (second < 15) await sleep((15 - second) * 1000)
+  if (second > 45) await sleep((75 - second) * 1000)
 }
 
 /**
