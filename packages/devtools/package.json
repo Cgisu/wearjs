@@ -4,7 +4,7 @@
   "description": "Inspector for wear.js apps: a session model over the developer-tools protocol and a Vue UI that runs in a page, a browser panel or an editor webview",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/Cgisu/wearjs#readme",
+  "homepage": "https://wearjs.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Cgisu/wearjs.git",

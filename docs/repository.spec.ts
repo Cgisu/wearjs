@@ -74,7 +74,7 @@ describe('the address of the repository', () => {
       url: `git+${WEB}.git`,
       ...(folder === '.' ? {} : { directory: folder }),
     })
-    expect(manifest.homepage).toBe(`${WEB}#readme`)
+    expect(manifest.homepage).toBe('https://wearjs.dev')
     expect(manifest.bugs).toEqual({ url: `${WEB}/issues` })
   })
 

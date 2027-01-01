@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The packages name `https://wearjs.dev` as their home page on npm.
+
 ## [1.0.0-rc.1] - 2027-01-01
 
 ### Added

@@ -4,7 +4,7 @@
   "description": "wear.js core runtime: platform detection, plugin registry, and the native bridge for smartwatch host shells",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/Cgisu/wearjs#readme",
+  "homepage": "https://wearjs.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Cgisu/wearjs.git",

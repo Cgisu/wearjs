@@ -4,7 +4,7 @@
   "description": "wear.js phone-link plugin: messages to and from the paired phone on watchOS and Wear OS, and the phone side for an iPhone or Android app built with Capacitor",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/Cgisu/wearjs#readme",
+  "homepage": "https://wearjs.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Cgisu/wearjs.git",

@@ -4,7 +4,7 @@
   "description": "Create a wear.js smartwatch app: npm create wear my-app",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
-  "homepage": "https://github.com/Cgisu/wearjs#readme",
+  "homepage": "https://wearjs.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Cgisu/wearjs.git",
