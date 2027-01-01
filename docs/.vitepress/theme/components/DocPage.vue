@@ -12,7 +12,7 @@ const { page, theme } = useData<SiteTheme>()
 const { group, item, around } = useMenu()
 
 const sources = import.meta.glob<string>(
-  ['../../../README.md', '../../../{guide,plugins,api}/*.md'],
+  ['../../../{README,privacy}.md', '../../../{guide,plugins,api}/*.md'],
   { query: '?raw', import: 'default' },
 )
 const source = computed(() => sources[`../../../${page.value.filePath}`])

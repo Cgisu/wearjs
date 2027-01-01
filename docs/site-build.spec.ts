@@ -44,7 +44,8 @@ describe('the built site', () => {
         .readdirSync(path.join(__dirname, folder))
         .map(name => `/${folder}/${name.replace(/\.md$/, '')}`),
     )
-    expect([...pages.keys()].sort()).toEqual([...sources, '/', '/404', '/contents'].sort())
+    const single = ['/', '/404', '/contents', '/privacy']
+    expect([...pages.keys()].sort()).toEqual([...sources, ...single].sort())
   })
 
   it('gives no page the address of a folder, where hosts differ in what they serve', () => {

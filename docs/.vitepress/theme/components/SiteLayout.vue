@@ -66,6 +66,7 @@ watch(
       <a :href="`${theme.repository}/blob/main/ROADMAP.md`">Roadmap</a>
       <a :href="`${theme.repository}/blob/main/CHANGELOG.md`">Changelog</a>
       <a :href="`${theme.repository}/blob/main/SECURITY.md`">Security</a>
+      <a :href="withBase('/privacy')">Privacy</a>
       <a :href="withBase('/third-party-notices.txt')" target="_self">Notices</a>
     </div>
   </footer>
