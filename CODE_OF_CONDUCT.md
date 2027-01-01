@@ -31,9 +31,8 @@ Examples of unacceptable behavior:
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the maintainers via the repository's issue tracker or the contact
-listed in `package.json`. All complaints will be reviewed and investigated
-promptly and fairly.
+reported by email to support@wearjs.dev or in the repository's issue tracker.
+All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 
