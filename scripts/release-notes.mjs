@@ -4,7 +4,8 @@
 //
 // The text is the section of the version the tag names, without its heading.
 // Links to files of the repository become links to the file at the tag, since
-// a release page resolves no relative link. GitHub takes at most 125,000
+// a release page resolves no relative link, and each paragraph becomes one
+// line, since the page shows every line break. GitHub takes at most 125,000
 // characters; a longer section is cut after its last whole line, with a link
 // to the changelog. A version without a section, or with an empty one, fails.
 import * as fs from 'node:fs'
@@ -38,6 +39,32 @@ export function changelogSection(changelog, version) {
 }
 
 /**
+ * Markdown with each paragraph on one line. GitHub shows a line break inside a
+ * paragraph of a release page as a break, and CHANGELOG.md is wrapped.
+ *
+ * @param {string} markdown
+ * @returns {string}
+ */
+export function unwrapped(markdown) {
+  const lines = []
+  let code = false
+  /** Whether the next line can continue the last one. */
+  let open = false
+  for (const line of markdown.split('\n')) {
+    const fence = /^\s*(```|~~~)/.test(line)
+    const alone = code || fence || line.trim() === '' || /^\s*(#{1,6} |\||<)/.test(line)
+    if (open && !alone && !/^\s*([-*+>]|\d+[.)]) /.test(line)) {
+      lines.push(`${lines.pop()} ${line.trim()}`)
+    } else {
+      lines.push(line)
+    }
+    open = !alone
+    if (fence) code = !code
+  }
+  return lines.join('\n')
+}
+
+/**
  * The text of the release page.
  *
  * @param {string} changelog the text of CHANGELOG.md
@@ -49,7 +76,7 @@ export function changelogSection(changelog, version) {
 export function releaseNotes(changelog, tag, repository, limit = NOTES_LIMIT) {
   const files = `${repository}/blob/${tag}/`
   const text =
-    changelogSection(changelog, parseReleaseTag(tag).version).replace(
+    unwrapped(changelogSection(changelog, parseReleaseTag(tag).version)).replace(
       /\]\((?![a-z][a-z0-9+.-]*:|#)(?:\.\/)?([^)\s]+)\)/gi,
       `](${files}$1)`,
     ) + '\n'

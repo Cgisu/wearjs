@@ -2,7 +2,12 @@ import { spawnSync } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { NOTES_LIMIT, changelogSection, releaseNotes } from '../scripts/release-notes.mjs'
+import {
+  NOTES_LIMIT,
+  changelogSection,
+  releaseNotes,
+  unwrapped,
+} from '../scripts/release-notes.mjs'
 
 /**
  * `scripts/release-notes.mjs`, which the release workflow runs before it
@@ -44,6 +49,42 @@ describe('changelogSection', () => {
       'CHANGELOG.md has no section "## [2.0.0]"',
     )
     expect(() => changelogSection(CHANGELOG, 'Unreleased')).toThrow('is empty')
+  })
+})
+
+describe('unwrapped', () => {
+  it('puts each paragraph and each list item on one line', () => {
+    const wrapped = [
+      'The first',
+      'release.',
+      '',
+      '### Added',
+      '- An item',
+      '  of two lines.',
+      '- Another item:',
+      '  1. a step',
+      '     with more',
+      '  2. a step',
+      '',
+      '  A paragraph of',
+      '  the item.',
+    ]
+    expect(unwrapped(wrapped.join('\n')).split('\n')).toEqual([
+      'The first release.',
+      '',
+      '### Added',
+      '- An item of two lines.',
+      '- Another item:',
+      '  1. a step with more',
+      '  2. a step',
+      '',
+      '  A paragraph of the item.',
+    ])
+  })
+
+  it('leaves code and tables as they are', () => {
+    const kept = ['Run', '```sh', 'one', 'two', '```', '| a | b |', '| - | - |', '| 1 | 2 |']
+    expect(unwrapped(kept.join('\n'))).toBe(kept.join('\n'))
   })
 })
 
