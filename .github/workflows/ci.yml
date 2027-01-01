@@ -314,6 +314,16 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
           cd platforms/wearos && sh $GITHUB_WORKSPACE/.github/fixtures/gradle-wrapper.sh
+      - name: Free disk space for the emulator
+        # A new virtual watch has a data partition of 6 GB, and the emulator
+        # starts only when 1.2 times that is free. A smaller size in
+        # disk.dataPartition.size or -partition-size does not lower this on
+        # the first start. The job uses neither .NET nor the NDK: an app build
+        # takes the prebuilt engine.
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet "${ANDROID_HOME:?}/ndk"
+          df -h /
       - name: Run the on-device interaction test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

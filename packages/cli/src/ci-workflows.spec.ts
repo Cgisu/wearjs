@@ -164,6 +164,14 @@ describe('the workflows', () => {
     }
   })
 
+  it('free disk space before the emulator starts', () => {
+    const steps = workflows['ci.yml'].jobs['wearos-interaction'].steps ?? []
+    const freed = steps.findIndex(step => step.run?.includes('rm -rf /usr/share/dotnet'))
+    const emulator = steps.findIndex(step => step.uses?.includes('android-emulator-runner'))
+    expect(freed).toBeGreaterThan(-1)
+    expect(freed).toBeLessThan(emulator)
+  })
+
   it('compare the engines with their upstream releases weekly', () => {
     const workflow = workflows['engine-currency.yml']
     expect(workflow.on).toHaveProperty('schedule')
