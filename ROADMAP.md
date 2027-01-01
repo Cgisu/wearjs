@@ -3,9 +3,8 @@
 wear.js is a JavaScript runtime for smartwatch apps: app logic and a
 declarative UI, drawn with SwiftUI on watchOS and Compose on Wear OS.
 
-The published version is `0.2.0-alpha.1`, under the npm tag `next`. The next
-releases are `1.0.0-rc.1` and `1.0.0`. What they contain is on `main`,
-described in the [guide](docs/README.md) and listed in the
+The published version is `1.0.0-rc.1`, the release candidate of `1.0.0`. What
+it contains is described in the [guide](https://wearjs.dev) and listed in the
 [changelog](CHANGELOG.md).
 
 ## Toward 1.0
