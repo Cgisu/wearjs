@@ -24,7 +24,8 @@ describe('isProvenance', () => {
   })
 })
 
-describe('the script', () => {
+// A test that waits for a statement starts up to 31 processes.
+describe('the script', { timeout: 30_000 }, () => {
   /**
    * Runs the script with an `npm` whose `view` prints, for each
    * `<name>@<version>`, the next answer of its list (the last one again
@@ -78,10 +79,19 @@ if (answer !== '') console.log(answer)
     expect(result.stdout).toBe(`a@1.0.0: provenance ${SLSA}\n@s/b@1.0.0: provenance ${SLSA}\n`)
   })
 
-  it('asks again while the registry does not answer yet', () => {
-    const result = run({ 'a@1.0.0': ['', '', SLSA] }, ['public', '1.0.0', 'a'])
+  it('asks again for the packages the registry does not answer for yet', () => {
+    const late = [...Array.from({ length: 10 }, () => ''), SLSA]
+    const result = run({ 'a@1.0.0': late, 'b@1.0.0': [SLSA], 'c@1.0.0': late }, [
+      'public',
+      '1.0.0',
+      'a',
+      'b',
+      'c',
+    ])
     expect(result.status).toBe(0)
-    expect(result.calls).toHaveLength(3)
+    expect(result.stderr).toBe('')
+    // 11 rounds for the late ones, which wait together, and one for the other.
+    expect(result.calls).toHaveLength(23)
   })
 
   it('fails for a package without the statement, after it checked the others', () => {
@@ -89,8 +99,8 @@ if (answer !== '') console.log(answer)
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('a@1.0.0 carries no provenance statement')
     expect(result.stdout).toBe(`b@1.0.0: provenance ${SLSA}\n`)
-    // Six attempts for the package without it, one for the other.
-    expect(result.calls).toHaveLength(7)
+    // Thirty rounds for the package without it, one for the other.
+    expect(result.calls).toHaveLength(31)
   })
 
   it('fails for a version the registry does not have', () => {
