@@ -16,8 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="docs/guide/getting-started.md">Getting started</a> ·
-  <a href="docs/README.md">Documentation</a> ·
+  <a href="https://wearjs.dev/guide/getting-started">Getting started</a> ·
+  <a href="https://wearjs.dev">Documentation</a> ·
   <a href="examples">Examples</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -48,8 +48,8 @@ npx wear run watchos
 npx wear run wearos
 ```
 
-See [Getting started](docs/guide/getting-started.md) for the platform toolchains,
-existing projects and physical watches, and [Shipping](docs/guide/shipping.md) for
+See [Getting started](https://wearjs.dev/guide/getting-started) for the platform toolchains,
+existing projects and physical watches, and [Shipping](https://wearjs.dev/guide/shipping) for
 store builds.
 
 ## Example
@@ -75,7 +75,7 @@ app.start()
 ```
 
 [Tempo](examples/tempo) is a complete run-tracking app. [Workouts](examples/workouts) is
-the app of the [tutorial](docs/guide/tutorial.md).
+the app of the [tutorial](https://wearjs.dev/guide/tutorial).
 
 ## Platforms
 
@@ -118,6 +118,7 @@ Huawei Lite Wearable is planned after 1.0.
 | [`sign-in`](packages/plugins/sign-in)               | Sign in with Apple, Credential Manager, OAuth |
 | [`speech`](packages/plugins/speech)                 | Speech and cue sounds                         |
 | [`storage`](packages/plugins/storage)               | Key-value storage                             |
+| [`widgets`](packages/plugins/widgets)               | Watch face widgets, Smart Stack and tiles     |
 
 Plugins are published as `@wearjs/plugin-<name>`.
 
