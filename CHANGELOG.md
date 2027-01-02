@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Widgets: `@wearjs/plugin-widgets` shows values of the app on the watch face,
+  in the Smart Stack of Apple Watch and as tiles on Wear OS, also after the app
+  has closed. The app declares them in `widgets.ts` with the templates
+  `progress`, `value` and `countdown`, publishes values with
+  `widgets.<id>.publish(values)`, and a tap opens a screen. Opt-in with
+  `capabilities.widgets` ([Widgets](docs/plugins/widgets.md)).
+- Native code of a watchOS app can take a URL that the system opens the app
+  with: `WearAppEvents.onOpenURL`.
+
 ## [1.0.0] - 2027-01-02
 
 The first release without a pre-release tag. The code of the packages is that of

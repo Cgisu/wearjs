@@ -96,6 +96,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     speech: true,
     signIn: true,
     attestation: true,
+    widgets: true,
   },
   plugins: { 'wear-plugin-echo': { enabled: true, greeting: 'Hello' } },
   network: { allow: ['api.example.com'] },

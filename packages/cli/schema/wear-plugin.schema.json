@@ -307,9 +307,9 @@
         "hostFeatures": {
           "type": "array",
           "items": {
-            "description": "\"companionApp\" or { \"feature\": \"companionApp\", \"when\": … }",
+            "description": "a host feature name or { \"feature\": …, \"when\": … }",
             "anyOf": [
-              { "type": "string", "enum": ["companionApp"] },
+              { "type": "string", "enum": ["companionApp", "widgetExtension"] },
               {
                 "type": "object",
                 "properties": {
@@ -317,7 +317,7 @@
                     "type": "string",
                     "description": "A note for the reader; the CLI ignores it."
                   },
-                  "feature": { "type": "string", "enum": ["companionApp"] },
+                  "feature": { "type": "string", "enum": ["companionApp", "widgetExtension"] },
                   "when": { "$ref": "#/$defs/when" }
                 },
                 "required": ["feature", "when"],
@@ -606,7 +606,10 @@
           "items": {
             "description": "a host feature name or { \"feature\": …, \"when\": … }",
             "anyOf": [
-              { "type": "string", "enum": ["phoneModule", "googleServices", "backupExclusion"] },
+              {
+                "type": "string",
+                "enum": ["phoneModule", "googleServices", "backupExclusion", "widgetServices"]
+              },
               {
                 "type": "object",
                 "properties": {
@@ -616,7 +619,7 @@
                   },
                   "feature": {
                     "type": "string",
-                    "enum": ["phoneModule", "googleServices", "backupExclusion"]
+                    "enum": ["phoneModule", "googleServices", "backupExclusion", "widgetServices"]
                   },
                   "when": { "$ref": "#/$defs/when" }
                 },

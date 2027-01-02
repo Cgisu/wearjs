@@ -70,7 +70,7 @@ import {
   isBackgroundMode,
   unknownBackgroundMode,
 } from '../plugins/background-modes'
-import type { NativeFile, PlistValue } from '../plugins/descriptor'
+import type { NativeFile, PlistValue, WatchosHostFeature } from '../plugins/descriptor'
 import { renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
 import { SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
 import {
@@ -90,6 +90,7 @@ import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './mar
 import { makeBootstrapJs } from './shell-bootstrap'
 import { resolveIcon } from './icon'
 import { releaseCommands } from './watchos-release'
+import { appGroupEntitlement, widgetExtensionFiles, widgetTargetYml } from './watchos-widgets'
 import { cliVersion } from '../version'
 
 export const targetName = (ctx: PlatformContext): string =>
@@ -478,7 +479,30 @@ const projectYml = (ctx: PlatformContext): string => {
       INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
       INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
 `
-  const entitlements = entitlementProperties(context)
+  // The app's widgets: an extension target that the watch app embeds, and the
+  // app group through which the two share the widgets' values.
+  const widgets = hasWatchosFeature(context, 'widgetExtension')
+  const widgetsYml = widgets
+    ? widgetTargetYml({
+        name,
+        watchId,
+        appId: bundleId,
+        displayName: yamlString(ctx.config.appName),
+        deploymentTarget,
+        version: yamlString(ctx.config.version ?? '1.0.0'),
+        build: yamlString(String(ctx.config.build ?? 1)),
+        team,
+      })
+    : ''
+  const testable = contributions(
+    'watchosFiles',
+    context,
+    descriptor => descriptor.watchos?.testable,
+  ).map(({ entry }) => `      - Sources/${path.posix.basename(entry.from)}\n`)
+  const entitlements = [
+    ...entitlementProperties(context),
+    ...(widgets ? [appGroupEntitlement(bundleId)] : []),
+  ]
   const watchEntitlements = entitlements.length
     ? `    entitlements:
       path: ${WATCH_ENTITLEMENTS}
@@ -530,7 +554,7 @@ targets:
       - path: app
         type: folder
         buildPhase: resources
-    preBuildScripts:
+${widgets ? `    dependencies:\n      - target: ${name}Widgets\n` : ''}    preBuildScripts:
       # A Release build (an archive for the store) must not ship a development
       # bundle, which starts with the line a production bundle never has.
       - name: Check the app script
@@ -562,7 +586,7 @@ ${team}${watchEntitlements}    info:
         WKApplication: true
 ${watchKind}${alwaysOnOff}        ITSAppUsesNonExemptEncryption: ${encryption}
         UILaunchScreen: {}
-${pluginInfo}  ${name}UITests:
+${pluginInfo}${widgetsYml}  ${name}UITests:
     type: bundle.ui-testing
     platform: watchOS
     deploymentTarget: '${deploymentTarget}'
@@ -587,7 +611,7 @@ ${team}  # The render-tree decoder tests. They compile the decoder in rather tha
       - Sources/WearBridgeTypes.swift
       - Sources/WearGenerated.swift
       - Sources/WearPerf.swift
-    dependencies:
+${testable.join('')}    dependencies:
       - target: ${name}
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.unittests
@@ -671,10 +695,11 @@ const companionFiles = (ctx: PlatformContext, plugin: ResolvedPlugin): Generated
 
 /** The files of each watchOS host feature, for the plugin that asks for it. */
 const HOST_FEATURE_FILES: Record<
-  'companionApp',
+  WatchosHostFeature,
   (ctx: PlatformContext, plugin: ResolvedPlugin) => GeneratedFile[]
 > = {
   companionApp: companionFiles,
+  widgetExtension: (ctx, plugin) => widgetExtensionFiles(ctx, plugin, bundleIdFor(ctx)),
 }
 
 /**

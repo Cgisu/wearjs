@@ -2,7 +2,7 @@
 
 A plugin is a JavaScript API for something the watch provides: vibration, storage, heart rate, the paired phone. Each plugin has one API, an implementation per platform that talks to the shell through the bridge, and a development fallback that runs anywhere JavaScript runs. `wear dev` and tests use the fallback; a release bundle leaves it out.
 
-Each built-in plugin has a page with its installation, an example and what the app should know: [Haptics](../plugins/haptics.md), [Storage](../plugins/storage.md), [Health](../plugins/health.md), [Motion](../plugins/motion.md), [Location](../plugins/location.md), [Notifications](../plugins/notifications.md), [Sessions](../plugins/sessions.md), [Speech](../plugins/speech.md), [Buttons](../plugins/buttons.md), [Phone link](../plugins/phone-link.md), [Secure storage](../plugins/secure-storage.md), [Sign-in](../plugins/sign-in.md) and [Attestation](../plugins/attestation.md). An app can add its own: [Writing a native plugin](native-plugins.md).
+Each built-in plugin has a page with its installation, an example and what the app should know: [Haptics](../plugins/haptics.md), [Storage](../plugins/storage.md), [Health](../plugins/health.md), [Motion](../plugins/motion.md), [Location](../plugins/location.md), [Notifications](../plugins/notifications.md), [Sessions](../plugins/sessions.md), [Speech](../plugins/speech.md), [Buttons](../plugins/buttons.md), [Phone link](../plugins/phone-link.md), [Secure storage](../plugins/secure-storage.md), [Sign-in](../plugins/sign-in.md), [Attestation](../plugins/attestation.md) and [Widgets](../plugins/widgets.md). An app can add its own: [Writing a native plugin](native-plugins.md).
 
 ## Handling plugin errors
 
@@ -89,6 +89,7 @@ A plugin package carries its native half: its Swift and Kotlin sources, their te
 | `capabilities.speech`        | `false` | The speech handler; on Wear OS a `<queries>` entry for the text-to-speech service in the manifest.                                                                                                                                      |
 | `capabilities.signIn`        | `false` | The sign-in handler; on watchOS the Sign in with Apple entitlement when `watchos.signInWithApple` is true, on Wear OS Credential Manager, Sign in with Google and `wear-phone-interactions`.                                            |
 | `capabilities.attestation`   | `false` | The attestation handler; on watchOS the DeviceCheck framework and no entitlement, on Wear OS the Play Integrity library.                                                                                                                |
+| `capabilities.widgets`       | `false` | The widgets handler and the widgets of `widgets.ts`: on watchOS a widget extension and an app group, on Wear OS the tile and complication services with their libraries.                                                                |
 
 ```json wear.config.json fragment
 {

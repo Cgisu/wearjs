@@ -1,5 +1,10 @@
 import { isBackgroundMode, unknownBackgroundMode } from './background-modes'
-import type { WearPluginDescriptor, When } from './descriptor'
+import {
+  WATCHOS_HOST_FEATURES,
+  WEAROS_HOST_FEATURES,
+  type WearPluginDescriptor,
+  type When,
+} from './descriptor'
 
 /**
  * The check of a `wear-plugin.json`. The format is closed: a key the CLI does
@@ -190,10 +195,10 @@ const DESCRIPTOR_SHAPE: Shape = obj({
       hostFeatures: first(
         list({
           type: 'union',
-          label: '"companionApp" or { "feature": "companionApp", "when": … }',
+          label: 'a host feature name or { "feature": …, "when": … }',
           options: [
-            str(undefined, ['companionApp']),
-            obj({ feature: req(str(undefined, ['companionApp'])), when: req(WHEN) }),
+            str(undefined, WATCHOS_HOST_FEATURES),
+            obj({ feature: req(str(undefined, WATCHOS_HOST_FEATURES)), when: req(WHEN) }),
           ],
         }),
       ),
@@ -263,11 +268,8 @@ const DESCRIPTOR_SHAPE: Shape = obj({
           type: 'union',
           label: 'a host feature name or { "feature": …, "when": … }',
           options: [
-            str(undefined, ['phoneModule', 'googleServices', 'backupExclusion']),
-            obj({
-              feature: req(str(undefined, ['phoneModule', 'googleServices', 'backupExclusion'])),
-              when: req(WHEN),
-            }),
+            str(undefined, WEAROS_HOST_FEATURES),
+            obj({ feature: req(str(undefined, WEAROS_HOST_FEATURES)), when: req(WHEN) }),
           ],
         }),
       ),

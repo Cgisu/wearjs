@@ -124,6 +124,7 @@ const makeProject = (c: Case): string => {
       path.join(FIXTURE_DIR, 'google-services.json'),
       path.join(dir, 'google-services.json'),
     )
+    fs.copyFileSync(path.join(FIXTURE_DIR, 'app/widgets.ts'), path.join(dir, 'app/widgets.ts'))
   }
   return dir
 }

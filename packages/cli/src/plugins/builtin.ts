@@ -20,6 +20,7 @@ export const BUILTIN_PACKAGES = [
   '@wearjs/plugin-speech',
   '@wearjs/plugin-sign-in',
   '@wearjs/plugin-attestation',
+  '@wearjs/plugin-widgets',
 ] as const
 
 /**
@@ -40,7 +41,7 @@ export interface BuiltinPlugin {
 const checked: Readonly<Record<string, BuiltinPlugin>> = BUILTIN_DESCRIPTORS
 
 /**
- * The thirteen plugins released with the CLI, in the order the shells
+ * The fourteen plugins released with the CLI, in the order the shells
  * register their handlers. Their capability keys are the reserved keys under
  * `capabilities` in `wear.config.json`, and every capability table of the CLI
  * (the configuration spec and type, the defaults, the doctor's package checks)

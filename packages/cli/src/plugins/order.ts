@@ -32,6 +32,7 @@ export const LIST_ORDER = {
     'signIn',
     'attestation',
     'push',
+    'widgets',
   ],
   /** Info.plist keys of the watch app. */
   infoPlist: ['location', 'motion', 'health'],
@@ -56,6 +57,7 @@ export const LIST_ORDER = {
     'attestation',
     'notifications',
     'phoneLink',
+    'widgets',
   ],
   /** Plugin sources, tests and resources of the Wear OS project (and the files of their host features). */
   wearosFiles: [
@@ -73,6 +75,7 @@ export const LIST_ORDER = {
     'sessions',
     'push',
     'phoneLink',
+    'widgets',
   ],
 } as const satisfies Record<string, readonly CapabilityKey[]>
 

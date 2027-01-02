@@ -28,7 +28,8 @@
     "buttons": true,
     "speech": true,
     "signIn": true,
-    "attestation": true
+    "attestation": true,
+    "widgets": true
   },
   "network": { "allow": ["api.example.com", "*.example.org"] },
   "links": { "schemes": ["ciwatch"] }

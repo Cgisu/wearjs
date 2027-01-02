@@ -1,0 +1,7 @@
+{
+  // Type-checks src plus *.type-test.ts (the build excludes the latter so it
+  // never ships).
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "exclude": ["**/*.spec.ts", "dist", "node_modules"]
+}

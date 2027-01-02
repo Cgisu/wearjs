@@ -85,10 +85,11 @@ These have not run on a watch yet and stay open after 1.0:
 
 ## After 1.0
 
-- **Surfaces outside the app** — the first item: complications and Smart Stack
-  widgets on watchOS; complications, tiles and, from Wear OS 7, widgets on Wear
-  OS. The app declares its surfaces as data and publishes values to them, and
-  the system draws each one from a template.
+- **Widgets** — in development for 1.1: complications and the Smart Stack on
+  watchOS, complications and tiles on Wear OS. The app declares its
+  [widgets](docs/plugins/widgets.md) as data and publishes values to them, and
+  the system draws each one from a template. Later: updates while the app is
+  closed, actions in a widget, and the widget format of Wear OS 7.
 - **Background tasks** — a handler that runs without UI for a few seconds:
   background refresh on watchOS, WorkManager on Wear OS.
 - **Huawei Lite Wearable** — compile the render tree to its JS, HML and CSS

@@ -257,6 +257,7 @@ const FALLBACKS: Record<string, { api: string; fallback: string; text: string }>
   haptics: { api: 'Haptics', fallback: 'DevHaptics', text: 'this.played' },
   health: { api: 'Health', fallback: 'DevHealth', text: 'lastWorkoutSaved' },
   location: { api: 'Location', fallback: 'DevLocation', text: 'requireGranted' },
+  widgets: { api: 'Widgets', fallback: 'DevWidgets', text: 'this.contents' },
   motion: { api: 'Motion', fallback: 'DevMotion', text: 'this.running' },
   notifications: { api: 'Notifications', fallback: 'DevNotifications', text: 'dev-push-token' },
   'phone-link': { api: 'PhoneLink', fallback: 'DevPhoneLink', text: 'transferred' },

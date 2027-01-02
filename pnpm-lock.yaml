@@ -250,6 +250,12 @@ importers:
         specifier: workspace:^
         version: link:../../core
 
+  packages/plugins/widgets:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
   packages/preview:
     devDependencies:
       '@wearjs/ui':

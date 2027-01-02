@@ -71,6 +71,7 @@ import {
   wearMeasureTestPath,
 } from './wearos-measure'
 import { SHRINK_RULES_PATH } from './wearos-shrink'
+import { widgetServiceFiles, widgetServicesXml } from './wearos-widgets'
 import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
@@ -120,6 +121,7 @@ import type {
   GradleDependency,
   NativeFile,
   WearosContribution,
+  WearosHostFeature,
 } from '../plugins/descriptor'
 import { FRAGMENT_VERSION, SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
 import {
@@ -519,7 +521,7 @@ const linkFilters = (schemes: readonly string[]): string =>
         )
         .join('')}`
 
-const androidManifest = (context: WhenContext, appName: string): string => {
+const androidManifest = (context: WhenContext, appName: string, projectDir: string): string => {
   // The texts and settings the enabled plugins need, such as the session's
   // subtype text, which Google Play reviews.
   requireConfigKeys(context, 'wearos')
@@ -560,7 +562,9 @@ ${hasWearosFeature(context, 'backupExclusion') ? `      android:dataExtractionRu
 ${linkFilters(linkSchemes(context.config))}    </activity>
 ${contributions('wearosComponents', context, descriptor => descriptor.wearos?.components)
   .map(({ entry, plugin }) => componentXml(entry, context.config, plugin))
-  .join('')}  </application>
+  .join(
+    '',
+  )}${hasWearosFeature(context, 'widgetServices') ? widgetServicesXml({ projectDir, config: context.config }) : ''}  </application>
 </manifest>
 `
 }
@@ -1194,15 +1198,13 @@ const withPhoneSteps = (plan: CommandSpec[], phones: AdbDevice[]): CommandSpec[]
 const hostFeatureFiles = (
   ctx: PlatformContext,
   icon: ReturnType<typeof resolveIcon>,
-): Record<
-  'phoneModule' | 'googleServices' | 'backupExclusion',
-  (plugin: ResolvedPlugin) => GeneratedFile[]
-> => ({
+): Record<WearosHostFeature, (plugin: ResolvedPlugin) => GeneratedFile[]> => ({
   // The phone module, the other end of the phone link's wire format.
   phoneModule: plugin => phoneModuleFiles(ctx, icon, plugin),
   // The Firebase client configuration, copied from wearos.googleServicesFile.
   googleServices: () => [{ path: GOOGLE_SERVICES_TARGET, content: googleServicesContent(ctx) }],
   backupExclusion: () => [],
+  widgetServices: () => widgetServiceFiles(ctx),
 })
 
 /**
@@ -1343,7 +1345,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           : []),
         {
           path: 'app/src/main/AndroidManifest.xml',
-          content: androidManifest(context, ctx.config.appName),
+          content: androidManifest(context, ctx.config.appName, ctx.projectDir),
         },
         {
           path: `${sourceDir}/MainActivity.kt`,

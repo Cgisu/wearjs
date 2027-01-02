@@ -241,6 +241,12 @@
           "description": "Evidence for the app's own server through @wearjs/plugin-attestation; nothing is verified on the watch. On watchOS App Attest keys, attestations and assertions and DeviceCheck tokens (DeviceCheck framework, no entitlement); on Wear OS Play Integrity standard requests (com.google.android.play:integrity).",
           "default": false,
           "examples": [true]
+        },
+        "widgets": {
+          "type": "boolean",
+          "description": "Values of the app on watch faces, in the Smart Stack and as tiles through @wearjs/plugin-widgets. The widgets are declared in `widgets.ts` in the app folder. On watchOS it adds a widget extension and an app group; on Wear OS a complication data source for each widget and a tile for each widget that asks for one.",
+          "default": false,
+          "examples": [true]
         }
       },
       "additionalProperties": false

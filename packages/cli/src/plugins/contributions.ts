@@ -1,6 +1,13 @@
 import { ConfigError, phoneAppGenerated, type WearConfig } from '../config'
 import type { ShellCapabilities } from '../platforms/capabilities'
-import type { ConfigRef, HostFeatureRequest, WearPluginDescriptor, When } from './descriptor'
+import type {
+  ConfigRef,
+  HostFeatureRequest,
+  WatchosHostFeature,
+  WearosHostFeature,
+  WearPluginDescriptor,
+  When,
+} from './descriptor'
 import { LIST_ORDER, type ListName } from './order'
 import { pluginFilePath, type ResolvedPlugin } from './resolved'
 
@@ -189,14 +196,12 @@ export const wearosHostFeatures = (context: WhenContext) =>
   )
 
 /** Whether a watchOS host feature is on. */
-export const hasWatchosFeature = (context: WhenContext, feature: 'companionApp'): boolean =>
+export const hasWatchosFeature = (context: WhenContext, feature: WatchosHostFeature): boolean =>
   watchosHostFeatures(context).some(request => request.feature === feature)
 
 /** Whether a Wear OS host feature is on. */
-export const hasWearosFeature = (
-  context: WhenContext,
-  feature: 'phoneModule' | 'googleServices' | 'backupExclusion',
-): boolean => wearosHostFeatures(context).some(request => request.feature === feature)
+export const hasWearosFeature = (context: WhenContext, feature: WearosHostFeature): boolean =>
+  wearosHostFeatures(context).some(request => request.feature === feature)
 
 /** A configuration value a plugin's descriptor entry names, as text (absent: empty). */
 export const configText = (

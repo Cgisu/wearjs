@@ -1792,6 +1792,22 @@ function pluginSurface(name: string): PluginSurface {
   }
 }
 
+/**
+ * The widgets plugin: an app calls the widgets that `defineWidgets` makes,
+ * which call the plugin.
+ */
+function widgetSurface(): PluginSurface {
+  const text = fs.readFileSync(path.join(ROOT, 'packages/plugins/widgets/src/index.ts'), 'utf8')
+  const source = ts.createSourceFile('index.ts', text, ts.ScriptTarget.Latest, true)
+  const widget = source.statements.find(
+    node => ts.isInterfaceDeclaration(node) && node.name.text === 'Widget',
+  ) as ts.InterfaceDeclaration
+  const calls = widget.members
+    .filter(ts.isMethodSignature)
+    .map(({ name, parameters }) => `${name.getText()}(${parameters.map(p => p.name.getText())})`)
+  return { calls, events: [] }
+}
+
 /** The code in the first column of the table under a heading of a page. */
 function firstColumn(page: string, heading: string): string[] {
   const section = page.split(/^## /m).find(part => part.startsWith(`${heading}\n`)) ?? ''
@@ -1803,7 +1819,7 @@ function firstColumn(page: string, heading: string): string[] {
 describe('the calls and events on the plugin pages', () => {
   it.each(pluginFolders())('are the ones the types of %s declare', name => {
     const page = fs.readFileSync(path.join(DOCS, 'plugins', `${name}.md`), 'utf8')
-    const { calls, events } = pluginSurface(name)
+    const { calls, events } = name === 'widgets' ? widgetSurface() : pluginSurface(name)
     expect(calls.length).toBeGreaterThan(0)
     expect(firstColumn(page, 'Calls').sort()).toEqual(calls.sort())
     expect(firstColumn(page, 'Events').sort()).toEqual(events.sort())

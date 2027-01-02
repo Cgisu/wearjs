@@ -203,10 +203,12 @@ describe('the built-in plugins with a registration file', () => {
     plugin =>
       'plugin' in (plugin.descriptor.watchos ?? {}) || 'plugin' in (plugin.descriptor.wearos ?? {}),
   )
+  // The fixture's app folder declares the widgets that the widgets capability needs.
+  const fixture = path.join(__dirname, '../../../../.github/fixtures/all-capabilities')
   const generate = (platform: 'watchos' | 'wearos', capabilities: Record<string, boolean>) =>
     getPlatformDefinition(platform).generate({
       plugins: workspacePlugins(),
-      projectDir: '/p',
+      projectDir: fixture,
       platformDir: `/p/platforms/${platform}`,
       config: {
         appId: 'com.example.a',

@@ -1,0 +1,74 @@
+{
+  "name": "@wearjs/plugin-widgets",
+  "version": "1.0.0",
+  "description": "wear.js widgets plugin: values of the app on watch faces, in the Smart Stack and as tiles",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://wearjs.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Cgisu/wearjs.git",
+    "directory": "packages/plugins/widgets"
+  },
+  "bugs": {
+    "url": "https://github.com/Cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "widget",
+    "complication",
+    "tile",
+    "wear-os",
+    "watchos"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "module": "dist/esm/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "module": "./dist/esm/index.js",
+      "default": "./dist/index.js"
+    },
+    "./failures": {
+      "types": "./dist/failures.d.ts",
+      "module": "./dist/esm/failures.js",
+      "default": "./dist/failures.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "failures": [
+        "dist/failures.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "native",
+    "REFERENCE.md",
+    "wear-plugin.json"
+  ],
+  "wearjs": {
+    "plugin": "./wear-plugin.json"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@wearjs/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@wearjs/core": "workspace:^"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

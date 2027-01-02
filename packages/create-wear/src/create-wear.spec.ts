@@ -198,6 +198,7 @@ describe('the command line', () => {
       'speech',
       'sign-in',
       'attestation',
+      'widgets',
     ])
     expect(DEFAULT_PLUGINS).toEqual(['haptics', 'storage'])
   })

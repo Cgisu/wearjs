@@ -1,4 +1,5 @@
 import { BRIDGE_FAILURES } from '@wearjs/core'
+import * as path from 'path'
 import { validateConfig, ConfigError } from './config'
 import { allowEntryProblem, hostAllowed, normalizeAllowList } from './network-policy'
 import { getPlatformDefinition } from './platforms'
@@ -29,7 +30,10 @@ const generate = (
 ) =>
   getPlatformDefinition(platform).generate({
     plugins: workspacePlugins(),
-    projectDir: '/p',
+    // The fixture's app folder declares the widgets that the widgets capability needs.
+    projectDir: capabilities?.widgets
+      ? path.join(__dirname, '../../../.github/fixtures/all-capabilities')
+      : '/p',
     platformDir: `/p/platforms/${platform}`,
     config: {
       ...base,
@@ -596,6 +600,7 @@ describe('capability-gated bridge', () => {
       ['Speech', 'speech'],
       ['SignIn', 'signIn'],
       ['Attestation', 'attestation'],
+      ['Widgets', 'widgets'],
     ]
     expect(constants('watchos', caps)).toContain(
       `static let disabledPlugins: [String: String] = [\n${off.map(([plugin, key]) => `    ${JSON.stringify(plugin)}: ${JSON.stringify(setting(key))},`).join('\n')}\n  ]`,
@@ -634,6 +639,7 @@ describe('capability-gated bridge', () => {
       ['Speech', 'speech'],
       ['SignIn', 'signIn'],
       ['Attestation', 'attestation'],
+      ['Widgets', 'widgets'],
     ]
     expect(constants('watchos')).toContain(
       `static let disabledPlugins: [String: String] = [\n${optIn.map(([plugin, key]) => `    ${JSON.stringify(plugin)}: ${JSON.stringify(setting(key))},`).join('\n')}\n  ]`,
@@ -650,6 +656,7 @@ describe('capability-gated bridge', () => {
       speech: true,
       signIn: true,
       attestation: true,
+      widgets: true,
     }
     expect(constants('wearos', allOn)).toContain(
       'val DISABLED_PLUGINS: Map<String, String> = mapOf()',

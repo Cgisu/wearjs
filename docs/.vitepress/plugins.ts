@@ -15,6 +15,7 @@ export const PLUGINS: PluginLink[] = [
   { name: 'Motion', icon: 'move-3d', slug: 'motion' },
   { name: 'Location', icon: 'map-pin', slug: 'location' },
   { name: 'Notifications', icon: 'bell', slug: 'notifications' },
+  { name: 'Widgets', icon: 'layout-template', slug: 'widgets' },
   { name: 'Sessions', icon: 'timer', slug: 'sessions' },
   { name: 'Speech', icon: 'mic', slug: 'speech' },
   { name: 'Buttons', icon: 'mouse-pointer-click', slug: 'buttons' },

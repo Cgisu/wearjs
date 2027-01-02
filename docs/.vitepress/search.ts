@@ -90,6 +90,7 @@ const ALSO: [RegExp, string][] = [
   [/^(steps|pedometer)$/, 'health'],
   [/^(accelerometer|gyroscope|gyro)$/, 'motion'],
   [/^(crown|bezel)$/, 'buttons'],
+  [/^(complications?|tiles?|surfaces?|glances?)$/, 'widgets'],
   [/^(iphone|phone|companion)$/, 'phone-link'],
   [/^(keychain|keystore)$/, 'secure-storage'],
 ]

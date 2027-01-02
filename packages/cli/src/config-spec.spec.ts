@@ -267,6 +267,11 @@ describe('config spec defaults', () => {
         def('capabilities.attestation'),
       )
     },
+    'capabilities.widgets': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).widgets).toBe(
+        def('capabilities.widgets'),
+      )
+    },
     'watchos.signInWithApple': () => {
       // Off by default: the entitlement is left out even with the capability on.
       expect(def('watchos.signInWithApple')).toBe(false)

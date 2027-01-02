@@ -1,0 +1,50 @@
+{
+  "descriptor": 1,
+  "name": "Widgets",
+  "capabilities": [
+    {
+      "key": "widgets",
+      "description": "Values of the app on watch faces, in the Smart Stack and as tiles through @wearjs/plugin-widgets. The widgets are declared in `widgets.ts` in the app folder. On watchOS it adds a widget extension and an app group; on Wear OS a complication data source for each widget and a tile for each widget that asks for one."
+    }
+  ],
+  "js": { "api": "Widgets", "dev": "DevWidgets" },
+  "watchos": {
+    "$comment": "The widgetExtension host feature writes the extension target, its views (native/watchos/extension/), the table of the app's widgets and the app group.",
+    "plugin": "WearWidgetsPlugin",
+    "launch": true,
+    "sources": [
+      { "from": "native/watchos/WearWidgetsPlugin.swift" },
+      { "from": "native/watchos/WearWidgetsStore.swift" }
+    ],
+    "testable": [{ "from": "native/watchos/WearWidgetsStore.swift" }],
+    "tests": [{ "from": "native/watchos/tests/WearWidgetsStoreTests.swift" }],
+    "hostFeatures": ["widgetExtension"]
+  },
+  "wearos": {
+    "$comment": "The widgetServices host feature writes the service classes of the app's widgets, their manifest entries, the table, the icons and the previews.",
+    "plugin": "wearjs.shell.WearWidgetsPlugin",
+    "sources": [
+      { "from": "native/wearos/WearWidgetsPlugin.kt" },
+      { "from": "native/wearos/WearWidgetsStore.kt" },
+      { "from": "native/wearos/WearWidgetComplication.kt" },
+      { "from": "native/wearos/WearWidgetTile.kt" }
+    ],
+    "tests": [{ "from": "native/wearos/tests/WearWidgetsStoreTest.kt" }],
+    "dependencies": [
+      {
+        "notation": "androidx.wear.watchface:watchface-complications-data-source:1.3.0",
+        "comment": "Widgets plugin: the complications on a watch face, and the tiles with their layouts."
+      },
+      { "notation": "androidx.wear.tiles:tiles:1.6.2" },
+      { "notation": "androidx.wear.protolayout:protolayout:1.4.2" },
+      { "notation": "androidx.wear.protolayout:protolayout-expression:1.4.2" },
+      { "notation": "androidx.wear.protolayout:protolayout-material3:1.4.2" },
+      { "notation": "androidx.concurrent:concurrent-futures:1.3.0" },
+      {
+        "notation": "com.google.guava:guava:33.4.8-android",
+        "comment": "ListenableFuture, the answer of a tile service."
+      }
+    ],
+    "hostFeatures": ["widgetServices"]
+  }
+}

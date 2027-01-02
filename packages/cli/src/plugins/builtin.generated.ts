@@ -361,4 +361,22 @@ export const BUILTIN_DESCRIPTORS = {
       },
     },
   },
+  widgets: {
+    package: '@wearjs/plugin-widgets',
+    descriptor: {
+      descriptor: 1,
+      name: 'Widgets',
+      capabilities: [
+        {
+          key: 'widgets',
+          description:
+            'Values of the app on watch faces, in the Smart Stack and as tiles through @wearjs/plugin-widgets. The widgets are declared in `widgets.ts` in the app folder. On watchOS it adds a widget extension and an app group; on Wear OS a complication data source for each widget and a tile for each widget that asks for one.',
+        },
+      ],
+      js: {
+        api: 'Widgets',
+        dev: 'DevWidgets',
+      },
+    },
+  },
 } as const

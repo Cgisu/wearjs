@@ -79,6 +79,8 @@ beforeAll(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-privacy-'))
   initProject({ projectDir: dir, appName: 'CI Watch', appId: 'com.example.ciwatch' })
   installWorkspacePlugins(dir)
+  // The widgets capability reads the app's declarations.
+  fs.copyFileSync(path.join(FIXTURE, 'app/widgets.ts'), path.join(dir, 'app/widgets.ts'))
 })
 afterAll(() => {
   fs.rmSync(dir, { recursive: true, force: true })

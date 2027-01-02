@@ -54,6 +54,7 @@ const CAPABILITY_KEYS = [
   'speech',
   'signIn',
   'attestation',
+  'widgets',
 ] as const
 
 const allOff = Object.fromEntries(CAPABILITY_KEYS.map(key => [key, false])) as Record<
@@ -102,9 +103,15 @@ interface Configuration extends Setup {
   config: WearConfig
 }
 
+/** The widgets the `widgets` capability reads from the app folder. */
+const widgets = {
+  'app/widgets.ts': fs.readFileSync(path.join(FIXTURE_DIR, 'app', 'widgets.ts')),
+}
+
 const only = (key: (typeof CAPABILITY_KEYS)[number]): Configuration => ({
   name: `only-${key}`,
   config: { ...base(), capabilities: { ...allOff, [key]: true } },
+  ...(key === 'widgets' ? { projectFiles: widgets } : {}),
 })
 
 const opaqueIcon = (): Buffer => encodePng(1024, 1024, Buffer.alloc(1024 * 1024 * 3, 0x40))
@@ -121,7 +128,7 @@ const CONFIGURATIONS: Configuration[] = [
     config: base(),
     packages: ['@wearjs/plugin-haptics', '@wearjs/plugin-storage'],
   },
-  { name: 'all-capabilities', config: fixtureConfig() },
+  { name: 'all-capabilities', config: fixtureConfig(), projectFiles: widgets },
   // Each capability alone (push turns notifications on by itself). The
   // single-key cases also reach the cross cases: motion and sessions without
   // health, sessions without notifications, push without phone link, sign-in

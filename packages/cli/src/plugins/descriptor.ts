@@ -126,6 +126,19 @@ export interface ConfigRef {
 
 export type PlistValue = boolean | string | readonly string[] | ConfigRef
 
+/** The shell features of watchOS: the companion iPhone app, and the widget extension. */
+export const WATCHOS_HOST_FEATURES = ['companionApp', 'widgetExtension'] as const
+export type WatchosHostFeature = (typeof WATCHOS_HOST_FEATURES)[number]
+
+/** The shell features of Wear OS. */
+export const WEAROS_HOST_FEATURES = [
+  'phoneModule',
+  'googleServices',
+  'backupExclusion',
+  'widgetServices',
+] as const
+export type WearosHostFeature = (typeof WEAROS_HOST_FEATURES)[number]
+
 /** A shell feature the CLI implements, which only a built-in plugin may ask for. */
 export type HostFeatureRequest<F extends string> = F | { readonly feature: F; readonly when: When }
 
@@ -158,7 +171,7 @@ export interface WatchosContribution {
     readonly when?: When
   }[]
   /** Shell features implemented in the CLI. */
-  readonly hostFeatures?: readonly HostFeatureRequest<'companionApp'>[]
+  readonly hostFeatures?: readonly HostFeatureRequest<WatchosHostFeature>[]
   /** Lowest deployment target the sources compile for. */
   readonly minimumDeploymentTarget?: string
 }
@@ -196,9 +209,7 @@ export interface WearosContribution {
   /** Prefix of every resource name of a third-party plugin, /^[a-z][a-z0-9]{2,15}_$/. */
   readonly resourcePrefix?: string
   /** Shell features implemented in the CLI. */
-  readonly hostFeatures?: readonly HostFeatureRequest<
-    'phoneModule' | 'googleServices' | 'backupExclusion'
-  >[]
+  readonly hostFeatures?: readonly HostFeatureRequest<WearosHostFeature>[]
 }
 
 export interface ComponentSpec {

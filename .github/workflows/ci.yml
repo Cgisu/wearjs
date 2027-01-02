@@ -253,6 +253,7 @@ jobs:
           # links.schemes, and a google-services.json of a project that does not exist.
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/wear.config.json .
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/google-services.json .
+          cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/app/widgets.ts app/
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
           cd platforms/wearos
@@ -386,6 +387,7 @@ jobs:
             $GITHUB_WORKSPACE/packages/plugins/*
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/wear.config.json .
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/google-services.json .
+          cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/app/widgets.ts app/
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add watchos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync watchos
           cd platforms/watchos

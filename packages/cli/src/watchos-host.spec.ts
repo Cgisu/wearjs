@@ -57,7 +57,13 @@ const LEFT_OUT: Record<string, string> = {
 const PLUGIN_SOURCES = [
   'notifications/native/watchos/WearNotificationRepeat.swift',
   'phone-link/native/ios/WearPhoneLinkInbox.swift',
+  'widgets/native/watchos/WearWidgetsStore.swift',
 ].map(file => path.resolve(__dirname, '..', '..', 'plugins', file))
+
+/** The unit tests (XCTest) that those plugins add to a generated project. */
+const PLUGIN_TESTS = ['widgets/native/watchos/tests/WearWidgetsStoreTests.swift'].map(file =>
+  path.resolve(__dirname, '..', '..', 'plugins', file),
+)
 
 /** The frameworks the compiled sources may import. */
 const HOST_IMPORTS = new Set(['Foundation', 'os', 'Darwin'])
@@ -152,6 +158,9 @@ describe('swift test of the watchOS shell sources', () => {
         for (const file of unitTests) {
           fs.writeFileSync(path.join(target, 'ShellTests', path.basename(file.path)), textOf(file))
         }
+        for (const file of PLUGIN_TESTS) {
+          fs.copyFileSync(file, path.join(target, 'ShellTests', path.basename(file)))
+        }
 
         const run = spawnSync(
           'xcrun',
@@ -177,7 +186,13 @@ describe('swift test of the watchOS shell sources', () => {
           testing: { executed: Number(testing[1]), result: testing[2] },
         }).toEqual({
           xctest: {
-            executed: countMatches(unitTests.map(textOf), /^ {2}func test\w+\(/gm),
+            executed: countMatches(
+              [
+                ...unitTests.map(textOf),
+                ...PLUGIN_TESTS.map(file => fs.readFileSync(file, 'utf8')),
+              ],
+              /^ {2}func test\w+\(/gm,
+            ),
             failures: 0,
           },
           testing: {

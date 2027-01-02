@@ -21,6 +21,8 @@
         "docs/example/*.ts",
         // A project the third-party plugin check installs, not code of the repository.
         ".github/fixtures/third-party-plugin/*.{js,mjs}",
+        // The widgets of the all-capabilities project, which `wear sync` reads.
+        ".github/fixtures/all-capabilities/app/widgets.ts",
         // The phone app of the phone-link checks, a project of its own.
         ".github/fixtures/capacitor-app/src/*.ts",
         // Run by the release-artifact scripts of the CI shell jobs.
@@ -54,6 +56,9 @@
     },
     "packages/ui": {
       // Checked by `tsc` (pnpm typecheck), imported by nothing.
+      "entry": ["src/**/*.type-test.ts"],
+    },
+    "packages/plugins/widgets": {
       "entry": ["src/**/*.type-test.ts"],
     },
     "packages/vscode-extension": {
