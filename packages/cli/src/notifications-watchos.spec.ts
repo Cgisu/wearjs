@@ -228,6 +228,7 @@ describe('app delegate and entitlements by capability', () => {
       'for task in backgroundTasks where !WearAppEvents.take(task) {',
       'WearAppEvents.registered(deviceToken)',
       'WearAppEvents.registrationFailed(error)',
+      '.onOpenURL { url in WearAppEvents.open(url) }',
     ]) {
       expect(app).toContain(forwarded)
     }

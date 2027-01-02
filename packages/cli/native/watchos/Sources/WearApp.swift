@@ -43,6 +43,8 @@ private struct WearScreen: View {
       .task(id: state) {
         model.report(state)
       }
+      // A tap on one of the app's widgets, also when it starts the app.
+      .onOpenURL { url in WearAppEvents.open(url) }
   }
 
   private static func name(of phase: ScenePhase) -> String {
@@ -65,6 +67,7 @@ enum WearAppEvents {
   private static var backgroundTask: [(WKRefreshBackgroundTask) -> Bool] = []
   private static var remoteNotificationToken: [(Data) -> Void] = []
   private static var remoteNotificationFailure: [(Error) -> Void] = []
+  private static var openURL: [(URL) -> Bool] = []
 
   /// The app has finished launching.
   static func onDidFinishLaunching(_ hook: @escaping () -> Void) {
@@ -93,6 +96,13 @@ enum WearAppEvents {
     remoteNotificationFailure.append(hook)
   }
 
+  /// A URL the system hands the app. The app registers no URL scheme, so it
+  /// is one that a part of the app made. The hook returns true when the URL
+  /// is its own; the first one that does ends the search.
+  static func onOpenURL(_ hook: @escaping (URL) -> Bool) {
+    openURL.append(hook)
+  }
+
   fileprivate static func finishedLaunching() {
     for hook in didFinishLaunching { hook() }
   }
@@ -112,6 +122,12 @@ enum WearAppEvents {
 
   fileprivate static func registrationFailed(_ error: Error) {
     for hook in remoteNotificationFailure { hook(error) }
+  }
+
+  fileprivate static func open(_ url: URL) {
+    if !openURL.contains(where: { hook in hook(url) }) {
+      print("[wear] ignored a URL that no plugin takes")
+    }
   }
 }
 
