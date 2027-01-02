@@ -3,6 +3,6 @@
   "appName": "Sim Probe",
   "appDir": "app",
   "watchos": { "locationUsageDescription": "Sim Probe counts the positions it gets." },
-  "capabilities": { "notifications": true, "push": true, "location": true },
+  "capabilities": { "notifications": true, "push": true, "location": true, "widgets": true },
   "network": { "allow": ["connectivitycheck.gstatic.com"] }
 }

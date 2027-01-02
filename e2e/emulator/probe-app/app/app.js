@@ -18,6 +18,7 @@ import { Sessions } from '@wearjs/plugin-sessions'
 import { Speech } from '@wearjs/plugin-speech'
 import { SignIn } from '@wearjs/plugin-sign-in'
 import { Attestation } from '@wearjs/plugin-attestation'
+import { widgets } from './widgets.js'
 
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
@@ -50,6 +51,7 @@ const PROBES = [
   'workout',
   'readings',
   'rows',
+  'widgets',
 ]
 
 /** The rows of the keys probe before anything is inserted. */
@@ -93,7 +95,10 @@ const app = defineApp({
   // How the last open request came: it opened the app, or the app ran, and
   // its source.
   onOpen: (request, { set }) =>
-    set({ openedBy: request.launch ? 'launch' : 'running', openedFrom: request.source }),
+    set({
+      openedBy: request.launch ? 'launch' : 'running',
+      openedFrom: [request.source, request.detail.widget].filter(Boolean).join(' '),
+    }),
   screens: {
     home: ({ navigate }) =>
       WScreen({
@@ -898,6 +903,43 @@ const app = defineApp({
           WChip({ label: 'Refresh', onTap: () => set({ pings: state.pings + 1 }) }),
         ],
       }),
+
+    // Step 38: what the widgets show, a place a widget opens, and a countdown
+    // that ends while the app is closed.
+    widgets: {
+      render: ({ state }) =>
+        WScreen({
+          title: 'widgets',
+          body: [
+            WText(state.out.widgets || '-'),
+            WChip({
+              label: 'Publish',
+              onTap: () =>
+                run('widgets', async () => {
+                  await widgets.cups.publish({ cups: 4, goal: 8 })
+                  return 'published 4 of 8'
+                }),
+            }),
+            WChip({
+              label: 'Count down',
+              onTap: () =>
+                run('widgets', async () => {
+                  await widgets.timer.publish({ endsAt: Date.now() + 45_000 })
+                  return 'counting'
+                }),
+            }),
+            WChip({
+              label: 'Clear',
+              onTap: () =>
+                run('widgets', async () => {
+                  await widgets.cups.clear()
+                  await widgets.timer.clear()
+                  return 'cleared'
+                }),
+            }),
+          ],
+        }),
+    },
 
     // Open requests (step 26): reached only by a request, titled with its tag,
     // whether it opened the app, and the uptime that tells a new process.

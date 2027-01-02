@@ -107,7 +107,10 @@ function listPlugins(dir) {
 function copyProbe(dir, probe) {
   const from = probe === true ? probeAppDir : probe
   fs.copyFileSync(path.join(from, 'wear.config.json'), path.join(dir, 'wear.config.json'))
-  fs.copyFileSync(path.join(from, 'app/app.js'), path.join(dir, 'app/app.js'))
+  for (const file of ['app.js', 'widgets.js']) {
+    const source = path.join(from, 'app', file)
+    if (fs.existsSync(source)) fs.copyFileSync(source, path.join(dir, 'app', file))
+  }
   if (probe === true) {
     fs.copyFileSync(
       path.join(repoRoot, 'packages/cli/conformance/expected/facts.quickjs.json'),

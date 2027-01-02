@@ -174,6 +174,18 @@ export class Simulator {
     return run(['get_app_container', this.udid, bundleId, 'data'], { allowFail: true }).trim()
   }
 
+  /** The container of an app group of the app on the Mac, or an empty string. */
+  groupContainer(bundleId, group) {
+    const listed = run(['get_app_container', this.udid, bundleId, 'groups'], { allowFail: true })
+    const line = listed.split('\n').find(text => text.startsWith(`${group}\t`))
+    return line ? line.slice(group.length + 1).trim() : ''
+  }
+
+  /** The installed app on the Mac. */
+  appContainer(bundleId) {
+    return run(['get_app_container', this.udid, bundleId, 'app'], { allowFail: true }).trim()
+  }
+
   /** Wait until the app has a new process: none, or one other than `previous`. */
   async waitForNewProcess(bundleId, previous, description = 'a new process') {
     return waitFor(

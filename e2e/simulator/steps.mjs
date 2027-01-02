@@ -1,5 +1,7 @@
 // The steps of the watchOS simulator check, least proven first. Each `run`
 // returns its evidence or throws with what it saw instead.
+import fs from 'node:fs'
+import path from 'node:path'
 import { sleep, waitFor } from '../lib/env.mjs'
 import { TYPE, startAgent } from './lib/agent.mjs'
 import {
@@ -245,6 +247,36 @@ const CORE_STEPS = [
         sim.clearLocation()
         sim.privacy('reset', 'location', bundleId)
       }
+    },
+  },
+  {
+    // What the widget extension draws from is read here. The watch face and the
+    // Smart Stack are the system's own views, whose texts no test can read.
+    name: '38 widgets: what the app publishes is where the widget extension of the installed app reads it',
+    needs: [PROBE],
+    run: async context => {
+      const { agent, sim } = context
+      const bundleId = bundleOf(projects.probe)
+      const extensions = fs
+        .readdirSync(path.join(sim.appContainer(bundleId), 'PlugIns'))
+        .filter(name => name.endsWith('Widgets.appex'))
+      if (extensions.length !== 1) throw new Error(`widget extensions: ${extensions.join(', ')}`)
+      const group = `group.${projects.probe.applicationId}`
+      const file = path.join(sim.groupContainer(bundleId, group), 'wear-widgets.json')
+      const stored = () =>
+        fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).widgets.cups : undefined
+      await startApp(context, projects.probe)
+      await openProbe(context, 'widgets', /Publish/)
+      await agent.tapUntil('Publish', /published 4 of 8/, 'the published value')
+      const content = stored()
+      if (content?.text !== '4 of 8' || content.progress !== 0.5)
+        throw new Error(`stored: ${JSON.stringify(content)}`)
+      await agent.tapUntil('Clear', /cleared/, 'the cleared widget')
+      if (stored() !== undefined) throw new Error(`stored after clear: ${JSON.stringify(stored())}`)
+      return [
+        `${extensions[0]} in the app`,
+        `stored ${JSON.stringify(content)}, and none after clear`,
+      ]
     },
   },
   {

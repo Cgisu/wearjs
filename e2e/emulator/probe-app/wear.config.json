@@ -26,7 +26,8 @@
     "buttons": true,
     "speech": true,
     "signIn": true,
-    "attestation": true
+    "attestation": true,
+    "widgets": true
   },
   "network": { "allow": ["connectivitycheck.gstatic.com", "google.com"] },
   "links": { "schemes": ["wearprobe"] }

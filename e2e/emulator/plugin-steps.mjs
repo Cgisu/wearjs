@@ -7,6 +7,7 @@ import {
   HEALTH_SERVICES,
   launch,
   openProbe,
+  probeHome,
   projects,
   readNumber,
   runAs,
@@ -731,6 +732,97 @@ export const PLUGIN_STEPS = [
       } finally {
         setZone(zone)
       }
+    },
+  },
+  {
+    // The tiles are added and shown with the broadcasts Wear OS has for a
+    // developer. The system draws them, without the app: their texts are on the screen.
+    name: '38 widgets: a tile shows what the app published, opens its screen on a cold start, and ends a countdown',
+    needs,
+    // From API 33 the process is ended with run-as, which a debug build allows.
+    debugOnly: true,
+    run: async context => {
+      const { device } = context
+      const surface = (operation, extras) =>
+        device.shell(
+          `am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation ${operation} ${extras}`,
+        )
+      const component = widget => `--ecn component ${app()}/wearjs.shell.widgets.${widget}Tile`
+      const addTile = widget => {
+        const answer = surface('add-tile', component(widget))
+        const index = /Index=\[(\d+)\]/.exec(answer)?.[1]
+        if (index === undefined) throw new Error(`no tile added: ${answer.trim().slice(-200)}`)
+        return index
+      }
+      const showTile = async index => {
+        device.key('KEYCODE_HOME')
+        // The watch face comes to the front first; until then it covers the tile.
+        await sleep(3000)
+        device.shell(
+          `am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index ${index}`,
+        )
+      }
+      const evidence = []
+      await openProbe(context, 'widgets')
+      await tapAndRead(device, 'Clear', /cleared/)
+      await tapAndRead(device, 'Publish', /published 4 of 8/)
+      try {
+        await showTile(addTile('Cups'))
+        await device.waitForText(/4 of 8/, 'the tile with the published value', 30_000)
+        const before = device.pid(app())
+        await endProbe(context)
+        await device.tapText('4 of 8', { scroll: 0 })
+        const opened = await device.waitForText(
+          /opened widget \w+ .*? heard/,
+          'the screen of the widget',
+          20_000,
+        )
+        if (!/launch surface cups heard/.test(opened[0])) throw new Error(`opened as: ${opened[0]}`)
+        const pid = device.pid(app())
+        if (pid === '' || pid === before) throw new Error('the tap did not start a new process')
+        evidence.push(`tile "4 of 8"; tap after the process ended: ${opened[0]}`)
+
+        await openProbe(context, 'widgets')
+        await tapAndRead(device, 'Count down', /counting/)
+        await showTile(addTile('Timer'))
+        // The tiles of Wear OS 3 cannot count by themselves and show whole minutes.
+        const seconds = device.apiLevel() >= 33
+        if (seconds) {
+          // No text can be read while it changes each second, so the picture is.
+          await sleep(4000)
+          const pictures = new Set()
+          for (let i = 0; i < 4; i++) {
+            pictures.add(device.litPixels())
+            await sleep(1100)
+          }
+          if (pictures.size < 2) throw new Error('the tile does not count')
+        } else {
+          await device.waitForText(/1 min/, 'the minutes left', 20_000)
+        }
+        await endProbe(context)
+        await device.waitForText(/Finished/, 'the end of the countdown', 75_000)
+        // Wear OS 3 starts the process again for the tile's service, which has no script.
+        if (device.pid(app()) !== '') {
+          const start = device
+            .shell('logcat -d -s ActivityManager:I')
+            .split('\n')
+            .findLast(line => line.includes(`Start proc ${device.pid(app())}:`))
+          if (!/ for service \{.*TimerTile\}/.test(start ?? '')) {
+            throw new Error(`the app ran at the end of the countdown: ${start}`)
+          }
+        }
+        evidence.push(
+          `the countdown ${seconds ? 'changes each second' : 'shows "1 min"'}, then "Finished" with the app closed`,
+        )
+        // The app ended on this screen and restores it; the next step starts from the list.
+        launch(device, app())
+        await device.waitForText(/^(?=.*widgets).*Publish/, 'the restored widgets screen', 20_000)
+        await probeHome(context)
+      } finally {
+        for (const widget of ['Cups', 'Timer']) surface('remove-tile', component(widget))
+        device.key('KEYCODE_HOME')
+      }
+      return evidence
     },
   },
   {

@@ -6,11 +6,12 @@ import { defineApp, WScreen, WText, WList, WChip, WButton, WRow } from '@wearjs/
 import { Storage } from '@wearjs/plugin-storage'
 import { Notifications } from '@wearjs/plugin-notifications'
 import { Location } from '@wearjs/plugin-location'
+import { widgets } from './widgets.js'
 
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
-const PROBES = ['entries', 'keys', 'life', 'notify', 'tools', 'rows', 'location']
+const PROBES = ['entries', 'keys', 'life', 'notify', 'tools', 'rows', 'location', 'widgets']
 
 // False until app.start() returns: a request onOpen sees before then was
 // offered before the app ran; one after, was handed over after the first
@@ -383,6 +384,24 @@ const app = defineApp({
                   position => `here within ${Math.round(position.accuracy)}`,
                 ),
               ),
+          }),
+        ],
+      }),
+
+    // What the widgets show (step 38).
+    widgets: ({ state }) =>
+      WScreen({
+        title: 'widgets',
+        body: [
+          WText(state.out),
+          WButton({
+            label: 'Publish',
+            onTap: () =>
+              show(widgets.cups.publish({ cups: 4, goal: 8 }).then(() => 'published 4 of 8')),
+          }),
+          WButton({
+            label: 'Clear',
+            onTap: () => show(widgets.cups.clear().then(() => 'cleared')),
           }),
         ],
       }),

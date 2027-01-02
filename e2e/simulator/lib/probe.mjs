@@ -135,7 +135,7 @@ export async function probeHome(context) {
 /** Open one probe screen from the list; `marker` is a line that only that screen shows. */
 export async function openProbe(context, name, marker) {
   await probeHome(context)
-  await context.agent.tapUntil(`probe ${name}`, marker, `the ${name} screen`, { scroll: 4 })
+  await context.agent.tapUntil(`probe ${name}`, marker, `the ${name} screen`, { scroll: 8 })
 }
 
 /** A number read from the screen with `pattern` (one capture group). */
