@@ -18,6 +18,8 @@ Turn the capability on in `wear.config.json`:
 
 ## Declare the widgets
 
+A project made with `npm create wear` and this plugin has a widgets file with one example in it.
+
 The widgets stand in a file of their own, `widgets.ts` or `widgets.js` in the app folder, exported as `widgets`:
 
 ```ts app/widgets.ts

@@ -5,6 +5,7 @@ import type { CapabilityKey } from '../plugins/builtin'
 import { CONFIG_SCHEMA_PATH } from '../config-spec'
 import { writeFileEnsuring } from '../fsutil'
 import { cliVersion } from '../version'
+import { WIDGET_FILES } from '../widgets'
 
 export interface InitOptions {
   projectDir: string
@@ -177,6 +178,26 @@ export default scenario({
 `
 
 /**
+ * The widgets file of a project that starts with the widgets plugin, as
+ * `<appDir>/widgets.js` (or `.ts`): `wear sync` needs one when
+ * `capabilities.widgets` is on.
+ */
+export const starterWidgets = `import { defineWidgets } from '@wearjs/plugin-widgets'
+
+// What the watch shows outside the app. Import this file in the app and
+// publish new values: widgets.goal.publish({ done: 1, goal: 3 })
+export const widgets = defineWidgets({
+  goal: {
+    name: 'Daily goal',
+    template: 'progress',
+    values: { done: 0, goal: 3 },
+    show: { value: 'done', max: 'goal', text: '{done} of {goal}', icon: 'run' },
+    tile: true,
+  },
+})
+`
+
+/**
  * The `tsconfig.json` of a TypeScript project. The bundler removes the types
  * and `tsc --noEmit` checks them; `DOM` supplies the `console`, timer and
  * `fetch` declarations the watch engines also provide.
@@ -237,7 +258,8 @@ export function packageJsonFor(options: {
 
 /**
  * Create wear.config.json and a starter Glance app (`app.js`, or `app.ts` with
- * `typescript`) with its scenario (`app.scenario.js` or `.ts`). Files that
+ * `typescript`) with its scenario (`app.scenario.js` or `.ts`), and a widgets
+ * file when the widgets capability is chosen. Files that
  * exist are never overwritten, and an app that already has the other entry
  * is given neither a second one nor a scenario.
  */
@@ -281,6 +303,13 @@ export function initProject(options: InitOptions): InitResult {
     if (!fs.existsSync(path.join(projectDir, config.appDir, scenarioName))) {
       write(path.join(config.appDir, scenarioName), starterScenario)
     }
+  }
+
+  const hasWidgets = WIDGET_FILES.some(name =>
+    fs.existsSync(path.join(projectDir, config.appDir, name)),
+  )
+  if (options.capabilities?.widgets && !hasWidgets) {
+    write(path.join(config.appDir, typescript ? 'widgets.ts' : 'widgets.js'), starterWidgets)
   }
 
   if (typescript && !fs.existsSync(path.join(projectDir, 'tsconfig.json'))) {

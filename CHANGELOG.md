@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has closed. The app declares them in `widgets.ts` with the templates
   `progress`, `value` and `countdown`, publishes values with
   `widgets.<id>.publish(values)`, and a tap opens a screen. Opt-in with
-  `capabilities.widgets` ([Widgets](docs/plugins/widgets.md)).
+  `capabilities.widgets` ([Widgets](docs/plugins/widgets.md)); a project made with
+  `npm create wear` and the plugin starts with an example.
 - Native code of a watchOS app can take a URL that the system opens the app
   with: `WearAppEvents.onOpenURL`.
 

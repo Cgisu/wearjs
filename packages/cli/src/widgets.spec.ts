@@ -5,6 +5,7 @@ import {
   widgetContent as published,
   type WidgetDeclaration,
 } from '../../plugins/widgets/src/content'
+import { initProject } from './commands/init'
 import { WIDGET_ICONS, parseWidgets, readWidgets, widgetContent, widgetsFile } from './widgets'
 
 const WATER = `{
@@ -222,5 +223,32 @@ describe('widgetContent', () => {
     )
     const union = /export type WidgetIcon =([^/]*)/.exec(source)![1]
     expect([...union.matchAll(/'([a-z-]+)'/g)].map(match => match[1])).toEqual(WIDGET_ICONS)
+  })
+})
+
+describe('a new project with the widgets plugin', () => {
+  const init = (options: { typescript?: boolean; widgets: boolean }) => {
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-widgets-init-'))
+    const { files } = initProject({
+      projectDir,
+      appName: 'Water',
+      appId: 'com.example.water',
+      typescript: options.typescript,
+      capabilities: { widgets: options.widgets },
+    })
+    return { projectDir, files }
+  }
+
+  it.each([
+    [true, 'app/widgets.ts'],
+    [false, 'app/widgets.js'],
+  ])('has a widgets file that the sync reads (typescript: %s)', (typescript, file) => {
+    const { projectDir, files } = init({ typescript, widgets: true })
+    expect(files).toContain(file)
+    expect(readWidgets(projectDir, 'app').map(widget => widget.id)).toEqual(['goal'])
+  })
+
+  it('has none when the plugin is not chosen', () => {
+    expect(init({ widgets: false }).files.join()).not.toContain('widgets')
   })
 })
