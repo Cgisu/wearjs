@@ -58,9 +58,12 @@ Cite vendor documentation for platform changes:
 ## Releases
 
 Packages version together. Publishing runs in GitHub Actions on `v*` tags
-(`.github/workflows/release.yml`, which requires the `NPM_TOKEN` repository
-secret). The release workflow first runs every job of the CI workflow on the
-tagged commit and publishes only when all of them pass. Before publishing,
+(`.github/workflows/release.yml`). Each package names that workflow as its
+trusted publisher on npmjs.com, with the right to publish and to change
+dist-tags, so the repository holds no npm token. npm accepts that
+setting only for a package that exists, so the first version of a new package is
+published by hand. The release workflow first runs every job of
+the CI workflow on the tagged commit and publishes only when all of them pass. Before publishing,
 `node scripts/release-tag.mjs <tag>` checks that every publishable package's
 version is the tag without its `v` and derives the npm dist-tags: `latest`
 for a version without a prerelease part (`v1.2.0`), and `next` for a
