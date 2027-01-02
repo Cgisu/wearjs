@@ -96,6 +96,10 @@ await widgets.tea.publish({ endsAt: Date.now() + 3 * 60 * 1000 })
 
 A tap on a widget opens the app with an [open request](../guide/app-model.md#opening-the-app-at-a-screen) of the source `surface`. The screen that `open` names must declare `open` itself. `params` are fixed in the declaration; `request.detail.widget` is the id of the widget, for an app that chooses the screen in `onOpen`.
 
+## See them in the browser
+
+The page of `wear dev` draws the widgets under the watch: the round place of a watch face, with the card of the Smart Stack for watchOS and the tile for Wear OS. They show what the app published, a countdown runs, and a click opens the screen that a tap opens. Each watch face draws the round place in its own way, so check the look on a watch or a simulator.
+
 ## Things to know
 
 - A widget shows what the app published last. The app's script does not run in a widget, and nothing updates one while the app is closed, apart from a countdown.
@@ -106,7 +110,7 @@ A tap on a widget opens the app with an [open request](../guide/app-model.md#ope
 - A countdown in a tile of Wear OS 3 shows whole minutes, such as `3 min`; its tiles cannot count seconds.
 - On Apple Watch the app and the widgets share an app group, `group.` and the bundle id. A signed build needs the group registered for the team, which Xcode's automatic signing can do.
 - The values are stored without encryption: in the app's private files on Wear OS, in the container of the app group on Apple Watch.
-- In the browser preview and in tests on Node, the fallback keeps what was published in `contents`.
+- In tests on Node, the fallback keeps what was published in `contents`.
 
 ## Reference
 

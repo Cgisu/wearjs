@@ -58,6 +58,39 @@ body { background: #16191f; color: #e4e8ee; font: 13px/1.5 system-ui, -apple-sys
 .wear-stage-side { flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 16px 16px; }
 .wear-stage-note { margin: 0; max-width: 270px; color: var(--wp-muted); text-align: center; }
 .wear-stage-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.wear-widgets { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 12px 18px; }
+.wear-widgets-title { margin: 0; color: var(--wp-muted); font-size: 12px; font-weight: 600; }
+.wear-widget-row { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.wear-stacked .wear-widget-row { flex-flow: row wrap; justify-content: center; }
+.wear-widget { --wear-widget-tint: #4ddc8c; --wear-c: var(--wear-widget-tint); display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 100%; padding: 10px; background: transparent; border: 1px solid transparent; border-radius: 12px; color: inherit; font: inherit; cursor: pointer; }
+.wear-widget:hover { background: var(--wp-control-hover); border-color: var(--wp-control-border); }
+.wear-widget-name { max-width: 240px; overflow: hidden; color: var(--wp-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.wear-widget-shapes { display: flex; align-items: center; gap: 10px; }
+.wear-widget-shapes > span { position: relative; box-sizing: border-box; flex: none; overflow: hidden; background: #000; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; line-height: 1.15; }
+.wear-widget-round { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 58px; height: 58px; padding: 8px; border-radius: 50%; }
+.wear-widget-round .wear-widget-text { max-width: 100%; overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: clip; white-space: nowrap; }
+.wear-widget-round .wear-widget-icon { width: 13px; height: 13px; }
+.wear-widget-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wear-widget-track, .wear-widget-value { stroke: var(--wear-widget-tint); stroke-width: 2.6; }
+.wear-widget-track { opacity: 0.3; }
+.wear-widget-value { stroke-linecap: round; }
+.wear-widget-card { display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 168px; height: 72px; padding: 8px 12px; border-radius: 16px; text-align: left; }
+.wear-widget-head { display: flex; align-items: center; gap: 4px; color: var(--wear-widget-tint); font-size: 13px; font-weight: 600; }
+.wear-widget-head .wear-widget-icon { width: 13px; height: 13px; }
+.wear-widget-label, .wear-widget-line, .wear-widget-big { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wear-widget-line { font-size: 13px; }
+.wear-widget-big { font-size: 22px; }
+.wear-widget-unit { margin-left: 4px; color: #a9afb8; font-size: 13px; }
+.wear-widget-bar { display: block; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--wear-widget-tint) 30%, #000); }
+.wear-widget-fill { display: block; height: 100%; border-radius: 4px; background: var(--wear-widget-tint); }
+.wear-widget-tile { display: flex; flex-direction: column; align-items: center; width: 124px; height: 124px; padding: 13px 10px 10px; border-radius: 50%; }
+.wear-widget-tile > .wear-widget-label { max-width: 70px; font-size: 10px; font-weight: 600; }
+.wear-widget-main { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 78px; margin-top: 4px; }
+.wear-widget-main .wear-widget-icon { width: 16px; height: 16px; }
+.wear-widget-main .wear-widget-text { font-size: 12px; font-weight: 600; }
+.wear-widget-number { color: var(--wear-widget-tint); font-size: 24px; font-weight: 600; white-space: nowrap; }
+.wear-widget-main .wear-widget-unit { margin: 0; font-size: 11px; }
+.wear-stacked .wear-widgets { flex: 1 1 100%; }
 .wear-grip { position: relative; flex: 0 0 9px; background: var(--wp-side); border-left: 1px solid var(--wp-border); cursor: col-resize; touch-action: none; }
 .wear-grip:hover, .wear-grip:focus-visible, .wear-dragging .wear-grip { background: var(--wp-active); border-color: var(--wp-active-border); }
 .wear-grip:focus-visible { outline-offset: -2px; }

@@ -134,6 +134,21 @@ const build = (doc: Document, node: PreviewNode, hooks: Hooks): Element => {
   return el
 }
 
+/** The elements of a tree that only sends the actions of its clicks. */
+export const buildButtons = (
+  doc: Document,
+  tree: PreviewNode,
+  onAction: (action: PreviewAction) => void,
+): Element =>
+  build(doc, tree, {
+    activate: onAction,
+    wheel: () => undefined,
+    entry: () => undefined,
+    open: () => undefined,
+    confirm: () => undefined,
+    close: () => undefined,
+  })
+
 const ARRANGEMENTS = ['start', 'center', 'end']
 
 /**

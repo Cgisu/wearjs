@@ -10,9 +10,11 @@ import {
   writeCompare,
 } from './compare'
 import type { PageStorage, PairedPreview, SkinSizes } from './compare'
-import { mountPreview } from './dom'
+import { buildButtons, mountPreview } from './dom'
 import type { PreviewHandle } from './dom'
 import { createPreviewHost } from './host'
+import { isCounting, renderWidgets, WIDGET_TEXT_SELECTOR, widgetText } from './widgets'
+import type { PreviewWidget } from './widgets'
 import { createPolicyFetch } from './network'
 import { createHostFiles } from './page-files'
 import { hostThemeFromMessage, pageThemeAttributes, resolvePageScheme } from './page-theme'
@@ -431,7 +433,11 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const steps = el('ol', 'wear-steps')
   steps.setAttribute('aria-label', 'The app on its way to the device')
   steps.hidden = true
-  stage.append(steps, watches, side)
+  // The widgets of the app in this page: shown once the app has declared some.
+  const widgetArea = el('section', 'wear-widgets')
+  widgetArea.setAttribute('aria-label', 'Widgets')
+  widgetArea.hidden = true
+  stage.append(steps, watches, side, widgetArea)
   const grip = el('div', 'wear-grip')
   grip.tabIndex = 0
   grip.setAttribute('role', 'separator')
@@ -511,8 +517,18 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       saved = undefined
     }
   })
+  let widgets: readonly PreviewWidget[] = []
+  let openWidget: (id: string) => void = () => undefined
+  let widgetClock: ReturnType<typeof setTimeout> | undefined
   const host = {
     ...createPreviewHost(preview),
+    // Called by the development fallback of @wearjs/plugin-widgets with every
+    // widget of the app, once it is declared and after each publish.
+    showWidgets: (shown: readonly PreviewWidget[], open: (id: string) => void) => {
+      widgets = shown
+      openWidget = open
+      drawWidgets()
+    },
     onLifecycle: lifecycle.subscribe,
     onDisplay: lifecycle.onDisplay,
     saveSnapshot: (text: string, maxAgeSeconds: number) => {
@@ -1015,6 +1031,47 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const onResize = (): void => applyStage()
   win.addEventListener('resize', onResize)
 
+  // A device on show draws its own widgets, on its watch face.
+  const drawWidgets = (): void => {
+    clearTimeout(widgetClock)
+    widgetArea.hidden = widgets.length === 0 || isDevice()
+    if (widgetArea.hidden) {
+      return
+    }
+    const now = Date.now()
+    const skins: readonly Skin[] = comparing ? ['watchos', 'wearos'] : [skin]
+    const focused = doc.activeElement?.getAttribute('data-wear-widget')
+    widgetArea.replaceChildren(
+      el('h2', 'wear-widgets-title', 'Widgets'),
+      ...skins.map(shape =>
+        buildButtons(doc, renderWidgets(widgets, shape, now), action =>
+          openWidget(action.handlerId),
+        ),
+      ),
+    )
+    if (focused) {
+      widgetArea.querySelector<HTMLElement>(`[data-wear-widget="${focused}"]`)?.focus()
+    }
+    countWidgets()
+  }
+  // While a countdown runs its texts change in place: a click that is under
+  // way each second keeps its button.
+  const countWidgets = (): void => {
+    const now = Date.now()
+    for (const widget of widgets) {
+      for (const button of Array.from(
+        widgetArea.querySelectorAll(`[data-wear-widget="${widget.id}"]`),
+      )) {
+        for (const text of Array.from(button.querySelectorAll(WIDGET_TEXT_SELECTOR))) {
+          text.textContent = widgetText(widget, now)
+        }
+      }
+    }
+    if (isCounting(widgets, now)) {
+      widgetClock = setTimeout(countWidgets, 1000)
+    }
+  }
+
   // Compare mode: each target's frames show the chosen skin and the other
   // one, each at the size last chosen for its skin. Leaving it restores the
   // single frame's own skin and size.
@@ -1034,6 +1091,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       first.caption.hidden = !on
       second.caption.hidden = !on
     }
+    drawWidgets()
     watchTwin.hidden = !comparing || device
     mirrorTwin.hidden = !comparing || !device
     skinSelect.hidden = comparing
@@ -1454,6 +1512,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         clearTimeout(flushTimer)
       }
       source?.close()
+      clearTimeout(widgetClock)
       unsubscribeHook?.()
       win.removeEventListener('error', onError)
       win.removeEventListener('unhandledrejection', onRejection)

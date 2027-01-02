@@ -40,7 +40,7 @@ const IMAGE_SRC = new RegExp(IMAGE_SRC_PATTERN)
 export const UPDATE_MESSAGE =
   'This app was built for another wear.js version than this preview. Install one version of every @wearjs package.'
 
-const node = (
+export const node = (
   tag: string,
   classes: string[],
   path = '',
@@ -94,7 +94,7 @@ const colorClass = (color: unknown): string => `wear-color-${pick(color, COLORS,
  * `label` names a standalone icon for assistive technology; a glyph beside a
  * label is decorative.
  */
-const glyph = (
+export const glyph = (
   name: unknown,
   classes: string[],
   path = '',
