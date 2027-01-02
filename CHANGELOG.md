@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0-beta.1] - 2027-01-02
+
+A test version with widgets. To try them, install every `@wearjs` package of the
+project with `@next`. Without a tag, the packages of 1.0.0 stay at that version.
+
 ### Added
 
 - Widgets: `@wearjs/plugin-widgets` shows values of the app on the watch face,

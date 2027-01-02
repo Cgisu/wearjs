@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/ui",
-  "version": "1.0.0",
+  "version": "1.1.0-beta.1",
   "description": "wear.js Glance UI: a small declarative DSL drawn with SwiftUI on watchOS and Compose on Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

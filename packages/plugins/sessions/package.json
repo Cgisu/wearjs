@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-sessions",
-  "version": "1.0.0",
+  "version": "1.1.0-beta.1",
   "description": "wear.js sessions plugin: a long-running user task kept alive with the wrist down on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",

@@ -1,6 +1,6 @@
 {
   "name": "@wearjs/plugin-sign-in",
-  "version": "1.0.0",
+  "version": "1.1.0-beta.1",
   "description": "wear.js sign-in plugin: Sign in with Apple, Credential Manager and OAuth with PKCE on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
